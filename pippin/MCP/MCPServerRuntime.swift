@@ -35,6 +35,14 @@ enum MCPServerRuntime {
         return argv0
     }
 
+    /// The path to write into a LaunchAgent: as invoked, not resolved, so a
+    /// Homebrew symlink survives `brew upgrade` deleting the versioned Cellar path.
+    static func stablePippinPath() -> String {
+        let argv0 = CommandLine.arguments.first ?? "pippin"
+        if argv0.hasPrefix("/") { return argv0 }
+        return searchPath(for: argv0) ?? resolvePippinPath()
+    }
+
     private static func realpathOrSelf(_ path: String) -> String {
         guard let buffer = Foundation.realpath(path, nil) else { return path }
         defer { free(buffer) }

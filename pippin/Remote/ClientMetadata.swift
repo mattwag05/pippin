@@ -33,6 +33,12 @@ struct ClientMetadata: Equatable, Sendable {
         guard let redirects = doc["redirect_uris"] as? [String], !redirects.isEmpty else {
             throw ClientMetadataError.invalid("redirect_uris missing")
         }
+        // MCP: every redirect URI MUST be https or a loopback address.
+        for uri in redirects {
+            guard let parts = URLComponents(string: uri), parts.scheme == "https" || isLoopback(parts) else {
+                throw ClientMetadataError.invalid("redirect URI \(uri) is neither https nor loopback")
+            }
+        }
         if let method = doc["token_endpoint_auth_method"] as? String, method != "none" {
             throw ClientMetadataError.invalid("only public clients (token_endpoint_auth_method none) are supported")
         }
@@ -72,7 +78,8 @@ enum ClientMetadataFetcher {
 
     static let live: Fetch = { clientId in
         let url = try validate(clientId)
-        try checkResolvesPublic(url.host ?? "")
+        let host = url.host ?? ""
+        try await detachBlocking { try checkResolvesPublic(host) }
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 5
         config.timeoutIntervalForResource = 5
@@ -140,6 +147,8 @@ enum ClientMetadataFetcher {
             if bytes[0] & 0xFE == 0xFC { return false } // fc00::/7 unique local
             if bytes[0] == 0xFE, bytes[1] & 0xC0 == 0x80 { return false } // fe80::/10 link local
             if bytes[0] == 0xFF { return false } // multicast
+            if bytes[0] == 0x20, bytes[1] == 0x02 { return false } // 6to4 wraps an IPv4 address
+            if bytes[0 ..< 4] == [0x00, 0x64, 0xFF, 0x9B] { return false } // NAT64
             return true
         default:
             return false
@@ -151,6 +160,7 @@ enum ClientMetadataFetcher {
         case (0, _), (10, _), (127, _), (169, 254), (192, 168): return false
         case (172, 16 ... 31): return false
         case (100, 64 ... 127): return false // CGNAT, includes Tailscale addresses
+        case (192, 0), (198, 18 ... 19): return false // IETF protocol assignments, benchmarking
         case (224 ... 255, _): return false
         default: return true
         }

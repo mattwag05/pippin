@@ -1,8 +1,25 @@
 @testable import PippinLib
 import XCTest
 
+/// Stands in for the person at the Mac: types whatever the test puts here.
+private actor TypedCode {
+    var value: String?
+    func set(_ code: String) {
+        value = code
+    }
+
+    func wait() async -> String? {
+        for _ in 0 ..< 200 {
+            if let value { return value }
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+        return nil
+    }
+}
+
 final class RemoteHandlerTests: XCTestCase {
     private var dir: URL!
+    private var typed = TypedCode()
     private let publicURL = "https://mac.example.net"
     private let clientId = "https://client.example.com/oauth/metadata.json"
     private let redirect = "https://client.example.com/callback"
@@ -16,18 +33,26 @@ final class RemoteHandlerTests: XCTestCase {
         try? FileManager.default.removeItem(at: dir)
     }
 
-    private func makeHandler(approve: Bool = true, allowsWrites: Bool = false) -> (RemoteHandler, RemoteGrantStore) {
+    /// `approve` false: the person clicks Deny. `typo`: they type a wrong code.
+    private func makeHandler(approve: Bool = true, typo: Bool = false, allowsWrites: Bool = false) -> (RemoteHandler, RemoteGrantStore) {
+        typed = TypedCode()
+        let typed = typed
         let store = RemoteGrantStore(path: dir.appendingPathComponent("grants.json").path)
         let client = ClientMetadata(clientId: clientId, clientName: "Test Client", redirectURIs: [redirect, "http://localhost/callback"])
         let handler = RemoteHandler(
             publicURL: publicURL + "/",
             allowsWrites: allowsWrites,
+            clientHosts: ["client.example.com"],
             store: store,
             fetchClient: { [clientId] id in
                 guard id == clientId else { throw ClientMetadataError.invalid("unknown") }
                 return client
             },
-            approve: { _ in approve },
+            approve: { _ in
+                guard approve else { return nil }
+                guard let code = await typed.wait() else { return nil }
+                return typo ? "ZZZ-ZZZ" : code.lowercased().replacingOccurrences(of: "-", with: " ")
+            },
             dispatch: { request in
                 await MCPDispatcher.handle(request, pippinPath: "/bin/echo", readOnly: !allowsWrites)
             }
@@ -65,6 +90,9 @@ final class RemoteHandlerTests: XCTestCase {
         XCTAssertEqual(first.status, 200)
         let html = String(decoding: first.body, as: UTF8.self)
         let requestId = try XCTUnwrap(html.range(of: "request=").map { String(html[$0.upperBound...].prefix { $0 != "\"" }) })
+        let code = try XCTUnwrap(html.range(of: "class=\"code\">").map { String(html[$0.upperBound...].prefix { $0 != "<" }) })
+        XCTAssertEqual(code.count, 7)
+        await typed.set(code)
         for _ in 0 ..< 100 {
             let next = await get(handler, "/authorize/status", ["request": requestId])
             if next.status == 302 { return try XCTUnwrap(URLComponents(string: next.headers["Location"] ?? "")) }
@@ -143,6 +171,68 @@ final class RemoteHandlerTests: XCTestCase {
         XCTAssertTrue(store.summaries().isEmpty)
     }
 
+    func testAWrongCodeIsNotApprovalAndCoolsDown() async throws {
+        let (handler, store) = makeHandler(typo: true)
+        let location = try await authorizeRedirect(handler)
+        XCTAssertEqual(location.queryItems?.first { $0.name == "error" }?.value, "access_denied")
+        XCTAssertTrue(store.summaries().isEmpty)
+        let again = await get(handler, "/authorize", authorizeQuery())
+        XCTAssertEqual(again.status, 429, "a failed sign-in must cool down before the next dialog")
+    }
+
+    func testTheDialogNeverShowsTheCode() async throws {
+        let store = RemoteGrantStore(path: dir.appendingPathComponent("d.json").path)
+        let client = ClientMetadata(clientId: clientId, clientName: "C", redirectURIs: [redirect])
+        let seen = TypedCode()
+        let handler = RemoteHandler(
+            publicURL: publicURL, allowsWrites: false, clientHosts: nil, store: store,
+            fetchClient: { _ in client },
+            approve: { prompt in await seen.set(MacApprover.message(prompt)); return nil },
+            dispatch: { _ in nil }
+        )
+        let page = String(decoding: await get(handler, "/authorize", authorizeQuery()).body, as: UTF8.self)
+        let code = try XCTUnwrap(page.range(of: "class=\"code\">").map { String(page[$0.upperBound...].prefix { $0 != "<" }) })
+        let shown = await seen.wait()
+        let dialog = try XCTUnwrap(shown)
+        XCTAssertFalse(dialog.contains(code), "the dialog must not show the code the browser shows")
+        XCTAssertTrue(dialog.contains("type the code"))
+    }
+
+    func testClientFromAnUntrustedHostIsRefusedBeforeAnyFetch() async throws {
+        let store = RemoteGrantStore(path: dir.appendingPathComponent("h.json").path)
+        let fetched = TypedCode()
+        let handler = RemoteHandler(
+            publicURL: publicURL, allowsWrites: false, store: store,
+            fetchClient: { _ in await fetched.set("fetched"); throw ClientMetadataError.invalid("x") },
+            approve: { _ in nil }, dispatch: { _ in nil }
+        )
+        let response = await get(handler, "/authorize", authorizeQuery())
+        XCTAssertEqual(response.status, 403)
+        let didFetch = await fetched.value
+        XCTAssertNil(didFetch)
+    }
+
+    func testOtherHostHeaderIsRefused() async {
+        let (handler, _) = makeHandler()
+        let response = await handler.handle(HTTPRequest(method: "GET", path: "/.well-known/oauth-authorization-server", query: [:],
+                                                        headers: ["host": "127.0.0.1:8790"], body: Data()))
+        XCTAssertEqual(response.status, 421)
+        let ok = await handler.handle(HTTPRequest(method: "GET", path: "/.well-known/oauth-authorization-server", query: [:],
+                                                  headers: ["host": "mac.example.net"], body: Data()))
+        XCTAssertEqual(ok.status, 200)
+    }
+
+    func testConcurrentRefreshIsRefusedWithoutRevoking() async throws {
+        let (handler, store) = makeHandler()
+        let tokens = try await signIn(handler)
+        let refresh = try XCTUnwrap(tokens["refresh_token"] as? String)
+        let first = await post(handler, "/token", form: ["grant_type": "refresh_token", "refresh_token": refresh, "client_id": clientId])
+        XCTAssertEqual(first.status, 200)
+        let racing = await post(handler, "/token", form: ["grant_type": "refresh_token", "refresh_token": refresh, "client_id": clientId])
+        XCTAssertEqual(racing.status, 400)
+        XCTAssertEqual(store.summaries().count, 1, "a racing refresh within the grace window must not revoke")
+    }
+
     func testLoopbackRedirectMatchesOnAnyPort() async throws {
         let (handler, _) = makeHandler()
         let location = try await authorizeRedirect(handler, redirectURI: "http://localhost:53682/callback")
@@ -177,9 +267,9 @@ final class RemoteHandlerTests: XCTestCase {
         let store = RemoteGrantStore(path: dir.appendingPathComponent("g.json").path)
         let client = ClientMetadata(clientId: clientId, clientName: "C", redirectURIs: [redirect])
         let handler = RemoteHandler(
-            publicURL: publicURL, allowsWrites: false, store: store,
+            publicURL: publicURL, allowsWrites: false, clientHosts: nil, store: store,
             fetchClient: { _ in client },
-            approve: { _ in try? await Task.sleep(nanoseconds: 5_000_000_000); return false },
+            approve: { _ in try? await Task.sleep(nanoseconds: 5_000_000_000); return nil },
             dispatch: { _ in nil }
         )
         let first = await get(handler, "/authorize", authorizeQuery())
@@ -219,10 +309,17 @@ final class RemoteHandlerTests: XCTestCase {
         let old = await mcpCall(handler, token: first["access_token"] as? String, body: #"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#)
         XCTAssertEqual(old.status, 401, "rotated-out access token still works")
 
+        // Rotate once more, so refresh1 is no longer the token a racing refresh could hold.
+        let refresh2 = try XCTUnwrap(try json(second)["refresh_token"] as? String)
+        let third = await post(handler, "/token", form: ["grant_type": "refresh_token", "refresh_token": refresh2, "client_id": clientId])
+        XCTAssertEqual(third.status, 200)
+        let access3 = try XCTUnwrap(try json(third)["access_token"] as? String)
+
         let reuse = await post(handler, "/token", form: ["grant_type": "refresh_token", "refresh_token": refresh1, "client_id": clientId])
         XCTAssertEqual(try json(reuse)["error"] as? String, "invalid_grant")
         XCTAssertTrue(store.summaries().isEmpty, "refresh reuse must revoke the grant")
-        let afterRevoke = await mcpCall(handler, token: access2, body: #"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#)
+        _ = access2
+        let afterRevoke = await mcpCall(handler, token: access3, body: #"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#)
         XCTAssertEqual(afterRevoke.status, 401)
     }
 
@@ -297,6 +394,17 @@ final class RemoteHandlerTests: XCTestCase {
         XCTAssertEqual(notification.status, 202)
     }
 
+    func testStatelessUnknownMethodIs404AndMetaNeedsTheHeader() async throws {
+        let (handler, _) = makeHandler()
+        let access = try await accessToken(handler)
+        let meta = #""_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}"#
+        let unknown = await mcpCall(handler, token: access, body: #"{"jsonrpc":"2.0","id":1,"method":"bogus/x","params":{\#(meta)}}"#,
+                                    headers: ["mcp-protocol-version": "2026-07-28", "mcp-method": "bogus/x"])
+        XCTAssertEqual(unknown.status, 404)
+        let noHeader = await mcpCall(handler, token: access, body: #"{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{\#(meta)}}"#)
+        XCTAssertEqual(noHeader.status, 400)
+    }
+
     func testGetOnMCPIsNotAllowed() async {
         let (handler, _) = makeHandler()
         let response = await get(handler, "/mcp")
@@ -364,7 +472,7 @@ final class RemotePartsTests: XCTestCase {
 
     func testDocumentMustNameItself() throws {
         let id = "https://client.example.com/m.json"
-        let good = Data(#"{"client_id":"https://client.example.com/m.json","client_name":"Bad\nName\u0007","redirect_uris":["https://c/cb"]}"#.utf8)
+        let good = Data(#"{"client_id":"https://client.example.com/m.json","client_name":"Bad\nName\u0007","redirect_uris":["https://c.example/cb"]}"#.utf8)
         let parsed = try ClientMetadata.parse(good, clientId: id)
         XCTAssertEqual(parsed.clientName, "BadName")
         let other = Data(#"{"client_id":"https://evil.example/m.json","redirect_uris":["https://c/cb"]}"#.utf8)
@@ -373,10 +481,26 @@ final class RemotePartsTests: XCTestCase {
         XCTAssertThrowsError(try ClientMetadata.parse(confidential, clientId: id))
     }
 
-    func testApprovalMessageShowsTheCodeAndAccess() {
-        let prompt = ApprovalPrompt(clientName: "Claude", clientHost: "claude.ai", redirectHost: "claude.ai", pairingCode: "ABC-DEF", allowsWrites: false)
-        let text = MacApprover.message(prompt)
-        XCTAssertTrue(text.contains("ABC-DEF"))
-        XCTAssertTrue(text.contains("read (not change)"))
+    func testApprovalMessageNamesAccessAndWarnsOnLoopback() {
+        let web = MacApprover.message(ApprovalPrompt(clientName: "Claude", clientHost: "claude.ai", redirectHost: "claude.ai", allowsWrites: false))
+        XCTAssertTrue(web.contains("read (not change)"))
+        XCTAssertTrue(web.contains("returns to claude.ai"))
+        let local = MacApprover.message(ApprovalPrompt(clientName: "Claude Code", clientHost: "claude.ai", redirectHost: "localhost", allowsWrites: true))
+        XCTAssertTrue(local.contains("read and change"))
+        XCTAssertTrue(local.contains("not to a website"))
+    }
+
+    func testCodeComparisonIgnoresCaseSpacesAndDashes() {
+        XCTAssertTrue(RemoteHandler.sameCode("abc def", "ABC-DEF"))
+        XCTAssertFalse(RemoteHandler.sameCode("ABC-DEG", "ABC-DEF"))
+        XCTAssertFalse(RemoteHandler.sameCode("", "ABC-DEF"))
+    }
+
+    func testRedirectURIsMustBeHTTPSOrLoopback() {
+        let id = "https://client.example.com/m.json"
+        let plain = Data(#"{"client_id":"https://client.example.com/m.json","redirect_uris":["http://evil.example/cb"]}"#.utf8)
+        XCTAssertThrowsError(try ClientMetadata.parse(plain, clientId: id))
+        let loopback = Data(#"{"client_id":"https://client.example.com/m.json","redirect_uris":["http://localhost/cb","https://c.example/cb"]}"#.utf8)
+        XCTAssertNoThrow(try ClientMetadata.parse(loopback, clientId: id))
     }
 }

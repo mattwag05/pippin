@@ -35,6 +35,9 @@ public struct RemoteCommand: AsyncParsableCommand {
         @Option(name: .long, help: "Expose only these tool groups, comma-separated (see `mcp-server --apps`).")
         public var apps: String?
 
+        @Option(name: .long, help: "Hosts whose client metadata documents may sign in, comma-separated, or `*` for any (see `mcp-server --client-hosts`).")
+        public var clientHosts: String?
+
         @OptionGroup public var output: OutputOptions
 
         public init() {}
@@ -49,11 +52,11 @@ public struct RemoteCommand: AsyncParsableCommand {
         }
 
         public mutating func execute() async throws -> AgentResult {
-            let (port, publicUrl, allowWrites, apps) = (port, publicUrl, allowWrites, apps)
+            let (port, publicUrl, allowWrites, apps, clientHosts) = (port, publicUrl, allowWrites, apps, clientHosts)
             let status = try await detachBlocking {
                 try RemoteSetup().setup(
-                    port: port, publicURL: publicUrl, writes: allowWrites, apps: apps,
-                    pippinPath: MCPServerRuntime.resolvePippinPath()
+                    port: port, publicURL: publicUrl, writes: allowWrites, apps: apps, clientHosts: clientHosts,
+                    pippinPath: MCPServerRuntime.stablePippinPath()
                 )
             }
             return AgentResult(status)

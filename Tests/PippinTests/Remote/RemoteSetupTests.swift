@@ -30,7 +30,7 @@ final class RemoteSetupTests: XCTestCase {
             case "print": return (0, "state = running")
             default: return (0, "")
             }
-        }, uid: 501)
+        }, uid: 501, tailscale: "/fake/tailscale")
     }
 
     func testDnsNameNeedsARunningTailnet() throws {
@@ -40,17 +40,18 @@ final class RemoteSetupTests: XCTestCase {
 
     func testDetectsAnotherServiceOn443() {
         let serve = #"{"Web":{"mac.example.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:8787"}}}}}"#
-        XCTAssertEqual(RemoteSetup.otherServiceOn443(serveJSON: serve, host: "mac.example.ts.net", port: 8790), "/ -> http://127.0.0.1:8787")
+        XCTAssertEqual(try RemoteSetup.otherServiceOn443(serveJSON: serve, host: "mac.example.ts.net", port: 8790), "/ -> http://127.0.0.1:8787")
         let ours = #"{"Web":{"mac.example.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:8790"}}}}}"#
-        XCTAssertNil(RemoteSetup.otherServiceOn443(serveJSON: ours, host: "mac.example.ts.net", port: 8790))
-        XCTAssertNil(RemoteSetup.otherServiceOn443(serveJSON: #"{"TCP":{}}"#, host: "mac.example.ts.net", port: 8790))
+        XCTAssertNil(try RemoteSetup.otherServiceOn443(serveJSON: ours, host: "mac.example.ts.net", port: 8790))
+        XCTAssertNil(try RemoteSetup.otherServiceOn443(serveJSON: #"{"TCP":{}}"#, host: "mac.example.ts.net", port: 8790))
+        XCTAssertThrowsError(try RemoteSetup.otherServiceOn443(serveJSON: "error: not logged in", host: "mac.example.ts.net", port: 8790),
+                             "unreadable serve status must fail closed")
     }
 
     func testSetupRefusesToPublishSomeoneElsesPort443() throws {
         let calls = Calls()
         let busy = #"{"Web":{"mac.example.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:8787"}}}}}"#
         let remote = setup(calls, serve: busy)
-        guard remote.tailscalePath() != nil else { throw XCTSkip("no tailscale binary on this machine") }
         XCTAssertThrowsError(try remote.setup(port: 8790, publicURL: nil, writes: false, apps: nil, pippinPath: "/x/pippin")) { error in
             guard case RemoteSetupError.port443Busy = error else { return XCTFail("\(error)") }
         }
@@ -61,7 +62,6 @@ final class RemoteSetupTests: XCTestCase {
     func testSetupWithTailscaleInstallsAgentThenFunnel() throws {
         let calls = Calls()
         let remote = setup(calls)
-        guard remote.tailscalePath() != nil else { throw XCTSkip("no tailscale binary on this machine") }
         let status = try remote.setup(port: 8790, publicURL: nil, writes: false, apps: nil, pippinPath: "/x/pippin")
         XCTAssertEqual(status.url, "https://mac.example.ts.net/mcp")
         let plist = try XCTUnwrap(remote.loaded())
@@ -76,7 +76,6 @@ final class RemoteSetupTests: XCTestCase {
     func testFailedFunnelRollsBackTheAgent() throws {
         let calls = Calls()
         let remote = setup(calls, funnelStatus: 1)
-        guard remote.tailscalePath() != nil else { throw XCTSkip("no tailscale binary on this machine") }
         XCTAssertThrowsError(try remote.setup(port: 8790, publicURL: nil, writes: false, apps: nil, pippinPath: "/x/pippin"))
         XCTAssertFalse(FileManager.default.fileExists(atPath: remote.plistPath))
     }

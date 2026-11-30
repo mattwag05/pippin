@@ -41,6 +41,9 @@ public struct McpServerCommand: AsyncParsableCommand {
     @Flag(name: .long, help: "With --http, also expose tools that change data. Writes still pass the safety gate.")
     public var allowWrites: Bool = false
 
+    @Option(name: .long, help: "With --http, hosts whose OAuth client metadata documents may sign in, comma-separated, or `*` for any. Default: claude.ai,claude.com.")
+    public var clientHosts: String?
+
     public init() {}
 
     /// The groups named by `--apps`, or nil for every tool.
@@ -63,8 +66,8 @@ public struct McpServerCommand: AsyncParsableCommand {
             else {
                 throw ValidationError("--http needs --public-url: an https:// origin with no path (http://127.0.0.1 is accepted for local testing).")
             }
-        } else if publicUrl != nil || allowWrites {
-            throw ValidationError("--public-url and --allow-writes only apply with --http.")
+        } else if publicUrl != nil || allowWrites || clientHosts != nil {
+            throw ValidationError("--public-url, --allow-writes and --client-hosts only apply with --http.")
         }
     }
 
@@ -125,6 +128,9 @@ public struct McpServerCommand: AsyncParsableCommand {
         let handler = RemoteHandler(
             publicURL: publicURL,
             allowsWrites: allowWrites,
+            clientHosts: clientHosts == "*" ? nil
+                : clientHosts.map { $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) } }
+                ?? RemoteHandler.defaultClientHosts,
             store: RemoteGrantStore(),
             approve: MacApprover.live,
             dispatch: { request in

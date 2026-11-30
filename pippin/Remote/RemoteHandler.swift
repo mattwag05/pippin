@@ -40,23 +40,25 @@ struct ApprovalPrompt: Sendable, Equatable {
     let clientName: String
     let clientHost: String
     let redirectHost: String
-    let pairingCode: String
     let allowsWrites: Bool
 }
 
 /// Serves `pippin mcp-server --http`: OAuth 2.1 authorization server, protected
 /// resource metadata and the MCP endpoint, all behind one public base URL.
 ///
-/// Authorization needs the owner to click Allow in a dialog on this Mac after
-/// checking that the code matches the browser page, so a stranger who finds
-/// the URL can at most trigger a dialog (one at a time, with a cooldown).
+/// Authorization needs the owner to type, into a dialog on this Mac, the code
+/// the browser page shows. A stranger who finds the URL sees the code but not
+/// the dialog, and the owner sees the dialog but not the stranger's code, so a
+/// stranger can at most raise a dialog (one at a time, with a cooldown).
 actor RemoteHandler {
-    typealias Approver = @Sendable (ApprovalPrompt) async -> Bool
+    /// Shows the dialog; returns what was typed, or nil for Deny or timeout.
+    typealias Approver = @Sendable (ApprovalPrompt) async -> String?
     typealias Dispatch = @Sendable (JSONRPCRequest) async -> JSONRPCResponse?
 
     let issuer: String
     let resource: String
     let allowsWrites: Bool
+    let clientHosts: [String]?
     private let store: RemoteGrantStore
     private let fetchClient: ClientMetadataFetcher.Fetch
     private let approve: Approver
@@ -64,7 +66,9 @@ actor RemoteHandler {
     private let now: @Sendable () -> Date
 
     static let approvalTimeout: TimeInterval = 180
-    static let cooldownAfterDenial: TimeInterval = 30
+    static let cooldownAfterFailure: TimeInterval = 30
+    /// Client metadata hosts trusted by default: Claude's apps publish theirs there.
+    static let defaultClientHosts = ["claude.ai", "claude.com"]
     static let codeLifetime: TimeInterval = 60
 
     private struct Pending {
@@ -88,10 +92,14 @@ actor RemoteHandler {
     private var pending: [String: Pending] = [:]
     private var codes: [String: IssuedCode] = [:]
     private var cooldownUntil = Date.distantPast
+    /// Set while a client document is being fetched, so parallel requests
+    /// cannot fan out fetches before the one-at-a-time gate.
+    private var reserved = false
 
     init(
         publicURL: String,
         allowsWrites: Bool,
+        clientHosts: [String]? = RemoteHandler.defaultClientHosts,
         store: RemoteGrantStore,
         fetchClient: @escaping ClientMetadataFetcher.Fetch = ClientMetadataFetcher.live,
         approve: @escaping Approver,
@@ -101,6 +109,7 @@ actor RemoteHandler {
         issuer = publicURL.hasSuffix("/") ? String(publicURL.dropLast()) : publicURL
         resource = issuer + "/mcp"
         self.allowsWrites = allowsWrites
+        self.clientHosts = clientHosts
         self.store = store
         self.fetchClient = fetchClient
         self.approve = approve
@@ -109,6 +118,13 @@ actor RemoteHandler {
     }
 
     func handle(_ request: HTTPRequest) async -> HTTPResponse {
+        // Only the tunnel's public name reaches this server legitimately; a web
+        // page aiming at 127.0.0.1 or a rebound DNS name carries another Host.
+        if let host = request.headers["host"], host != URLComponents(string: issuer)?.host,
+           host != URLComponents(string: issuer).map({ "\($0.host ?? ""):\($0.port ?? 0)" })
+        {
+            return HTTPResponse(status: 421)
+        }
         switch (request.method, request.path) {
         case ("GET", "/.well-known/oauth-protected-resource"), ("GET", "/.well-known/oauth-protected-resource/mcp"):
             return .json(200, [
@@ -161,19 +177,28 @@ actor RemoteHandler {
         if let asked = q["resource"], !matchesResource(asked) {
             return errorPage("This server only issues tokens for \(resource).")
         }
+        let clientHost = URLComponents(string: clientId)?.host ?? ""
+        if let clientHosts, !clientHosts.contains(clientHost) {
+            return errorPage("This server only accepts sign-ins from \(clientHosts.joined(separator: ", ")). Its owner can allow more with --client-hosts.", status: 403)
+        }
+        // Gate before any outbound fetch, and hold the slot across the await.
+        guard gateOpen() else {
+            return errorPage("Another sign-in is waiting for approval on the Mac. Try again in a minute.", status: 429)
+        }
+        reserved = true
         let client: ClientMetadata
         do { client = try await fetchClient(clientId) } catch {
+            reserved = false
             return errorPage("\(error)")
         }
+        reserved = false
         guard client.allows(redirectURI: redirectURI) else {
             return errorPage("redirect_uri is not registered for this client.")
         }
-
-        let current = now()
-        pending = pending.filter { current.timeIntervalSince($0.value.created) < Self.approvalTimeout }
-        guard pending.isEmpty, current >= cooldownUntil else {
+        guard gateOpen() else {
             return errorPage("Another sign-in is waiting for approval on the Mac. Try again in a minute.", status: 429)
         }
+        let current = now()
 
         let requestId = RemoteGrantStore.newToken(prefix: "")
         let pairing = Self.pairingCode()
@@ -183,23 +208,37 @@ actor RemoteHandler {
         )
         let prompt = ApprovalPrompt(
             clientName: client.clientName,
-            clientHost: URL(string: clientId)?.host ?? clientId,
+            clientHost: clientHost,
             redirectHost: URLComponents(string: redirectURI)?.host ?? redirectURI,
-            pairingCode: pairing,
             allowsWrites: allowsWrites
         )
         let approve = approve
         Task { [weak self] in
-            let allowed = await approve(prompt)
-            await self?.decide(requestId, allowed)
+            let typed = await approve(prompt)
+            await self?.decide(requestId, typed.map { Self.sameCode($0, pairing) } ?? false)
         }
         return waitingPage(requestId: requestId, pairing: pairing, clientName: client.clientName)
+    }
+
+    private func gateOpen() -> Bool {
+        let current = now()
+        pending = pending.filter { current.timeIntervalSince($0.value.created) < Self.approvalTimeout }
+        return pending.isEmpty && !reserved && current >= cooldownUntil
     }
 
     private func decide(_ requestId: String, _ allowed: Bool) {
         guard pending[requestId] != nil else { return }
         pending[requestId]?.decision = allowed
-        if !allowed { cooldownUntil = now() + Self.cooldownAfterDenial }
+        MCPStdioWriter.log("remote sign-in from \(pending[requestId]?.client.clientId ?? "?"): \(allowed ? "approved" : "not approved")")
+        if !allowed { cooldownUntil = now() + Self.cooldownAfterFailure }
+    }
+
+    /// Case, spaces and dashes don't matter; one typo means start over.
+    static func sameCode(_ typed: String, _ code: String) -> Bool {
+        let norm: (String) -> [UInt8] = { Array($0.uppercased().filter { $0.isLetter || $0.isNumber }.utf8) }
+        let (a, b) = (norm(typed), norm(code))
+        guard a.count == b.count else { return false }
+        return zip(a, b).reduce(0) { $0 | ($1.0 ^ $1.1) } == 0
     }
 
     private func authorizeStatus(_ requestId: String) -> HTTPResponse {
@@ -208,6 +247,7 @@ actor RemoteHandler {
             return waitingPage(requestId: requestId, pairing: entry.pairingCode, clientName: entry.client.clientName)
         }
         pending[requestId] = nil
+        if entry.decision == nil { cooldownUntil = now() + Self.cooldownAfterFailure }
         guard entry.decision == true else {
             return .redirect(Self.appending(entry.redirectURI, ["error": "access_denied", "state": entry.state, "iss": issuer]))
         }
@@ -270,10 +310,11 @@ actor RemoteHandler {
         if let origin = request.headers["origin"], origin != issuer {
             return .json(403, ["error": "origin not allowed"])
         }
-        let challenge = "Bearer resource_metadata=\"\(issuer)/.well-known/oauth-protected-resource/mcp\", scope=\"pippin\""
-        guard let auth = request.headers["authorization"], auth.lowercased().hasPrefix("bearer "),
-              store.authorize(accessToken: String(auth.dropFirst(7)).trimmingCharacters(in: .whitespaces), resource: resource, now: now()) != nil
-        else {
+        let auth = request.headers["authorization"]
+        let presented = auth.flatMap { $0.lowercased().hasPrefix("bearer ") ? String($0.dropFirst(7)).trimmingCharacters(in: .whitespaces) : nil }
+        guard let presented, store.authorize(accessToken: presented, resource: resource, now: now()) != nil else {
+            let error = auth == nil ? "" : ", error=\"invalid_token\""
+            let challenge = "Bearer resource_metadata=\"\(issuer)/.well-known/oauth-protected-resource/mcp\", scope=\"pippin\"\(error)"
             return .json(401, ["error": "invalid_token"], headers: ["WWW-Authenticate": challenge])
         }
 
@@ -282,13 +323,16 @@ actor RemoteHandler {
         }
         let id = rpc.id ?? .null
         let headerVersion = request.headers["mcp-protocol-version"]
+        let metaVersion = rpc.params?["_meta"]?["io.modelcontextprotocol/protocolVersion"]?.stringValue
+        if headerVersion == nil, metaVersion != nil {
+            return rpcError(400, id, JSONRPCError.headerMismatch, "MCP-Protocol-Version header is required")
+        }
         if let headerVersion {
             guard mcpSupportedVersions.contains(headerVersion) else {
                 return rpcError(400, id, JSONRPCError.unsupportedProtocolVersion, "Unsupported protocol version", data: .object([
                     "supported": .array(mcpSupportedVersions.map { .string($0) }), "requested": .string(headerVersion),
                 ]))
             }
-            let metaVersion = rpc.params?["_meta"]?["io.modelcontextprotocol/protocolVersion"]?.stringValue
             let stateless = headerVersion == mcpSupportedVersions[0]
             let methodMismatch = stateless && request.headers["mcp-method"] != rpc.method
             let nameMismatch = stateless && rpc.method == "tools/call" && request.headers["mcp-name"] != rpc.params?["name"]?.stringValue
@@ -299,7 +343,8 @@ actor RemoteHandler {
 
         guard let response = await dispatch(rpc) else { return HTTPResponse(status: 202) }
         let body = (try? JSONEncoder().encode(response)) ?? Data()
-        return HTTPResponse(status: 200, headers: ["Content-Type": "application/json", "Cache-Control": "no-store"], body: body)
+        let unknownMethod = response.error?.code == JSONRPCError.methodNotFound && headerVersion == mcpSupportedVersions[0]
+        return HTTPResponse(status: unknownMethod ? 404 : 200, headers: ["Content-Type": "application/json", "Cache-Control": "no-store"], body: body)
     }
 
     private func rpcError(_ status: Int, _ id: JSONRPCID, _ code: Int, _ message: String, data: JSONValue? = nil) -> HTTPResponse {
@@ -358,9 +403,9 @@ actor RemoteHandler {
             title: "Approve on your Mac",
             body: """
             <p><strong>\(Self.escape(clientName))</strong> wants to use pippin\(allowsWrites ? "" : " (read-only)").</p>
-            <p>A dialog on your Mac shows a code. Click <em>Allow</em> only if it matches:</p>
+            <p>Type this code into the dialog on your Mac:</p>
             <p class="code">\(Self.escape(pairing))</p>
-            <p class="muted">This page continues on its own once you answer.</p>
+            <p class="muted">This page continues on its own once you answer. No dialog? The Mac may be asleep or locked.</p>
             """,
             refresh: next
         ))

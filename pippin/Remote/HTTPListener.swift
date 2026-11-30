@@ -17,7 +17,8 @@ final class HTTPListener: @unchecked Sendable {
 
     init(port: UInt16, handler: @escaping Handler) throws {
         let params = NWParameters.tcp
-        params.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: port)!)
+        guard let nwPort = NWEndpoint.Port(rawValue: port), port != 0 else { throw NWError.posix(.EINVAL) }
+        params.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: nwPort)
         params.allowLocalEndpointReuse = true
         listener = try NWListener(using: params)
         self.handler = handler
@@ -69,6 +70,8 @@ final class HTTPListener: @unchecked Sendable {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] data, _, isComplete, error in
             var buffer = buffer
             if let data { buffer.append(data) }
+            // Chunk framing can't make a request much bigger than its body.
+            guard buffer.count <= Self.maxHeaderBytes + 2 * Self.maxBodyBytes else { return done(.failure(.tooLarge)) }
             switch Self.parse(buffer) {
             case let .complete(request): done(.success(request))
             case let .failed(failure): done(.failure(failure))
@@ -169,7 +172,7 @@ final class HTTPListener: @unchecked Sendable {
 
     static func serialize(_ response: HTTPResponse) -> Data {
         let reasons = [200: "OK", 202: "Accepted", 302: "Found", 400: "Bad Request", 401: "Unauthorized", 403: "Forbidden",
-                       404: "Not Found", 405: "Method Not Allowed", 411: "Length Required", 413: "Content Too Large",
+                       404: "Not Found", 405: "Method Not Allowed", 421: "Misdirected Request", 411: "Length Required", 413: "Content Too Large",
                        429: "Too Many Requests", 431: "Request Header Fields Too Large", 500: "Internal Server Error"]
         var head = "HTTP/1.1 \(response.status) \(reasons[response.status] ?? "Status")\r\n"
         var headers = response.headers

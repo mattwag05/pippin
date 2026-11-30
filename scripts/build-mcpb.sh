@@ -20,6 +20,6 @@ jq --arg v "$version" --argjson t "$tools" '.version = $v | .tools = $t' \
 [ "$(jq '.tools | length' "$stage/manifest.json")" -gt 0 ] || { echo "empty tool list" >&2; exit 1; }
 
 cp "$root/LICENSE" "$stage/LICENSE"
-npx -y @anthropic-ai/mcpb validate "$stage/manifest.json"
-npx -y @anthropic-ai/mcpb pack "$stage" "$out/pippin-$version.mcpb"
+npx -y @anthropic-ai/mcpb@2.1.2 validate "$stage/manifest.json"
+npx -y @anthropic-ai/mcpb@2.1.2 pack "$stage" "$out/pippin-$version.mcpb"
 echo "MCPB: $out/pippin-$version.mcpb"

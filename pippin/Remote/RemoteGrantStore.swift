@@ -18,6 +18,8 @@ struct RemoteGrant: Codable, Equatable {
     /// Refresh tokens already exchanged. Seeing one again means it leaked,
     /// so the whole grant is revoked (OAuth 2.1 refresh token rotation).
     var spentRefreshHashes: [String]
+    /// When the refresh token was last rotated.
+    var rotatedAt: Date?
 }
 
 /// What `pippin remote list` shows: never a hash.
@@ -53,6 +55,7 @@ enum RemoteGrantError: Error, Equatable {
 final class RemoteGrantStore: @unchecked Sendable {
     static let accessLifetime: TimeInterval = 3600
     static let refreshLifetime: TimeInterval = 30 * 86400
+    static let reuseGrace: TimeInterval = 30
 
     let path: String
 
@@ -99,7 +102,7 @@ final class RemoteGrantStore: @unchecked Sendable {
                 createdAt: now, lastUsedAt: nil,
                 accessHash: Self.hash(access), accessExpires: now + Self.accessLifetime,
                 refreshHash: Self.hash(refresh), refreshExpires: now + Self.refreshLifetime,
-                spentRefreshHashes: []
+                spentRefreshHashes: [], rotatedAt: nil
             ))
             dirty = true
         }
@@ -113,8 +116,15 @@ final class RemoteGrantStore: @unchecked Sendable {
         let refresh = Self.newToken(prefix: "pip_rt_")
         let outcome: Result<Void, RemoteGrantError> = try locked { grants, dirty in
             if let reused = grants.firstIndex(where: { $0.spentRefreshHashes.contains(presented) }) {
-                grants.remove(at: reused)
-                dirty = true
+                // Two refreshes racing with the same token (Claude refreshes both
+                // early and on a 401) are not theft: only the latest spent token,
+                // within a short window, is refused without revoking.
+                let racing = grants[reused].spentRefreshHashes.last == presented
+                    && grants[reused].rotatedAt.map { now.timeIntervalSince($0) < Self.reuseGrace } == true
+                if !racing {
+                    grants.remove(at: reused)
+                    dirty = true
+                }
                 return .failure(.invalidGrant)
             }
             guard let index = grants.firstIndex(where: { $0.refreshHash == presented }),
@@ -127,6 +137,7 @@ final class RemoteGrantStore: @unchecked Sendable {
             grants[index].accessExpires = now + Self.accessLifetime
             grants[index].refreshHash = Self.hash(refresh)
             grants[index].refreshExpires = now + Self.refreshLifetime
+            grants[index].rotatedAt = now
             dirty = true
             return .success(())
         }
@@ -169,7 +180,9 @@ final class RemoteGrantStore: @unchecked Sendable {
         let lockFD = open(path + ".lock", O_RDWR | O_CREAT, 0o600)
         guard lockFD >= 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
         defer { close(lockFD) }
-        flock(lockFD, LOCK_EX)
+        while flock(lockFD, LOCK_EX) != 0 {
+            guard errno == EINTR else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
+        }
         defer { flock(lockFD, LOCK_UN) }
 
         let decoder = JSONDecoder()
