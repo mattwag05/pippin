@@ -320,8 +320,7 @@ enum MCPDispatcher {
         let id = request.id ?? .null
 
         if let requested = request.params?["_meta"]?["io.modelcontextprotocol/protocolVersion"]?.stringValue,
-           !mcpSupportedVersions.contains(requested)
-        {
+           !mcpSupportedVersions.contains(requested) {
             return JSONRPCResponse(id: id, error: JSONRPCError(
                 code: JSONRPCError.unsupportedProtocolVersion,
                 message: "Unsupported protocol version",

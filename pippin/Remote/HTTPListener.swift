@@ -110,6 +110,9 @@ final class HTTPListener: @unchecked Sendable {
             headers[name] = headers[name].map { "\($0), \(value)" } ?? value
         }
 
+        // HTTP/1.1 requires Host (RFC 9112 §3.2); the handler's Host check relies on it.
+        guard headers["host"] != nil else { return .failed(.badRequest) }
+
         let rest = buffer[headerEnd.upperBound...]
         let body: Data
         if headers["transfer-encoding"]?.lowercased() == "chunked" {

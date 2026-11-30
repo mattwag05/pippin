@@ -160,7 +160,7 @@ final class RemoteHandlerTests: XCTestCase {
         let (handler, _) = makeHandler()
         let access = try await accessToken(handler)
         let response = await mcpCall(handler, token: access, body: #"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"mail_send","arguments":{}}}"#)
-        XCTAssertEqual((try json(response)["error"] as? [String: Any])?["code"] as? Int, JSONRPCError.invalidParams)
+        XCTAssertEqual(try (json(response)["error"] as? [String: Any])?["code"] as? Int, JSONRPCError.invalidParams)
     }
 
     func testDeniedSignInRedirectsWithAccessDenied() async throws {
@@ -198,7 +198,7 @@ final class RemoteHandlerTests: XCTestCase {
         XCTAssertTrue(dialog.contains("type the code"))
     }
 
-    func testClientFromAnUntrustedHostIsRefusedBeforeAnyFetch() async throws {
+    func testClientFromAnUntrustedHostIsRefusedBeforeAnyFetch() async {
         let store = RemoteGrantStore(path: dir.appendingPathComponent("h.json").path)
         let fetched = TypedCode()
         let handler = RemoteHandler(
@@ -240,14 +240,14 @@ final class RemoteHandlerTests: XCTestCase {
         XCTAssertNotNil(location.queryItems?.first { $0.name == "code" })
     }
 
-    func testUnregisteredRedirectIsRefusedWithoutRedirecting() async throws {
+    func testUnregisteredRedirectIsRefusedWithoutRedirecting() async {
         let (handler, _) = makeHandler()
         let response = await get(handler, "/authorize", authorizeQuery(redirectURI: "https://evil.example/cb"))
         XCTAssertEqual(response.status, 400)
         XCTAssertNil(response.headers["Location"])
     }
 
-    func testPlainPKCEIsRefused() async throws {
+    func testPlainPKCEIsRefused() async {
         let (handler, _) = makeHandler()
         var query = authorizeQuery()
         query["code_challenge_method"] = "plain"
@@ -255,7 +255,7 @@ final class RemoteHandlerTests: XCTestCase {
         XCTAssertEqual(response.status, 400)
     }
 
-    func testWrongResourceIsRefused() async throws {
+    func testWrongResourceIsRefused() async {
         let (handler, _) = makeHandler()
         var query = authorizeQuery()
         query["resource"] = "https://other.example/mcp"
@@ -263,7 +263,7 @@ final class RemoteHandlerTests: XCTestCase {
         XCTAssertEqual(response.status, 400)
     }
 
-    func testOnlyOneSignInWaitsAtATime() async throws {
+    func testOnlyOneSignInWaitsAtATime() async {
         let store = RemoteGrantStore(path: dir.appendingPathComponent("g.json").path)
         let client = ClientMetadata(clientId: clientId, clientName: "C", redirectURIs: [redirect])
         let handler = RemoteHandler(
@@ -351,7 +351,7 @@ final class RemoteHandlerTests: XCTestCase {
 
     // MARK: MCP endpoint
 
-    func testMissingTokenGets401WithResourceMetadata() async throws {
+    func testMissingTokenGets401WithResourceMetadata() async {
         let (handler, _) = makeHandler()
         let response = await mcpCall(handler, token: nil, body: #"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#)
         XCTAssertEqual(response.status, 401)
@@ -381,7 +381,7 @@ final class RemoteHandlerTests: XCTestCase {
         let bad = await mcpCall(handler, token: access, body: body,
                                 headers: ["mcp-protocol-version": "2026-07-28", "mcp-method": "tools/call"])
         XCTAssertEqual(bad.status, 400)
-        XCTAssertEqual((try json(bad)["error"] as? [String: Any])?["code"] as? Int, -32020)
+        XCTAssertEqual(try (json(bad)["error"] as? [String: Any])?["code"] as? Int, -32020)
     }
 
     func testLegacyClientWithoutMethodHeadersWorks() async throws {
@@ -415,7 +415,7 @@ final class RemoteHandlerTests: XCTestCase {
 final class RemotePartsTests: XCTestCase {
     // MARK: HTTP parsing
 
-    func testParsesContentLengthBody() throws {
+    func testParsesContentLengthBody() {
         let raw = Data("POST /token?x=1 HTTP/1.1\r\nHost: a\r\nContent-Length: 5\r\n\r\nhello".utf8)
         guard case let .complete(request) = HTTPListener.parse(raw) else { return XCTFail("not parsed") }
         XCTAssertEqual(request.path, "/token")
@@ -424,20 +424,22 @@ final class RemotePartsTests: XCTestCase {
     }
 
     func testWaitsForTheRestOfTheBody() {
-        let raw = Data("POST / HTTP/1.1\r\nContent-Length: 10\r\n\r\nhello".utf8)
+        let raw = Data("POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 10\r\n\r\nhello".utf8)
         guard case .needMore = HTTPListener.parse(raw) else { return XCTFail("should wait") }
     }
 
-    func testDecodesChunkedBody() throws {
-        let raw = Data("POST /mcp HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n6\r\n world\r\n0\r\n\r\n".utf8)
+    func testDecodesChunkedBody() {
+        let raw = Data("POST /mcp HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n6\r\n world\r\n0\r\n\r\n".utf8)
         guard case let .complete(request) = HTTPListener.parse(raw) else { return XCTFail("not parsed") }
         XCTAssertEqual(String(decoding: request.body, as: UTF8.self), "hello world")
     }
 
     func testRejectsOversizeAndAmbiguousRequests() {
-        let big = Data("POST / HTTP/1.1\r\nContent-Length: \(HTTPListener.maxBodyBytes + 1)\r\n\r\n".utf8)
+        let noHost = Data("GET / HTTP/1.1\r\n\r\n".utf8)
+        guard case .failed(.badRequest) = HTTPListener.parse(noHost) else { return XCTFail("missing Host accepted") }
+        let big = Data("POST / HTTP/1.1\r\nHost: a\r\nContent-Length: \(HTTPListener.maxBodyBytes + 1)\r\n\r\n".utf8)
         guard case .failed(.tooLarge) = HTTPListener.parse(big) else { return XCTFail("oversize accepted") }
-        let smuggle = Data("POST / HTTP/1.1\r\nContent-Length: 1\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n".utf8)
+        let smuggle = Data("POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 1\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n".utf8)
         guard case .failed(.badRequest) = HTTPListener.parse(smuggle) else { return XCTFail("CL+TE accepted") }
         let twoAuth = Data("GET / HTTP/1.1\r\nAuthorization: a\r\nAuthorization: b\r\n\r\n".utf8)
         guard case .failed(.badRequest) = HTTPListener.parse(twoAuth) else { return XCTFail("duplicate auth accepted") }
@@ -453,8 +455,7 @@ final class RemotePartsTests: XCTestCase {
 
     func testClientIdMustBeAPublicHTTPSURL() {
         for bad in ["http://client.example.com/m", "https://localhost/m", "https://127.0.0.1/m", "https://[::1]/m",
-                    "https://printer.local/m", "https://client.example.com:8443/m", "https://client.example.com/", "https://intranet/m"]
-        {
+                    "https://printer.local/m", "https://client.example.com:8443/m", "https://client.example.com/", "https://intranet/m"] {
             XCTAssertThrowsError(try ClientMetadataFetcher.validate(bad), bad)
         }
         XCTAssertNoThrow(try ClientMetadataFetcher.validate("https://claude.ai/oauth/claude-code-client-metadata"))

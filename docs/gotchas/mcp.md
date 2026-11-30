@@ -91,3 +91,11 @@ The MCP layer SIGKILLs any child exceeding ~60s. A tool whose command runs per-i
 ## In-process tools run the CLI command, with a deadline
 
 Only EventKit and Contacts reads run in-process (`MCPInProcessTools`). They parse the same argv a child would get and call the same `AgentCommand.execute()`, so the two paths cannot drift. A blocking framework call can only be abandoned, not killed, so each gets a 25s deadline; on expiry the tool routes through a child for the rest of the session. JXA, AI, browser, audio and every write stay in children, where a hard kill exists.
+
+## Remote HTTP transport (`mcp-server --http`, `pippin remote`)
+
+- Tailscale Funnel publishes a whole port, not a path. If `tailscale serve` already maps 443 to another service, turning Funnel on publishes that service too, so `pippin remote setup` refuses. Claude connectors only connect on 443, so the fix is moving the other service or using another tunnel with `--public-url`.
+- Approval must not be "compare and click". A stranger can add your public URL as a connector in their own Claude account, and the Mac dialog then shows a genuine "Claude (claude.ai)". The browser shows the code and the Mac asks for it, so only the person at that browser can finish.
+- Claude follows MCP auth specs up to 2025-11-25 and still sends `initialize`; keep the handshake path working when changing the stateless one.
+- Claude refreshes tokens both on a 401 and up to five minutes early, so two refreshes can race with one token. Refresh reuse revokes the grant only outside a 30-second window for the most recently spent token.
+- The LaunchAgent must hold the invoked path (`stablePippinPath`), not the realpath: a Homebrew realpath is the versioned Cellar path that `brew upgrade` deletes.

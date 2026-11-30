@@ -121,8 +121,7 @@ actor RemoteHandler {
         // Only the tunnel's public name reaches this server legitimately; a web
         // page aiming at 127.0.0.1 or a rebound DNS name carries another Host.
         if let host = request.headers["host"], host != URLComponents(string: issuer)?.host,
-           host != URLComponents(string: issuer).map({ "\($0.host ?? ""):\($0.port ?? 0)" })
-        {
+           host != URLComponents(string: issuer).map({ "\($0.host ?? ""):\($0.port ?? 0)" }) {
             return HTTPResponse(status: 421)
         }
         switch (request.method, request.path) {

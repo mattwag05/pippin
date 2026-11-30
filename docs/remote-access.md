@@ -10,7 +10,7 @@ pippin runs on your Mac, because that is where Mail, Calendar and the rest live.
 
 ## What you need
 
-- pippin installed with `make install` or Homebrew, and `pippin permissions` answered once.
+- pippin installed with `make install` or Homebrew, and `pippin permissions` answered once. macOS ties those permissions to the binary's path, and `brew upgrade` changes it, so Homebrew users run `pippin permissions` again after each upgrade. `make install` keeps one path.
 - [Tailscale](https://tailscale.com) on the Mac, signed in. On the free plan you can turn on Funnel, which publishes one port of your Mac at an `https://<name>.ts.net` address. In the Tailscale admin console, turn on **MagicDNS** and **HTTPS certificates** (DNS page), and allow **Funnel** for this device (Access controls). The first `pippin remote setup` prints a link to that page if Funnel is still off.
 - Your Mac awake and online when Claude calls pippin. A sleeping Mac answers nothing.
 
@@ -52,7 +52,7 @@ Your Mac's data becomes reachable from the internet, so every layer assumes the 
 
 - **Approval on the Mac.** A client gets access only after someone types, into a dialog on this Mac, the random code that the sign-in page shows in the browser. A stranger who starts a sign-in sees the code but not your dialog, and you see the dialog but not their code, so a stray click cannot let them in. One sign-in can wait at a time, and a wrong code, a denial or a timeout blocks new ones for 30 seconds.
 - **Claude clients only, by default.** Sign-ins are accepted only from clients whose metadata lives on `claude.ai` or `claude.com`, and pippin fetches nothing from other hosts. `--client-hosts` adds others (`*` allows any public host).
-- **Standard OAuth.** Sign-in uses OAuth 2.1 with PKCE (S256), client identity from a Client ID Metadata Document fetched over HTTPS, and tokens bound to this server. Access tokens last one hour. Refresh tokens rotate on every use, and reusing an old one revokes the client.
+- **Standard OAuth.** Sign-in uses OAuth 2.1 with PKCE (S256), client identity from a Client ID Metadata Document fetched over HTTPS, and tokens bound to this server. Access tokens last one hour. Refresh tokens rotate on every use. Reusing an older one revokes the client; a second refresh with the token just replaced, within 30 seconds, is only refused, since Claude can refresh twice at once.
 - **Nothing reusable on disk.** `~/.config/pippin/remote-grants.json` (mode 0600) holds only SHA-256 hashes of tokens.
 - **Local only.** The server listens on 127.0.0.1. Only the tunnel reaches it, and the tunnel provides HTTPS.
 - **Read-only by default**, as above. `--apps` narrows the tool groups further.

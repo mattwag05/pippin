@@ -15,9 +15,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - [feat] Claude Duet, cloud Cowork sessions and claude.ai can use pippin on your Mac: `pippin remote setup` runs `pippin mcp-server --http` and publishes it with Tailscale Funnel (or your own tunnel with `--public-url`). Clients sign in with OAuth, and each sign-in needs the code from the browser typed into a dialog on the Mac. Only Claude's clients may sign in unless you pass `--client-hosts`, and remote clients get read-only tools unless you pass `--allow-writes`. `pippin remote status`, `list`, `revoke` and `disable` manage access. See docs/remote-access.md. Closes pippin-naii, pippin-pb15.
 - [feat] Claude Desktop extension: `make mcpb` builds `pippin-<version>.mcpb`, which installs pippin in Claude Desktop with a double-click. Closes pippin-qoxs.
 
-### Changed
+### Breaking
 
-- [breaking] Calling an unknown or hidden MCP tool now returns JSON-RPC error -32602 (invalid params), as the MCP spec requires, instead of -32601.
+- [breaking] Calling an unknown or hidden MCP tool now returns JSON-RPC error -32602 (invalid params), as the MCP spec requires, instead of -32601. Closes pippin-d8tc.
+
+### Changed
 
 - [build] Release binaries are notarized by Apple, starting with v1.1.0 (notarized after publishing; the asset is unchanged). Closes pippin-zhv0.
 

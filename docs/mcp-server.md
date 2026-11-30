@@ -2,7 +2,7 @@
 
 `pippin mcp-server` runs pippin as a [Model Context Protocol](https://modelcontextprotocol.io) server over stdio, so MCP-compatible clients (Claude Code, Claude Desktop, Cursor, and anything else that speaks MCP) can call pippin's features as first-class tools instead of shelling out to the CLI.
 
-It speaks MCP 2026-07-28 (stateless: `server/discover`, per-request `_meta`) and still answers the `initialize` handshake for clients on 2024-11-05 through 2025-11-25. For cloud clients (Claude Duet, cloud Cowork sessions, claude.ai), `pippin mcp-server --http` serves the same tools over Streamable HTTP with OAuth sign-in approved on the Mac: see [remote-access.md](remote-access.md).
+It speaks MCP 2026-07-28 (stateless, with `server/discover` and per-request `_meta`) and still answers the `initialize` handshake for clients on 2024-11-05 through 2025-11-25. For cloud clients (Claude Duet, cloud Cowork sessions, claude.ai), `pippin mcp-server --http` serves the same tools over Streamable HTTP with OAuth sign-in approved on the Mac. See [remote-access.md](remote-access.md).
 
 ## What you get
 

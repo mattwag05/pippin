@@ -142,8 +142,8 @@ enum ClientMetadataFetcher {
             return isPublicV4(bytes)
         case AF_INET6:
             let bytes = addr.withMemoryRebound(to: sockaddr_in6.self, capacity: 1) { withUnsafeBytes(of: $0.pointee.sin6_addr) { Array($0) } }
-            if bytes[0..<10].allSatisfy({ $0 == 0 }), bytes[10] == 0xFF, bytes[11] == 0xFF { return isPublicV4(Array(bytes[12...])) }
-            if bytes.allSatisfy({ $0 == 0 }) || bytes[0..<15].allSatisfy({ $0 == 0 }) && bytes[15] == 1 { return false } // :: and ::1
+            if bytes[0 ..< 10].allSatisfy({ $0 == 0 }), bytes[10] == 0xFF, bytes[11] == 0xFF { return isPublicV4(Array(bytes[12...])) }
+            if bytes.allSatisfy({ $0 == 0 }) || bytes[0 ..< 15].allSatisfy({ $0 == 0 }) && bytes[15] == 1 { return false } // :: and ::1
             if bytes[0] & 0xFE == 0xFC { return false } // fc00::/7 unique local
             if bytes[0] == 0xFE, bytes[1] & 0xC0 == 0x80 { return false } // fe80::/10 link local
             if bytes[0] == 0xFF { return false } // multicast
@@ -168,8 +168,7 @@ enum ClientMetadataFetcher {
 
     private final class NoRedirects: NSObject, URLSessionTaskDelegate {
         func urlSession(_: URLSession, task _: URLSessionTask, willPerformHTTPRedirection _: HTTPURLResponse,
-                        newRequest _: URLRequest, completionHandler: @escaping (URLRequest?) -> Void)
-        {
+                        newRequest _: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
             completionHandler(nil)
         }
     }
