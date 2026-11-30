@@ -21,7 +21,7 @@ final class AppFilterTests: XCTestCase {
     func testAHiddenToolCannotBeCalled() async throws {
         let json = #"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"mail_send","arguments":{}}}"#
         let root = try await call(json, apps: ["notes"])
-        XCTAssertEqual((root["error"] as? [String: Any])?["code"] as? Int, JSONRPCError.methodNotFound)
+        XCTAssertEqual((root["error"] as? [String: Any])?["code"] as? Int, JSONRPCError.invalidParams)
     }
 
     func testNoFilterShowsEveryTool() async throws {
