@@ -122,6 +122,14 @@ brew upgrade pippin && pippin --version
 
 Expected: prints the new version.
 
+### 9b. Build and attach the Claude Desktop extension
+
+```bash
+make mcpb    # .build/release-artifacts/pippin-X.Y.Z.mcpb, validated
+```
+
+Attach `pippin-X.Y.Z.mcpb` to the GitHub release (`gh release upload vX.Y.Z <file> -R mattwag05/pippin`) and to the Forgejo release. Requires explicit approval, like any release upload.
+
 ### 10. Resolve dual-install shadow
 
 If this machine has both `/opt/homebrew/bin/pippin` and `~/.local/bin/pippin` (from `make install`), `~/.local/bin` sits earlier on PATH and shadows brew. `brew upgrade pippin` alone leaves `which pippin` pointing at the stale local copy.
