@@ -90,6 +90,11 @@ Every command `pippin` exposes, with its own help text. Generated from the comma
 | `pippin agent-info` | Describe pippin's agent contract: version, formats, exit codes, tool count. |
 | `pippin shell` | Start an interactive REPL session. |
 | `pippin mcp-server` | Run pippin as an MCP server over stdio. |
+| `pippin remote setup` | Start the HTTPS MCP server for cloud clients and print its URL. |
+| `pippin remote status` | Show the remote URL, whether the server runs, and how many clients are connected. |
+| `pippin remote list` | List remote clients you approved. |
+| `pippin remote revoke` | Disconnect a remote client; it must sign in and be approved again. |
+| `pippin remote disable` | Stop the server, turn off Funnel if setup turned it on, and disconnect every client. |
 | `pippin batch` | Execute multiple pippin commands concurrently from a JSON array. |
 | `pippin job run` | Fork a detached pippin sub-command; returns a job_id immediately. |
 | `pippin job schedule` | Run a pippin command on a recurring schedule (a LaunchAgent that starts `job run`). |
