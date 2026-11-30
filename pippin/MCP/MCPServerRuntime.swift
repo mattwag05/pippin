@@ -298,6 +298,7 @@ enum MCPDispatcher {
         pippinPath: String,
         tools: [MCPTool] = MCPToolRegistry.tools,
         apps: Set<String>? = nil,
+        readOnly: Bool = false,
         inProcessDeadline: Double = Double(MCPInProcessTools.deadlineSeconds),
         childTimeoutSeconds: Int = MCPServerRuntime.defaultChildTimeoutSeconds,
         safety: SafetyGate = .shared,
@@ -324,7 +325,7 @@ enum MCPDispatcher {
         }
 
         return await stamped(route(
-            request, id: id, pippinPath: pippinPath, tools: tools, apps: apps,
+            request, id: id, pippinPath: pippinPath, tools: tools, apps: apps, readOnly: readOnly,
             inProcessDeadline: inProcessDeadline, childTimeoutSeconds: childTimeoutSeconds,
             safety: safety, runner: runner
         ))
@@ -337,6 +338,7 @@ enum MCPDispatcher {
         pippinPath: String,
         tools: [MCPTool],
         apps: Set<String>?,
+        readOnly: Bool,
         inProcessDeadline: Double,
         childTimeoutSeconds: Int,
         safety: SafetyGate,
@@ -348,7 +350,7 @@ enum MCPDispatcher {
         case "server/discover":
             return makeDiscoverResponse(id: id)
         case "tools/list":
-            return makeToolsListResponse(id: id, tools: exposed(tools, apps: apps))
+            return makeToolsListResponse(id: id, tools: exposed(tools, apps: apps, readOnly: readOnly))
         case "tools/call":
             return await makeToolCallResponse(
                 id: id,
@@ -356,6 +358,7 @@ enum MCPDispatcher {
                 pippinPath: pippinPath,
                 tools: tools,
                 apps: apps,
+                readOnly: readOnly,
                 inProcessDeadline: inProcessDeadline,
                 childTimeoutSeconds: childTimeoutSeconds,
                 safety: safety,
@@ -422,9 +425,12 @@ enum MCPDispatcher {
     /// `mcp-server --apps`: the tools a client may list and call. Policy checks and
     /// `batch` validation still see the whole registry, so a policy file that names
     /// a hidden tool stays valid.
-    static func exposed(_ tools: [MCPTool], apps: Set<String>?) -> [MCPTool] {
-        guard let apps else { return tools }
-        return tools.filter { apps.contains(app(of: $0)) }
+    /// `readOnly` (remote clients without `--allow-writes`) also hides every
+    /// tool not declared read-only.
+    static func exposed(_ tools: [MCPTool], apps: Set<String>?, readOnly: Bool = false) -> [MCPTool] {
+        tools.filter { tool in
+            (apps.map { $0.contains(app(of: tool)) } ?? true) && (!readOnly || tool.effect == .readOnly)
+        }
     }
 
     private static func makeToolsListResponse(id: JSONRPCID, tools: [MCPTool]) -> JSONRPCResponse {
@@ -447,6 +453,7 @@ enum MCPDispatcher {
         pippinPath: String,
         tools: [MCPTool],
         apps: Set<String>? = nil,
+        readOnly: Bool,
         inProcessDeadline: Double,
         childTimeoutSeconds: Int,
         safety: SafetyGate,
@@ -460,7 +467,7 @@ enum MCPDispatcher {
         }
         let toolArguments = params?["arguments"]
 
-        guard let tool = exposed(tools, apps: apps).first(where: { $0.name == toolName }) else {
+        guard let tool = exposed(tools, apps: apps, readOnly: readOnly).first(where: { $0.name == toolName }) else {
             return JSONRPCResponse(
                 id: id,
                 error: JSONRPCError(
