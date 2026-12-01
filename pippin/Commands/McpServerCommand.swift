@@ -18,6 +18,11 @@ public struct McpServerCommand: AsyncParsableCommand {
             {"mcpServers":{"pippin":{"type":"stdio","command":"pippin","args":["mcp-server"]}}}
 
         Do not use this command interactively — it expects newline-delimited JSON input.
+
+        With --http, serves MCP over Streamable HTTP on 127.0.0.1 instead, for
+        cloud clients (Claude connectors, Cowork, Duet) behind an HTTPS tunnel.
+        Clients sign in with OAuth and every sign-in needs approval in a dialog
+        on this Mac. `pippin remote setup` configures this for you.
         """
     )
 
@@ -26,6 +31,18 @@ public struct McpServerCommand: AsyncParsableCommand {
 
     @Option(name: .long, help: "Expose only these tool groups, comma-separated (for example `calendar,reminders`). A group is a tool name up to its first underscore. Fewer tools means less context per agent turn. `batch` and `job` can run any command, so list them only if you want that.")
     public var apps: String?
+
+    @Option(name: .long, help: "Serve MCP over HTTP on 127.0.0.1:<port> instead of stdio. Needs --public-url.")
+    public var http: UInt16?
+
+    @Option(name: .long, help: "The public HTTPS base URL a tunnel forwards to --http (for example `https://mac.example.ts.net`). Used as the OAuth issuer.")
+    public var publicUrl: String?
+
+    @Flag(name: .long, help: "With --http, also expose tools that change data. Writes still pass the safety gate.")
+    public var allowWrites: Bool = false
+
+    @Option(name: .long, help: "With --http, hosts whose OAuth client metadata documents may sign in, comma-separated, or `*` for any. Default: claude.ai,claude.com.")
+    public var clientHosts: String?
 
     public init() {}
 
@@ -43,6 +60,15 @@ public struct McpServerCommand: AsyncParsableCommand {
 
     public func validate() throws {
         _ = try appFilter()
+        if http != nil {
+            guard let publicUrl, let url = URLComponents(string: publicUrl), let host = url.host, url.path.isEmpty || url.path == "/",
+                  url.scheme == "https" || (url.scheme == "http" && ["127.0.0.1", "localhost"].contains(host))
+            else {
+                throw ValidationError("--http needs --public-url: an https:// origin with no path (http://127.0.0.1 is accepted for local testing).")
+            }
+        } else if publicUrl != nil || allowWrites || clientHosts != nil {
+            throw ValidationError("--public-url, --allow-writes and --client-hosts only apply with --http.")
+        }
     }
 
     public func run() async throws {
@@ -59,6 +85,10 @@ public struct McpServerCommand: AsyncParsableCommand {
         setenv("PIPPIN_MCP", "1", 1)
 
         let pippinPath = MCPServerRuntime.resolvePippinPath()
+        if let http, let publicUrl {
+            try await serveHTTP(port: http, publicURL: publicUrl, pippinPath: pippinPath, apps: apps)
+            return
+        }
         MCPStdioWriter.log("pippin mcp-server ready (\(MCPToolRegistry.tools.count) tools, binary: \(pippinPath))")
 
         // readLine blocks on stdin between messages — exactly the semantics an MCP stdio
@@ -91,6 +121,34 @@ public struct McpServerCommand: AsyncParsableCommand {
         }
 
         MCPStdioWriter.log("pippin mcp-server: stdin closed, exiting")
+    }
+
+    private func serveHTTP(port: UInt16, publicURL: String, pippinPath: String, apps: Set<String>?) async throws {
+        let readOnly = !allowWrites
+        let handler = RemoteHandler(
+            publicURL: publicURL,
+            allowsWrites: allowWrites,
+            clientHosts: clientHosts == "*" ? nil
+                : clientHosts.map { $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) } }
+                ?? RemoteHandler.defaultClientHosts,
+            store: RemoteGrantStore(),
+            approve: MacApprover.live,
+            dispatch: { request in
+                await MCPDispatcher.handle(request, pippinPath: pippinPath, apps: apps, readOnly: readOnly)
+            }
+        )
+        let listener = try HTTPListener(port: port) { request in
+            let response = await handler.handle(request)
+            MCPStdioWriter.log("\(request.method) \(request.path) \(response.status)")
+            return response
+        }
+        try await listener.start()
+        let count = MCPDispatcher.exposed(MCPToolRegistry.tools, apps: apps, readOnly: readOnly).count
+        MCPStdioWriter.log("pippin mcp-server listening on 127.0.0.1:\(port) for \(handler.resource) (\(count) tools, \(readOnly ? "read-only" : "read-write"), binary: \(pippinPath))")
+        // Serve until killed; launchd restarts it.
+        while true {
+            try await Task.sleep(nanoseconds: 3_600_000_000_000)
+        }
     }
 
     private func sendParseError(id: JSONRPCID, message: String) {

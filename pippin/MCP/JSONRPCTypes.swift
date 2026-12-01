@@ -119,6 +119,9 @@ struct JSONRPCError: Encodable {
     static let methodNotFound = -32601
     static let invalidParams = -32602
     static let internalError = -32603
+    /// MCP 2026-07-28 reserved range.
+    static let headerMismatch = -32020
+    static let unsupportedProtocolVersion = -32022
 }
 
 // MARK: - MCP-specific payloads

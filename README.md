@@ -22,7 +22,7 @@
 
 ---
 
-pippin gives an AI agent your Mail, Calendar, Reminders, Contacts, Notes, Messages and Voice Memos on macOS, from one local binary, over MCP or the command line. It is built for the agent, not a person at a keyboard: every call answers with one JSON envelope, every error says what to do next, and every write goes through a safety gate that can preview, ask for confirmation, rate-limit, log and undo. Nothing leaves your Mac unless you point an AI feature at a remote provider ([SECURITY.md](SECURITY.md#data-handling)).
+pippin gives an AI agent your Mail, Calendar, Reminders, Contacts, Notes, Messages and Voice Memos on macOS, from one local binary, over MCP or the command line. It is built for the agent, not a person at a keyboard: every call answers with one JSON envelope, every error says what to do next, and every write goes through a safety gate that can preview, ask for confirmation, rate-limit, log and undo. Nothing leaves your Mac unless you point an AI feature at a remote provider or turn on [remote access](docs/remote-access.md) ([SECURITY.md](SECURITY.md#data-handling)).
 
 ## Quickstart for agents (60 seconds)
 
@@ -32,7 +32,7 @@ pippin permissions                      # answer the macOS prompts once, in a te
 claude mcp add pippin -- pippin mcp-server --apps calendar,reminders
 ```
 
-Any MCP client works; the JSON form is in [docs/agent-integration.md](docs/agent-integration.md#60-second-setup). `--apps` exposes only the tool groups you name, which keeps the tool list small: scoped to one app it costs 1.4k to 6.1k tokens per turn instead of 22.6k for all 79 tools ([measured](docs/competitive/results.md#agent-ergonomics)). Then ask your agent "what's on my calendar tomorrow?".
+For Claude Duet, cloud Cowork and claude.ai, run `pippin remote setup` and add the printed URL as a custom connector ([remote access](docs/remote-access.md)). For Claude Desktop, download `pippin-<version>.mcpb` from the latest release and double-click it ([details](docs/mcp-server.md#claude-desktop-extension)). Any MCP client works; the JSON form is in [docs/agent-integration.md](docs/agent-integration.md#60-second-setup). `--apps` exposes only the tool groups you name, which keeps the tool list small: scoped to one app it costs 1.4k to 6.1k tokens per turn instead of 22.6k for all 79 tools ([measured](docs/competitive/results.md#agent-ergonomics)). Then ask your agent "what's on my calendar tomorrow?".
 
 ## How it compares
 

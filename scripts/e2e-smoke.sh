@@ -545,11 +545,15 @@ try:
     noconfirm = recv()
     gate_secs = time.monotonic() - t0
     gate_ok = ((noconfirm or {}).get("result") or {}).get("isError") is True and gate_secs < 10
-    if init and ntools >= 70 and ok and err_code == -32601 and gate_ok:
+    # MCP 2026-07-28: server/discover and resultType on every result.
+    send({"jsonrpc":"2.0","id":6,"method":"server/discover","params":{}})
+    disc = ((recv() or {}).get("result") or {})
+    stateless = "2026-07-28" in (disc.get("supportedVersions") or []) and (tl or {}).get("result", {}).get("resultType") == "complete"
+    if init and ntools >= 70 and ok and err_code == -32602 and gate_ok and stateless:
         print("PASS")
     else:
-        print("FAIL: init=%s ntools=%s call_ok=%s unk=%s confirm_gate=%s (%.1fs)"
-              % (bool(init), ntools, ok, err_code, gate_ok, gate_secs))
+        print("FAIL: init=%s ntools=%s call_ok=%s unk=%s confirm_gate=%s (%.1fs) stateless=%s"
+              % (bool(init), ntools, ok, err_code, gate_ok, gate_secs, stateless))
 finally:
     try: p.stdin.close()
     except Exception: pass
@@ -559,11 +563,50 @@ finally:
 PY
 )"
 if [[ "$MCP_VERDICT" == "PASS" ]]; then
-  PASS=$((PASS+1)); echo "  ok    mcp-server stdio (initialize/tools.list/call/-32601)"
+  PASS=$((PASS+1)); echo "  ok    mcp-server stdio (initialize/discover/tools.list/call/-32602)"
 elif [[ -z "$MCP_VERDICT" ]]; then
   SKIP=$((SKIP+1)); echo "  SKIP  mcp-server stdio (driver produced no output)"
 else
   FAIL=$((FAIL+1)); fails+=("mcp-server stdio: $MCP_VERDICT"); echo "  FAIL  mcp-server stdio ($MCP_VERDICT)"
+fi
+
+# --- MCP over HTTP (pippin-naii): metadata, 401 without a token, 421 for another Host
+HTTP_VERDICT="$(BIN="$BIN" python3 - <<'PY' 2>/dev/null
+import http.client, json, os, socket, subprocess, time
+s = socket.socket(); s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]; s.close()
+base = "http://127.0.0.1:%d" % port
+p = subprocess.Popen([os.environ['BIN'], "mcp-server", "--http", str(port), "--public-url", base],
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+def req(method, path, headers=None, body=None):
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    c.request(method, path, body=body, headers=headers or {})
+    r = c.getresponse(); data = r.read(); c.close()
+    return r.status, dict(r.getheaders()), data
+try:
+    for _ in range(50):
+        try: socket.create_connection(("127.0.0.1", port), 0.2).close(); break
+        except OSError: time.sleep(0.1)
+    st, _, body = req("GET", "/.well-known/oauth-authorization-server")
+    meta_ok = st == 200 and json.loads(body).get("code_challenge_methods_supported") == ["S256"]
+    st401, hdrs, _ = req("POST", "/mcp", {"Content-Type": "application/json"}, '{"jsonrpc":"2.0","id":1,"method":"tools/list"}')
+    challenge = "resource_metadata=" in {k.lower(): v for k, v in hdrs.items()}.get("www-authenticate", "")
+    st421, _, _ = req("GET", "/.well-known/oauth-authorization-server", {"Host": "evil.example"})
+    if meta_ok and st401 == 401 and challenge and st421 == 421:
+        print("PASS")
+    else:
+        print("FAIL: meta=%s mcp=%s challenge=%s otherhost=%s" % (meta_ok, st401, challenge, st421))
+finally:
+    p.terminate()
+    try: p.wait(timeout=5)
+    except Exception: p.kill()
+PY
+)"
+if [[ "$HTTP_VERDICT" == "PASS" ]]; then
+  PASS=$((PASS+1)); echo "  ok    mcp-server --http (OAuth metadata, 401 without token, 421 for another Host)"
+elif [[ -z "$HTTP_VERDICT" ]]; then
+  SKIP=$((SKIP+1)); echo "  SKIP  mcp-server --http (driver produced no output)"
+else
+  FAIL=$((FAIL+1)); fails+=("mcp-server --http: $HTTP_VERDICT"); echo "  FAIL  mcp-server --http ($HTTP_VERDICT)"
 fi
 
 # --- Writes (opt-in): notes create → show → delete round-trip incl. #26 formatting

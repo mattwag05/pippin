@@ -1,7 +1,13 @@
 import Foundation
 
-/// Protocol version we advertise in `initialize`. Bump when the MCP spec revision changes.
-let mcpProtocolVersion = "2024-11-05"
+/// MCP revisions this server speaks, newest first. The newest is stateless
+/// (`server/discover`, version in each request's `_meta`); the rest use `initialize`.
+let mcpSupportedVersions = ["2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
+/// What `initialize` offers a client that asks for a version we don't know.
+let mcpNewestHandshakeVersion = "2025-11-25"
+/// How long clients may cache `server/discover` and `tools/list`: the tool set
+/// changes only when the binary does.
+let mcpListTTLMs: Int64 = 300_000
 
 // MARK: - Child process runner
 
@@ -27,6 +33,14 @@ enum MCPServerRuntime {
             return realpathOrSelf(found)
         }
         return argv0
+    }
+
+    /// The path to write into a LaunchAgent: as invoked, not resolved, so a
+    /// Homebrew symlink survives `brew upgrade` deleting the versioned Cellar path.
+    static func stablePippinPath() -> String {
+        let argv0 = CommandLine.arguments.first ?? "pippin"
+        if argv0.hasPrefix("/") { return argv0 }
+        return searchPath(for: argv0) ?? resolvePippinPath()
     }
 
     private static func realpathOrSelf(_ path: String) -> String {
@@ -292,6 +306,7 @@ enum MCPDispatcher {
         pippinPath: String,
         tools: [MCPTool] = MCPToolRegistry.tools,
         apps: Set<String>? = nil,
+        readOnly: Bool = false,
         inProcessDeadline: Double = Double(MCPInProcessTools.deadlineSeconds),
         childTimeoutSeconds: Int = MCPServerRuntime.defaultChildTimeoutSeconds,
         safety: SafetyGate = .shared,
@@ -304,11 +319,45 @@ enum MCPDispatcher {
 
         let id = request.id ?? .null
 
+        if let requested = request.params?["_meta"]?["io.modelcontextprotocol/protocolVersion"]?.stringValue,
+           !mcpSupportedVersions.contains(requested) {
+            return JSONRPCResponse(id: id, error: JSONRPCError(
+                code: JSONRPCError.unsupportedProtocolVersion,
+                message: "Unsupported protocol version",
+                data: .object([
+                    "supported": .array(mcpSupportedVersions.map { .string($0) }),
+                    "requested": .string(requested),
+                ])
+            ))
+        }
+
+        return await stamped(route(
+            request, id: id, pippinPath: pippinPath, tools: tools, apps: apps, readOnly: readOnly,
+            inProcessDeadline: inProcessDeadline, childTimeoutSeconds: childTimeoutSeconds,
+            safety: safety, runner: runner
+        ))
+    }
+
+    // swiftlint:disable:next function_parameter_count
+    private static func route(
+        _ request: JSONRPCRequest,
+        id: JSONRPCID,
+        pippinPath: String,
+        tools: [MCPTool],
+        apps: Set<String>?,
+        readOnly: Bool,
+        inProcessDeadline: Double,
+        childTimeoutSeconds: Int,
+        safety: SafetyGate,
+        runner: ArgvRunner?
+    ) async -> JSONRPCResponse {
         switch request.method {
         case "initialize":
-            return makeInitializeResponse(id: id)
+            return makeInitializeResponse(id: id, requested: request.params?["protocolVersion"]?.stringValue)
+        case "server/discover":
+            return makeDiscoverResponse(id: id)
         case "tools/list":
-            return makeToolsListResponse(id: id, tools: exposed(tools, apps: apps))
+            return makeToolsListResponse(id: id, tools: exposed(tools, apps: apps, readOnly: readOnly))
         case "tools/call":
             return await makeToolCallResponse(
                 id: id,
@@ -316,6 +365,7 @@ enum MCPDispatcher {
                 pippinPath: pippinPath,
                 tools: tools,
                 apps: apps,
+                readOnly: readOnly,
                 inProcessDeadline: inProcessDeadline,
                 childTimeoutSeconds: childTimeoutSeconds,
                 safety: safety,
@@ -334,9 +384,33 @@ enum MCPDispatcher {
         }
     }
 
-    private static func makeInitializeResponse(id: JSONRPCID) -> JSONRPCResponse {
+    /// Every result carries `resultType` (required from 2026-07-28; older
+    /// clients ignore unknown keys) and identifies the server in `_meta`.
+    private static func stamped(_ response: JSONRPCResponse) -> JSONRPCResponse {
+        guard case var .object(result)? = response.result else { return response }
+        result["resultType"] = result["resultType"] ?? .string("complete")
+        var meta: [String: JSONValue] = if case let .object(existing)? = result["_meta"] { existing } else { [:] }
+        meta["io.modelcontextprotocol/serverInfo"] = .object([
+            "name": .string("pippin"), "version": .string(PippinVersion.version),
+        ])
+        result["_meta"] = .object(meta)
+        return JSONRPCResponse(id: response.id, result: .object(result))
+    }
+
+    private static func makeDiscoverResponse(id: JSONRPCID) -> JSONRPCResponse {
+        JSONRPCResponse(id: id, result: .object([
+            "supportedVersions": .array(mcpSupportedVersions.map { .string($0) }),
+            "capabilities": .object(["tools": .object(["listChanged": .bool(false)])]),
+            "instructions": .string(UntrustedContent.serverInstructions),
+            "ttlMs": .int(mcpListTTLMs),
+            "cacheScope": .string("public"),
+        ]))
+    }
+
+    private static func makeInitializeResponse(id: JSONRPCID, requested: String?) -> JSONRPCResponse {
+        let handshake = mcpSupportedVersions.dropFirst()
         let result = MCPInitializeResult(
-            protocolVersion: mcpProtocolVersion,
+            protocolVersion: requested.flatMap { handshake.contains($0) ? $0 : nil } ?? mcpNewestHandshakeVersion,
             capabilities: .init(tools: .init(listChanged: false)),
             serverInfo: .init(name: "pippin", version: PippinVersion.version),
             instructions: UntrustedContent.serverInstructions
@@ -358,20 +432,26 @@ enum MCPDispatcher {
     /// `mcp-server --apps`: the tools a client may list and call. Policy checks and
     /// `batch` validation still see the whole registry, so a policy file that names
     /// a hidden tool stays valid.
-    static func exposed(_ tools: [MCPTool], apps: Set<String>?) -> [MCPTool] {
-        guard let apps else { return tools }
-        return tools.filter { apps.contains(app(of: $0)) }
+    /// `readOnly` (remote clients without `--allow-writes`) also hides every
+    /// tool not declared read-only.
+    static func exposed(_ tools: [MCPTool], apps: Set<String>?, readOnly: Bool = false) -> [MCPTool] {
+        tools.filter { tool in
+            (apps.map { $0.contains(app(of: tool)) } ?? true) && (!readOnly || tool.effect == .readOnly)
+        }
     }
 
     private static func makeToolsListResponse(id: JSONRPCID, tools: [MCPTool]) -> JSONRPCResponse {
         let descriptors = tools.map { $0.descriptor }
-        guard let value = encodeToJSONValue(MCPToolsListResult(tools: descriptors)) else {
+        guard case var .object(value)? = encodeToJSONValue(MCPToolsListResult(tools: descriptors)) else {
             return JSONRPCResponse(
                 id: id,
                 error: JSONRPCError(code: JSONRPCError.internalError, message: "Failed to encode tools list")
             )
         }
-        return JSONRPCResponse(id: id, result: value)
+        // Tools are not user data, so shared caches may keep the list.
+        value["ttlMs"] = .int(mcpListTTLMs)
+        value["cacheScope"] = .string("public")
+        return JSONRPCResponse(id: id, result: .object(value))
     }
 
     private static func makeToolCallResponse(
@@ -380,6 +460,7 @@ enum MCPDispatcher {
         pippinPath: String,
         tools: [MCPTool],
         apps: Set<String>? = nil,
+        readOnly: Bool,
         inProcessDeadline: Double,
         childTimeoutSeconds: Int,
         safety: SafetyGate,
@@ -393,11 +474,11 @@ enum MCPDispatcher {
         }
         let toolArguments = params?["arguments"]
 
-        guard let tool = exposed(tools, apps: apps).first(where: { $0.name == toolName }) else {
+        guard let tool = exposed(tools, apps: apps, readOnly: readOnly).first(where: { $0.name == toolName }) else {
             return JSONRPCResponse(
                 id: id,
                 error: JSONRPCError(
-                    code: JSONRPCError.methodNotFound,
+                    code: JSONRPCError.invalidParams,
                     message: "Unknown tool: \(toolName)"
                 )
             )

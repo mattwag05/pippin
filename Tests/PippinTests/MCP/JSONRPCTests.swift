@@ -74,14 +74,14 @@ final class JSONRPCTests: XCTestCase {
         XCTAssertEqual(tools?.count, MCPToolRegistry.tools.count)
     }
 
-    func testDispatchToolsCallUnknownToolReturnsMethodNotFound() async throws {
+    func testDispatchToolsCallUnknownToolReturnsInvalidParams() async throws {
         let json = #"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"does_not_exist","arguments":{}}}"#
         let request = try JSONDecoder().decode(JSONRPCRequest.self, from: Data(json.utf8))
         let response = await MCPDispatcher.handle(request, pippinPath: "/bin/echo")
         let data = try JSONEncoder().encode(XCTUnwrap(response))
         let decoded = try JSONSerialization.jsonObject(with: data) as? [String: Any]
         let errDict = decoded?["error"] as? [String: Any]
-        XCTAssertEqual(errDict?["code"] as? Int, JSONRPCError.methodNotFound)
+        XCTAssertEqual(errDict?["code"] as? Int, JSONRPCError.invalidParams)
     }
 
     func testDispatchUnknownMethodReturnsMethodNotFound() async throws {

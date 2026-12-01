@@ -2,6 +2,8 @@
 
 `pippin mcp-server` runs pippin as a [Model Context Protocol](https://modelcontextprotocol.io) server over stdio, so MCP-compatible clients (Claude Code, Claude Desktop, Cursor, and anything else that speaks MCP) can call pippin's features as first-class tools instead of shelling out to the CLI.
 
+It speaks MCP 2026-07-28 (stateless, with `server/discover` and per-request `_meta`) and still answers the `initialize` handshake for clients on 2024-11-05 through 2025-11-25. For cloud clients (Claude Duet, cloud Cowork sessions, claude.ai), `pippin mcp-server --http` serves the same tools over Streamable HTTP with OAuth sign-in approved on the Mac. See [remote-access.md](remote-access.md).
+
 ## What you get
 
 79 tools, at curated parity with the CLI:
@@ -287,6 +289,15 @@ Edit `~/Library/Application Support/Claude/claude_desktop_config.json`:
 ```
 
 Restart Claude Desktop.
+
+### Claude Desktop extension
+
+Each release ships `pippin-<version>.mcpb`, a Claude Desktop extension that bundles the pippin binary. Download it from the release page and double-click it, or open Settings > Extensions and drop it in. There is no config file to edit.
+
+- macOS asks for Mail, Calendar, Reminders, Contacts and other permissions the first time a tool needs them. The grant belongs to the bundled binary, so it is separate from any Homebrew install.
+- The extension runs `pippin mcp-server` with all tools. It has no `--apps` filter; to expose fewer tools, use the config above instead.
+- Updating means installing the newer `.mcpb`. A Homebrew install is updated with `brew upgrade` and keeps its own permission grants.
+- Build it yourself with `make mcpb`. The output is `.build/release-artifacts/pippin-<version>.mcpb`.
 
 ## Debugging
 

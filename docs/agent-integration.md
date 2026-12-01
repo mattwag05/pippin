@@ -19,6 +19,8 @@ pippin permissions   # grants the macOS prompts (Automation, Contacts, Calendars
 
 macOS cannot show a prompt to a server started by an MCP client, so grant permissions in a terminal first. A bridge that cannot ask fails at once with `access_denied` and a `next_step.human_action` ([architecture.md](architecture.md#permissions)). MCP clients cache `tools/list`, so reconnect the server after you install a new binary.
 
+Claude Desktop can install pippin as an extension instead ([mcp-server.md](mcp-server.md#claude-desktop-extension)). Clients that run in the cloud (Claude Duet, cloud Cowork sessions, claude.ai) cannot start a local server: use `pippin remote setup` and a custom connector ([remote-access.md](remote-access.md)).
+
 ## Choose a tool subset
 
 The full server lists 79 tools. Every tool schema is sent to the model on each turn, so each tool you do not need costs context. `--apps` lists only the groups you name. A group is a tool name up to its first underscore (`mail_send` is in `mail`).
