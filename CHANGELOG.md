@@ -19,6 +19,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 - [breaking] Calling an unknown or hidden MCP tool now returns JSON-RPC error -32602 (invalid params), as the MCP spec requires, instead of -32601. Closes pippin-d8tc.
 
+### Fixed
+
+- [fix] Mail timeout messages now name only the narrowing flags the calling command accepts. The shared hint recommended `--after` to every caller, including `mail accounts`, which rejects it. Closes pippin-cmwj.
+- [fix] `search_incomplete` now encodes `retryable: true` and exits 7, matching its own "narrow with --account, --mailbox, --after, or --before and retry" guidance, so an MCP client re-runs the narrowed query instead of stopping on a do-not-retry signal. Closes pippin-sgdx.
+
 ### Changed
 
 - [build] Release binaries are notarized by Apple, starting with v1.1.0 (notarized after publishing; the asset is unchanged). Closes pippin-zhv0.

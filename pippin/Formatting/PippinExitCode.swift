@@ -20,7 +20,7 @@ import Foundation
 /// | 3    | resource not found              | no        | `event_not_found`, `memo_not_found`             |
 /// | 4    | auth / permission / config      | no        | `access_denied`, `missing_api_key`, `not_available` |
 /// | 5    | tool / bridge failure (default) | maybe     | `script_failed`, `database_error`               |
-/// | 7    | timeout / rate-limit / transient | yes      | `timed_out`, `timeout`, `rate_limited`, `network_error`, `server_error` |
+/// | 7    | timeout / rate-limit / transient | yes      | `timed_out`, `timeout`, `search_incomplete`, `rate_limited`, `network_error`, `server_error` |
 ///
 /// `--help`/`--version` paths are intentionally NOT routed through here;
 /// ArgumentParser keeps exit `0` and its formatted help output.
@@ -35,9 +35,11 @@ public enum PippinExitCode {
     public static func classify(_ code: String) -> Int32 {
         // Check the retryable bucket first so any current or future
         // `*_timed_out` / `*_rate_limited*` code lands on 7 regardless of what
-        // other substrings it carries.
+        // other substrings it carries. `search_incomplete` is a search that
+        // hit its soft timeout with no results: its guidance says narrow and
+        // retry, so it belongs with the transient failures (pippin-sgdx).
         if code.contains("timed_out") || code == "timeout" || code.contains("rate_limit")
-            || code == "network_error" || code == "server_error" {
+            || code == "network_error" || code == "server_error" || code == "search_incomplete" {
             return 7
         }
         if code == "access_denied"
