@@ -188,7 +188,7 @@ A timeout on a call that can change data is `outcome_unknown`, not a retryable t
 
 ### Exit codes
 
-[PippinExitCode](../pippin/Formatting/PippinExitCode.swift) maps the snake-case code to a process exit status: 2 for bad input, 3 for not found, 4 for permission or configuration, 7 for timeout or rate limit, 5 for any other failure. ArgumentParser errors are 2. The classification reads the code string, so a new `*_not_found` code lands in bucket 3 with no extra work. `doctor` is the one command that exits non-zero (1) with a success envelope; `AgentResult.exitCode` carries that.
+[PippinExitCode](../pippin/Formatting/PippinExitCode.swift) maps the snake-case code to a process exit status: 2 for bad input, 3 for not found, 4 for permission or configuration, 7 for timeout or rate limit, 5 for any other failure. ArgumentParser errors are 2. The classification reads the code string, so a new `*_not_found` code lands in bucket 3 with no extra work. `doctor` used to exit 1 with a success envelope when a check failed; since pippin-ygdg it exits 0 whenever the report was produced (the failed checks stay in `warnings`), and `--fail-on-failable` opts a script into exit 1; `AgentResult.exitCode` carries that.
 
 ### Pagination
 

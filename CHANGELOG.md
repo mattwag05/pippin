@@ -18,6 +18,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 ### Breaking
 
 - [breaking] Calling an unknown or hidden MCP tool now returns JSON-RPC error -32602 (invalid params), as the MCP spec requires, instead of -32601. Closes pippin-d8tc.
+- [breaking] `pippin doctor` now exits 0 whenever the report was produced, even when checks fail; the failed checks stay in `warnings` where they have always been. Scripts that branched on the old exit 1 must pass `--fail-on-failable` to get it back. Closes pippin-ygdg (also audit finding pippin-i114, which flagged the then-undocumented exit 1).
 
 ### Changed
 

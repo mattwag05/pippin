@@ -41,6 +41,7 @@ final class CLIMCPDriftTests: XCTestCase {
         "--no-mail": (["actions_extract"], "Not exposed yet."),
         "--no-notes": (["actions_extract"], "Not exposed yet."),
         "--latency": (["doctor"], "Adds up to 70 s, past the MCP call budget; run it from the CLI."),
+        "--fail-on-failable": (["doctor"], "Exit-status switch for scripts; MCP clients read `isError` and the envelope, never a process exit code."),
         "--poll-ms": (["job_wait"], "Polling cadence is an implementation detail."),
         "--wait": (["job_run"], "Holds the process open; job_run returns at once and job_wait blocks."),
         "--schedule-id": (["job_run"], "Set by the LaunchAgent that `job schedule` writes; scheduling is CLI-only."),
