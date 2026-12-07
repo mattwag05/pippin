@@ -88,6 +88,15 @@ run "calendar list"    "isinstance(d['data'], list)"                    -- calen
 run "calendar today"   "isinstance(d['data'], (list, dict))"            -- calendar today
 run "reminders lists"  "isinstance(d['data'], list)"                    -- reminders lists
 run "contacts search"  "isinstance(d['data'], list)"                    -- contacts search "a" --limit 3
+# pippin-6lmu: the coverage audit must leave a healthy, fully covered scan
+# complete (no partial flag) on the audited walk paths: the email substring
+# walk, the phone walk, and the ungrouped list walk.
+run "contacts search --email clean result has no partial flag (pippin-6lmu)" "d.get('partial') is None" \
+  -- contacts search --email "zz-no-such-local-part@example.com" --limit 3
+run "contacts search --phone clean result has no partial flag (pippin-6lmu)" "d.get('partial') is None" \
+  -- contacts search --phone 555-0100 --limit 3
+run "contacts list ungrouped clean result has no partial flag (pippin-6lmu)" "d.get('partial') is None" \
+  -- contacts list
 
 # --- Mail (JXA) — includes regression checks for GitHub #21/#23/#24/#25
 run "mail accounts"    "isinstance(d['data'], list) and len(d['data']) > 0" -- mail accounts
