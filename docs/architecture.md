@@ -278,7 +278,7 @@ Budgets nest. Each inner limit is shorter than the one around it, so the inner l
 | --- | --- | --- |
 | MCP child hard cap | 60 s | `MCPServerRuntime.defaultChildTimeoutSeconds` |
 | In-process deadline | 25 s | `MCPInProcessTools.deadlineSeconds` |
-| Script budget under MCP | 55 s, minus time already used by the process | `ScriptRunner.mcpCommandBudgetSeconds`, `budget(requested:underMCP:elapsed:)` |
+| Script budget under MCP | 55 s per command, measured from each `run` call | `ScriptRunner.mcpCommandBudgetSeconds`, `budget(requested:underMCP:)` |
 | `BatchBudget` under MCP | 50 s; unlimited in the CLI | [BatchBudget.swift](../pippin/BatchBudget.swift) |
 | AI request timeout | 50 s under MCP, 120 s in the CLI | `aiRequestTimeoutSeconds()` |
 | Soft timeout for scans | 22 s default, clamped 1 s to 5 min | [SoftTimeout.swift](../pippin/SoftTimeout.swift) |
