@@ -100,7 +100,7 @@ If no Security, Bug, or AX findings remain unresolved:
    - Bridge that lacks `--format agent` support on a subcommand
    - Test coverage gaps in critical paths
    - Cross-bridge features (e.g., shared validation, unified error reporting)
-3. Read any relevant spec in `docs/superpowers/specs/` before implementing
+3. Read any relevant spec in `docs/archive/specs/` before implementing
 4. Implement fully: logic, integration, and tests
 5. Validate end-to-end: `make test`, `make lint`, `make build`
 

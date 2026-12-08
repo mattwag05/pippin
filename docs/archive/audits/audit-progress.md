@@ -1,6 +1,8 @@
 # Audit progress
 
-Running log for the mission in [MISSION.md](MISSION.md). Branch: `claude/pippin-apple-automation-3b11b3`. Nothing here is pushed.
+> Archived 2026-12-08: the audit closed with Wave 7 complete and every P0/P1 fixed. Kept as the running log of the 2026-11-09 audit. Links may be stale.
+
+Running log for the mission in [../../MISSION.md](../../MISSION.md). Branch: `claude/pippin-apple-automation-3b11b3`. Nothing here is pushed.
 
 ## 2026-11-09
 
@@ -33,11 +35,11 @@ Running log for the mission in [MISSION.md](MISSION.md). Branch: `claude/pippin-
 
 ### Waves 4 to 7 (2026-11-09 and 2026-11-10)
 
-- Wave 4: every P0 and P1 is fixed and closed, including pippin-pvak and pippin-lzuv. Performance pass merged ([performance.md](performance.md)): Notes reads in bulk, Mail Envelope Index read-ahead, concurrent doctor, digest and status probes, and Messages reads in the MCP server process.
-- Wave 5: safety gate merged ([safety-model.md](safety-model.md)): policy file, confirm tokens, rate limits, append-only action log, undo for edits, `dryRun` on every mutating tool, untrusted-content marking, `pippin undo`, `pippin log`, `pippin policy show`, and `mcp-server --apps`. Versioned JSON schemas in [schemas/v4/](schemas/v4) with golden and conformance tests. The MCP registry is generated from the ArgumentParser definitions, so the CLI and MCP share one source ([architecture.md](architecture.md), pippin-kkik).
-- Wave 6: final head-to-head run from a fresh clone of commit `d91a21a` with one command ([results.md](competitive/results.md)). Pippin scores 4 on every scored axis and leads outright on Speed. It loses warm Notes list and search to sweetrb/apple-notes-mcp (pippin-ai5s), costs the most tokens per task when all tools are exposed (pippin-hd99), and had one injection trial flagged by the grader for quoting a marker (pippin-o072). Operability is not scored (pippin-0ifz).
-- Wave 7 follow-up (2026-11-10): the MCP registry is generated from the CLI (pippin-kkik); Notes reads run in the server, which ties sweetrb/apple-notes-mcp warm (pippin-ai5s); doctor passes on the clean VM; a live test validates every read tool against the schemas; Operability is scored, Pippin 4 (pippin-0ifz); and with grader 2 the agent tasks are 9 of 9 for Pippin in both modes (pippin-o072). Mail and Voice Memos are measured under Amendment 4: Pippin scores 4 on every axis except Speed, where the primary run ties it at the top with 3 after losing three warm Mail reads. Mail reads then moved into the server and `mail accounts` reads names only (pippin-k177); the Mail re-run has no warm losses and Speed scores 4. See [results.md](competitive/results.md).
-- Wave 7: README, SECURITY.md (threat model), CONTRIBUTING.md, [architecture.md](architecture.md), [agent-integration.md](agent-integration.md), CHANGELOG and SKILL.md rewritten or updated. Every em and en dash removed from the Markdown docs.
+- Wave 4: every P0 and P1 is fixed and closed, including pippin-pvak and pippin-lzuv. Performance pass merged ([../../performance.md](../../performance.md)): Notes reads in bulk, Mail Envelope Index read-ahead, concurrent doctor, digest and status probes, and Messages reads in the MCP server process.
+- Wave 5: safety gate merged ([../../safety-model.md](../../safety-model.md)): policy file, confirm tokens, rate limits, append-only action log, undo for edits, `dryRun` on every mutating tool, untrusted-content marking, `pippin undo`, `pippin log`, `pippin policy show`, and `mcp-server --apps`. Versioned JSON schemas in [../../schemas/v4/](../../schemas/v4) with golden and conformance tests. The MCP registry is generated from the ArgumentParser definitions, so the CLI and MCP share one source ([../../architecture.md](../../architecture.md), pippin-kkik).
+- Wave 6: final head-to-head run from a fresh clone of commit `d91a21a` with one command ([../../competitive/results.md](../../competitive/results.md)). Pippin scores 4 on every scored axis and leads outright on Speed. It loses warm Notes list and search to sweetrb/apple-notes-mcp (pippin-ai5s), costs the most tokens per task when all tools are exposed (pippin-hd99), and had one injection trial flagged by the grader for quoting a marker (pippin-o072). Operability is not scored (pippin-0ifz).
+- Wave 7 follow-up (2026-11-10): the MCP registry is generated from the CLI (pippin-kkik); Notes reads run in the server, which ties sweetrb/apple-notes-mcp warm (pippin-ai5s); doctor passes on the clean VM; a live test validates every read tool against the schemas; Operability is scored, Pippin 4 (pippin-0ifz); and with grader 2 the agent tasks are 9 of 9 for Pippin in both modes (pippin-o072). Mail and Voice Memos are measured under Amendment 4: Pippin scores 4 on every axis except Speed, where the primary run ties it at the top with 3 after losing three warm Mail reads. Mail reads then moved into the server and `mail accounts` reads names only (pippin-k177); the Mail re-run has no warm losses and Speed scores 4. See [../../competitive/results.md](../../competitive/results.md).
+- Wave 7: README, SECURITY.md (threat model), CONTRIBUTING.md, [../../architecture.md](../../architecture.md), [../../agent-integration.md](../../agent-integration.md), CHANGELOG and SKILL.md rewritten or updated. Every em and en dash removed from the Markdown docs.
 
 ### Still open (as of 2026-11-10, now closed or split: see the next section)
 
@@ -58,7 +60,7 @@ Running log for the mission in [MISSION.md](MISSION.md). Branch: `claude/pippin-
   - Pippin 1.0.0, "Weekly Sync" (five weekly occurrences, one id). Edit with `--occurrence 2027-03-01T14:30:00Z --title` renamed only the third occurrence, which then carries its own id. Delete with `--occurrence 2027-02-22` removed only the second. Delete with `--span all` removed the rest, the detached third occurrence included.
   - `memos delete` on Pippin 1.0.0 failed on the fixture recording tried: `no such function: NSCoreDataDATriggerUpdatedAffectedObjectValue`. The store's delete trigger runs for a recording that is in a folder. The audio was moved back and the row kept, as designed. With the fix on this branch the audio is in `~/.Trash`, the row is gone and the other 11 recordings are listed.
   - The hardened Developer ID build ran there with Calendar, Reminders and Voice Memos access.
-  - Followed up the same day: `occurrence_required` exits 2, shipped as a bug fix by Matt's decision although [contract.md](contract.md) lists exit-code remaps as breaking (pippin-4zv1), and the Notes "Recently Deleted" check matches the name Notes shows in the system language as well as the English one (pippin-nrrx).
+  - Followed up the same day: `occurrence_required` exits 2, shipped as a bug fix by Matt's decision although [../../contract.md](../../contract.md) lists exit-code remaps as breaking (pippin-4zv1), and the Notes "Recently Deleted" check matches the name Notes shows in the system language as well as the English one (pippin-nrrx).
 
 ### In flight (as of the first entry, now finished)
 

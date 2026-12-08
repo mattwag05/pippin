@@ -1,5 +1,7 @@
 # Mail Command Timeout Analysis & Fix Plan
 
+> Archived 2026-12-08. Self-labelled historical (2026-05-19). The time budgets that are current live in [../architecture.md](../architecture.md#time-budgets-and-timeouts).
+
 > **Historical analysis (2026-05-19).** The authoritative, current timeout numbers live in `pippin/MailBridge/MailBridge.swift` (and the MailBridge row of `CLAUDE.md`). This doc records the original investigation and may lag the code on exact values.
 
 ## Test Date: 2026-05-19

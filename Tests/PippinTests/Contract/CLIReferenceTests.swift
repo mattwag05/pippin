@@ -45,6 +45,8 @@ final class CLIReferenceTests: XCTestCase {
 
         Every command `pippin` exposes, with its own help text. Generated from the command definitions by `CLIReferenceTests`; do not edit by hand. Regenerate with `PIPPIN_UPDATE_SCHEMAS=1 make test`. Run `pippin <command> --help` for the options of one command, and see [mcp-server.md](mcp-server.md) for the MCP tools.
 
+        Not listed here: `audio` and `browser` (registered only with `PIPPIN_EXPERIMENTAL=1`; see [experimental.md](experimental.md)), and the hidden commands `mail read` (use `mail show`) and `job-runner-internal` (used by `job run`).
+
         | Command | What it does |
         | --- | --- |
         \(rows.joined(separator: "\n"))

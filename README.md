@@ -427,7 +427,7 @@ List and search rows default to essential fields to save tokens. `--fields id,su
 pippin agent-info     # version, exit codes, tool count and commands
 ```
 
-Exit codes let a shell branch without parsing JSON: `2` usage, `3` not found, `4` auth, permission or config, `5` tool or bridge failure, `7` timeout, rate limit or other transient failure. Every error envelope also has `error.next_step`, which says whether to retry and when, what to call next, or what a person has to do.
+The repo root also carries [SKILL.md](SKILL.md), the agent-discovery manifest for pippin (versioned with releases; `agent-info` is its live equivalent). Exit codes let a shell branch without parsing JSON: `2` usage, `3` not found, `4` auth, permission or config, `5` tool or bridge failure, `7` timeout, rate limit or other transient failure. Every error envelope also has `error.next_step`, which says whether to retry and when, what to call next, or what a person has to do.
 
 ### Pagination
 

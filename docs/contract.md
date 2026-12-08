@@ -41,7 +41,42 @@ Every command writes exactly one JSON document, the envelope, and a newline to s
 | The schema refuses a wrong `v`, a missing `data` or `next_step`, `partial: false`, an empty `warnings` and a code that is not snake_case. | `SchemaGoldenTests.testEnvelopeSchemaRejectsBrokenEnvelopes` |
 | Exit codes map from error codes as `pippin agent-info` reports them. | `Tests/PippinTests/PippinExitCodeTests.swift` |
 
+**Version history.** `v` is `4` today. The frame is `{"v":4,"status":"ok"|"error","duration_ms":<int>,...}`; ok adds `data`, error adds `error`.
+
+- **v4 (2026-11-08)** adds `error.next_step`. It is always present on an error: `retryable` says whether the same call can work again, `retry_after_seconds` how long to wait, `next_call` (`{tool, args, argv}`) a call to make instead, and `human_action` what only a person can do.
+- **v3 (2026-08-12, pippin-37az)** fixes pagination shape: `data` stays the item array and the cursor moved to the top-level `next_cursor`. Previously `--page`/`--page-size`/`--cursor` switched `data` from `[...]` to `{items, next_cursor}` while `v` stayed `2`, so a consumer doing the documented `for m in payload["data"]` iterated the dict's keys and yielded the string `"items"`: no exception, no error status, just wrong data.
+- **v2 (2026-07-15)** keeps the frame and marks four payload changes. `messages list` returns a bare `data:[...]` array (previously `data:{excluded_count, conversations:[...]}`; the excluded count moved to `warnings` when non-zero). Notes `creationDate`/`modificationDate` were renamed `createdAt`/`modifiedAt`. All-day calendar events serialize `startDate`/`endDate` as date-only `YYYY-MM-DD` (previously a misleading UTC instant). Memos dates gained `.000Z` fractional seconds.
+- **v1 (2026-04-20, pippin-xy0)** introduced the enveloped shape: one JSON document per command, `data` for the payload, `error` nested instead of top level.
+
+Rows from list and search tools default to essential fields. `fields` selects keys or `all` for whole rows; paginated tools also take `cursor`, `pageSize` and `page`. `partial` (additive since 2026-07-30) is `true` only when a result set is incomplete, and omitted on complete results. `warnings` are non-fatal advisories, omitted when empty. `next_cursor` is present only when a pagination flag was passed and more results remain; its absence is the end-of-results signal.
+
+**Migration for v0 consumers:** iterate `.data`, not the top level.
+
+| Before envelope v1 | After envelope v1 |
+|---|---|
+| `jq '.' <output>` → array/object | `jq '.data' <output>` → same array/object |
+| `jq '.error.code' <output>` | Same path: `error` is still the child key, just nested in the envelope |
+| `jq 'length'` on a list command | `jq '.data | length'` |
+| Parser asserts top-level array | Parse top-level object, then read `.data` |
+
 The envelope schema allows fields it does not name. Consumers must ignore fields they do not know.
+
+## Exit codes
+
+On failure the `pippin` process exits with a typed code derived from `error.code`, so a shell or orchestrator can branch on the failure class without parsing JSON:
+
+| Code | Meaning | Retryable | Example `error.code` |
+|------|---------|-----------|----------------------|
+| `0` | success | n/a | n/a |
+| `2` | usage / bad input | no | `usage`, `invalid_cursor`, `invalid_json`, `missing_required` |
+| `3` | resource not found | no | `event_not_found`, `memo_not_found`, `job_not_found` |
+| `4` | auth / permission / config | no | `access_denied`, `missing_api_key`, `not_available` |
+| `5` | tool / bridge failure (default) | maybe | `script_failed`, `database_error` |
+| `7` | timeout / rate-limit | yes | `timed_out`, `rate_limited` |
+
+Argument validation and parse failures (a bad `--start`, a missing required flag, an unknown subcommand) map to `2` with an error envelope. The mapping is tested by `Tests/PippinTests/PippinExitCodeTests.swift` and lives in [`pippin/Formatting/PippinExitCode.swift`](../pippin/Formatting/PippinExitCode.swift). Changing which code an error maps to is breaking (see Semantic versioning below).
+
+The MCP server does not forward the exit code: an MCP client sees `isError` and the same error envelope, whose `error.code` carries the class.
 
 ## Schemas and the envelope version
 

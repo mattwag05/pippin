@@ -1,0 +1,37 @@
+# Jobs and schedules
+
+`pippin job` runs pippin commands in the background and on a schedule. Each job is a detached process. Its record and logs live under `~/.cache/pippin/jobs/<id>/`: `status.json`, `stdout.log` and `stderr.log`. The logs can tail mail and note text, so they are written owner-only (mode 0600), and the status file is replaced by an atomic rename so an interrupted write never leaves a half-written record.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `pippin job run -- <argv>` | Fork a detached pippin sub-command and return a job_id immediately. |
+| `pippin job run --wait -- <argv>` | Stay in the foreground until the job ends, then print its final record. |
+| `pippin job show <id> [--tail <bytes>]` | Status plus stdout and stderr tails (default 4096 bytes). The id resolves by unambiguous prefix. |
+| `pippin job list [--limit N] [--status <s>]` | Recent jobs, default 20, filtered by `running`, `done`, `error`, `killed` or `skipped`. |
+| `pippin job wait <id> [--timeout <s>]` | Block until a terminal state, then print it. Default timeout 300 s, 0 means unbounded. `--poll-ms` sets the poll interval (default 200). |
+| `pippin job schedule ...` | Run a command on a recurring schedule. See below. |
+| `pippin job schedules` | List recurring schedules with the status of their last run. |
+| `pippin job unschedule <id>` | Remove a schedule: unloads and deletes its LaunchAgent. |
+
+## Schedules
+
+A schedule is a LaunchAgent that starts `pippin job run` on a timer. Exactly one of `--every` or `--cron`:
+
+```bash
+pippin job schedule --every 6h -- mail index
+pippin job schedule --cron "30 7 * * 1,2,3,4,5" -- digest
+```
+
+`--every` takes an interval such as 15m, 6h or 1d; the minimum is 1m. `--cron` takes five fields, minute hour day-of-month month day-of-week. Each field is a number, `*` or a comma list; ranges and steps are refused, so an accepted schedule is easy to read in `job schedules`.
+
+A fire is skipped while the previous job from the same schedule is still running: the skipped fire is recorded with status `skipped` and error_code `overlap`. Long jobs never pile up.
+
+## Under MCP
+
+The MCP tools are `job_run`, `job_list`, `job_show` and `job_wait`. `job_run` forks a subprocess, so it is a mutating tool: remote clients in the default read-only mode do not see it ([remote-access.md](remote-access.md)). The other three are read-only. `job_show` and `job_wait` tails are marked untrusted downstream ([safety-model.md](safety-model.md)).
+
+Two limits apply to what a job may run: the argv must be a command that has an MCP tool of its own, and batch/job run cannot be nested. A command gated by the safety policy (confirm, deny or a rate limit) is also refused inside `job_run` and `batch`; call that tool directly instead.
+
+`job run` itself starts the job through the hidden `job-runner-internal` command. It exists for the runner; do not call it directly.

@@ -1,5 +1,7 @@
 # Guardrail matrix (baseline 2026-11-09)
 
+> **Pinned to pippin 0.41.1 and the competitor releases named in the rows.** Pippin shipped 1.0.0 (`d91a21a`) and 2.0.0 after this matrix was written: dry runs are now 34 of 34 mutating tools (was 9 of 24 ops), annotations 79 of 79 (was 0 of 76). Refresh this matrix at the next bench run.
+
 Facts read from each tool's live `tools/list` schema, CLI help text, README or package metadata, and a few read-only calls against the `PippinBench` fixtures inside the benchmark VM. Nothing was sent, deleted, edited, moved or marked. `yes` needs evidence; `no` means the interface was inspected and the feature is absent; `unknown` means it could not be inspected. Quoted source text had dashes replaced.
 
 Key. dry_run column counts operations with a preview parameter or flag. confirmation column groups operations by how they behave when called: `none` acts immediately, `required_arg` refuses without an explicit argument, `draft_only` cannot deliver, `expected_hash_guard` needs a content hash read earlier (optimistic concurrency, not a confirm flag), `plan_then_apply` needs a dry run first, `interactive_prompt_selection` asks for an item number only, `interactive_prompt_with_skip_flag` prompts unless a force flag is passed.

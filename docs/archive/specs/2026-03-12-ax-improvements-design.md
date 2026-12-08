@@ -1,4 +1,6 @@
 # AX Improvements Design
+
+> Archived 2026-12-08. Shipped. The text/json/agent output branching it designed was removed in 2.0.0 (agent-only output).
 **Date:** 2026-03-12
 **Project:** pippin CLI
 **Status:** Approved

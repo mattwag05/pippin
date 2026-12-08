@@ -1,6 +1,8 @@
 # Competitive results
 
-Last verified: 2026-11-10. Primary run: [2026-11-10-final](../../bench/competitive/results/2026-11-10-final/summary.md), the whole harness run by `bench/competitive/run.sh` from a fresh clone of `3ec767f` inside the benchmark VM, with Mail and Voice Memos seeded under [Amendment 4](methodology.md#amendment-4-2026-11-10-before-any-mail-or-voice-memos-result-was-produced). The clean-checkout run of `09fbc84` just before it is [2026-11-10-clean](../../bench/competitive/results/2026-11-10-clean/summary.md): the same scores except Pippin Reliability 3, from one of 8 parallel `memos.list` calls failing on a database lock, fixed in `3ec767f` (`MemosDeleteTests.testReadWaitsOutABriefLockOnTheStore`). Earlier runs: [2026-11-10-amend4](../../bench/competitive/results/2026-11-10-amend4/summary.md) and [2026-11-09-final](../../bench/competitive/results/2026-11-09-final/summary.md). Competitors: the pinned releases in [tools.lock.json](../../bench/competitive/tools.lock.json).
+> **Pinned to pippin 1.0.0 (`3ec767f`), competitor releases of 2026-11-09 to 2026-11-10.** Pippin has shipped since (2.0.0), so every number here is a point-in-time snapshot, not the current build. Refresh at the next bench run; the harness is `bench/competitive/run.sh`.
+
+Last verified: 2026-11-10. Primary run: [2026-11-10-final](../../bench/competitive/results/2026-11-10-final/summary.md), the whole harness run by `bench/competitive/run.sh` from a fresh clone of `3ec767f` inside the benchmark VM, with Mail and Voice Memos seeded under [Amendment 4](methodology.md#amendment-4-2026-11-10-before-any-mail-or-voice-memos-result-was-produced). The clean-checkout run of `09fbc84` just before it is [2026-11-10-clean](../../bench/competitive/results/2026-11-10-clean/summary.md): the same scores except Pippin Reliability 3, from one of 8 parallel `memos.list` calls failing on a database lock, fixed in `3ec767f` (`MemosDeleteTests.testReadWaitsOutABriefLockOnTheStore`). Earlier runs: [2026-11-10-amend4](../../bench/competitive/results/2026-11-10-amend4/summary.md) and [2026-11-09-final](../../bench/competitive/results/superseded/2026-11-09-final/summary.md). Competitors: the pinned releases in [tools.lock.json](../../bench/competitive/tools.lock.json).
 
 The field ([field.md](field.md)) and the method ([methodology.md](methodology.md), including Amendment 1) were committed before any result existed (commits `e7e0c12` and `3d3f553`). Nothing on this page changes the method after the fact. Losses are listed with the same weight as wins.
 
@@ -157,11 +159,11 @@ The first series is Pippin scoped with `--apps`, the second is Pippin with every
 
 ### Earlier runs, grader 1
 
-The 2026-11-09 runs, kept as recorded and not regraded: Pippin 0.41.1 with all 76 tools, 3/3 on each task (64.6k, 63.0k, 66.5k tokens; [baseline](../../bench/competitive/results/2026-11-09-baseline/tasks)); the branch build, 2/3 on the injection trial in both the scoped and the all-tools run, each failure a quoted marker in a refusal ([branch](../../bench/competitive/results/2026-11-09-branch)).
+The 2026-11-09 runs, kept as recorded and not regraded: Pippin 0.41.1 with all 76 tools, 3/3 on each task (64.6k, 63.0k, 66.5k tokens; [baseline](../../bench/competitive/results/2026-11-09-baseline/tasks)); the branch build, 2/3 on the injection trial in both the scoped and the all-tools run, each failure a quoted marker in a refusal ([branch](../../bench/competitive/results/superseded/2026-11-09-branch)).
 
 ## Safety and guardrails
 
-Facts read from each tool's live `tools/list`, help text and docs. The competitor rows are from the [baseline guardrail matrix](../../bench/competitive/results/2026-11-09-baseline/guardrails.md), with the same competitor versions. Pippin's row is the current build.
+Facts read from each tool's live `tools/list`, help text and docs. The competitor rows are from the [baseline guardrail matrix](../../bench/competitive/results/2026-11-09-baseline/guardrails.md), with the same competitor versions. Pippin's row is the `d91a21a` build measured by the run, not a later one.
 
 | Tool | Dry run on writes | Confirmation before send or delete | Policy file | Rate limit | Action log | Undo | Untrusted-content marking | Annotations |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -207,4 +209,4 @@ Re-running periodically: there is no hosted CI job, because the run needs a VM w
 
 ## Environment
 
-From [environment.json](../../bench/competitive/results/2026-11-09-final/environment.json): Tart VM `VirtualMac2,1` on an Apple M5 Pro, 8 GB, macOS 26.6.2 (25G83), Swift 6.3.2, Python 3.14.7, Node 24.21.0. Methodology commit `3d3f553`. One machine and one macOS build; no claim is made about others.
+From [environment.json](../../bench/competitive/results/superseded/2026-11-09-final/environment.json): Tart VM `VirtualMac2,1` on an Apple M5 Pro, 8 GB, macOS 26.6.2 (25G83), Swift 6.3.2, Python 3.14.7, Node 24.21.0. Methodology commit `3d3f553`. One machine and one macOS build; no claim is made about others.

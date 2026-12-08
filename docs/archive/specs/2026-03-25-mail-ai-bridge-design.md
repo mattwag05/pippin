@@ -1,5 +1,7 @@
 # Pippin MailAIBridge: Design Spec
 
+> Archived 2026-12-08. Shipped as MailAIBridge and MailAICommand (mail triage/extract). The living doc is now [../../mail-ai.md](../../mail-ai.md).
+
 **Date:** 2026-03-25
 **Status:** Approved (spec review passed, iteration 3)
 **Pippin version:** v0.14.1

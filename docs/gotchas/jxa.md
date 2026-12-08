@@ -136,7 +136,7 @@ Fix: fetch the property for the whole collection in **one** Apple Event via the 
 
 ## Bulk Apple Event reads on Mail, measured (pippin-25pr, 2026-11-08)
 
-`scripts/measure-mail-bulk.sh` timed the per-message loop against plural-specifier getters on real mailboxes (Yahoo IMAP INBOX 2856, Exchange Inbox 6167, Gmail INBOX 3118, Gmail All Mail 6398; median of 3; raw rows in `measure-mail-bulk-2026-11-08.jsonl`):
+`scripts/measure-mail-bulk.sh` timed the per-message loop against plural-specifier getters on real mailboxes (Yahoo IMAP INBOX 2856, Exchange Inbox 6167, Gmail INBOX 3118, Gmail All Mail 6398; median of 3; raw rows in [`scripts/measure-mail-bulk-2026-11-08.jsonl`](../../scripts/measure-mail-bulk-2026-11-08.jsonl)):
 
 | Read | Cost |
 | --- | --- |

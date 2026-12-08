@@ -72,7 +72,7 @@ Redirecting `make ci` (or `swift test`) to a file (`> log 2>&1`) can yield a **t
 ## CI workflow pinning
 
 - GitHub Actions in `.github/workflows/` are pinned to full commit SHAs (not `@v4` tags) for supply-chain security. Update SHAs when upgrading: don't revert to tag syntax.
-- `.forgejo/workflows/` is an active self-hosted mirror of the CI/release gates (last normalized 2026-06-01). It deliberately omits the Setup-Xcode step (the self-hosted `macos` runner already has Xcode selected). Keep it in parity with `.github/workflows/` when changing gates.
+- Forgejo (`.forgejo/workflows/`) is the primary CI: `ci.yaml`, `quality.yaml`, `release.yaml` on the self-hosted `macos-tart` runner, plus `gitleaks.yml`. The Forgejo jobs deliberately omit the Setup-Xcode step (the runner VM already has Xcode selected) and use the `data.forgejo.org` action registry where the GitHub registry is unavailable. Keep the local `make ci` gates in parity with `ci.yaml` when changing them. CI layout and the local gates: [../local-ci.md](../local-ci.md).
 - **When bumping for a Node-runtime deprecation, verify `action.yml` `runs.using:`: don't trust the version number.** An action's latest *tag* may still be on the old runtime: e.g. `softprops/action-gh-release`'s latest v2 (v2.6.2) was still `node20`; upstream cut a separate major **v3.0.0** for Node 24. Check with: `gh api repos/<owner>/<repo>/contents/action.yml?ref=<sha> --jq '.content' | base64 -d | grep -i using`. (2026-06: checkout v4→v5.0.1, action-gh-release v2.5.0→v3.0.0, cache v4.3.0→v5.0.5; setup-xcode v1.7.0 + codeql-action v4.35.3 were already node24.)
 
 ## `gh run watch --exit-status` returns 0 on a *cancelled* run
@@ -81,7 +81,7 @@ Redirecting `make ci` (or `swift test`) to a file (`> log 2>&1`) can yield a **t
 
 ## Local CI in a macOS VM (`make ci-vm`)
 
-GitHub `ci.yml` is disabled; CI runs locally via `make ci-vm` (Tart VM) or `make ci` (native). Full guide: [../local-ci.md](../local-ci.md). Three gotchas, all already handled in `scripts/ci-vm.sh`:
+CI is Forgejo-primary (`.forgejo/workflows/` on the `macos-tart` runner); `make ci-vm` reproduces its gates locally in a Tart VM, and `make ci` runs them natively. Full guide: [../local-ci.md](../local-ci.md). Three VM gotchas, all already handled in `scripts/ci-vm.sh`:
 
 Forgejo's headless Tart jobs set `PIPPIN_HEADLESS_CI=1` for `swift test`. This makes the live Mail, Notes and other Apple-app pagination sweep an explicit XCTest skip because a fresh guest has no interactive TCC grants. A synthetic `emitPage` test still checks the array and cursor contract. Run the unflagged sweep and `make e2e` on a TCC-granted Mac when changing a live app command; a green headless job does not verify those app integrations. The CLI test subprocess helper fails an unexpected child timeout after 30 seconds and also bounds output-pipe draining, so a permission prompt cannot hold the CI runner indefinitely.
 
