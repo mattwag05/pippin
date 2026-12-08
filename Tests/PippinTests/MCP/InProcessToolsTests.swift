@@ -108,7 +108,8 @@ final class InProcessToolsTests: XCTestCase {
     // MARK: - Live-store envelope parity (ok or access_denied, both envelope v1)
 
     func testCalendarTodayInProcessEnvelopeShape() async throws {
-        let (text, isError) = try await callTool("calendar_today")
+        // List rows default to essential fields (envelope v4); ask for whole rows to decode CalendarEvent.
+        let (text, isError) = try await callTool("calendar_today", arguments: #"{"fields":"all"}"#)
         let payload = try assertEnvelopeV1(text, isError: isError)
         if let payload {
             let data = try JSONSerialization.data(withJSONObject: payload)
