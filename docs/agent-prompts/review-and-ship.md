@@ -66,8 +66,6 @@ Once changes are clean:
    git add <specific files>
    git commit -m "$(cat <<'EOF'
    <type>: <description>
-
-   Co-Authored-By: Claude Code <noreply@anthropic.com>
    EOF
    )"
    ```
@@ -97,9 +95,6 @@ gh pr create --title "<short summary, under 70 chars>" --body "$(cat <<'EOF'
 
 ## Notes
 <any pre-existing failures, reviewer amendments, observations>
-
----
-Generated with [Claude Code](https://claude.com/claude-code)
 EOF
 )"
 ```
