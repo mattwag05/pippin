@@ -501,7 +501,7 @@ run_err "notes show not-found → note_not_found/3"  note_not_found  3 -- notes 
 run_err "mail show not-found → message_not_found/3" message_not_found 3 -- mail show "iCloud||INBOX||99999999"
 run_err "calendar name miss → calendar_not_found/3" calendar_not_found 3 -- calendar events --calendar-name "ZZZNoSuchCal-e2e"
 run_err "mail --account miss → account_not_found/3" account_not_found 3 -- mail list --account "ZZZNoSuchAccount-e2e" --limit 1
-run_err "mail --limit 0 → usage/2"                 command_error   2 -- mail list --limit 0
+run_err "mail --limit 0 → usage/2"                 usage            2 -- mail list --limit 0
 
 # --- MCP stdio smoke (pippin-c6r): initialize → tools/list → read call → unknown-tool error
 MCP_VERDICT="$(BIN="$BIN" python3 - <<'PY' 2>/dev/null
