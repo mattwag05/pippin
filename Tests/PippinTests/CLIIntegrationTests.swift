@@ -250,7 +250,7 @@ final class CLIIntegrationTests: XCTestCase {
     // MARK: - Invalid input
 
     /// Argument failures are error envelopes on stdout, like every other
-    /// failure, and exit 2.
+    /// failure, carry the `usage` code, and exit 2 (GitHub #28).
     private func assertArgumentErrorEnvelope(
         _ result: (stdout: String, stderr: String, exitCode: Int32),
         file: StaticString = #filePath,
@@ -266,7 +266,7 @@ final class CLIIntegrationTests: XCTestCase {
         XCTAssertEqual(env["status"] as? String, "error", file: file, line: line)
         XCTAssertNotNil(env["duration_ms"], file: file, line: line)
         let error = try XCTUnwrap(env["error"] as? [String: Any], file: file, line: line)
-        XCTAssertNotNil(error["code"], file: file, line: line)
+        XCTAssertEqual(error["code"] as? String, "usage", file: file, line: line)
         return try XCTUnwrap(error["message"] as? String, file: file, line: line)
     }
 
@@ -289,6 +289,13 @@ final class CLIIntegrationTests: XCTestCase {
             XCTAssertTrue(message.contains("--format \(removed) was removed"), message)
             XCTAssertTrue(message.contains("--format agent"), message)
         }
+    }
+
+    /// GitHub #28: the exact repro from the issue.
+    func testCalendarListFormatJSONReportsUsage() throws {
+        guard requireBinary() else { return }
+        let message = try assertArgumentErrorEnvelope(run(["calendar", "list", "--format", "json"]))
+        XCTAssertTrue(message.contains("--format json was removed"), message)
     }
 
     // MARK: - Typed exit codes

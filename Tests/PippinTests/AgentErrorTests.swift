@@ -69,6 +69,27 @@ final class AgentErrorTests: XCTestCase {
         )
     }
 
+    /// GitHub #28: a rejected `--format` value is a usage mistake, so its
+    /// envelope carries `usage` (matching exit 2), not `command_error`.
+    func testRejectedFormatHasUsageCode() {
+        let parseError: Error
+        do {
+            _ = try FormatProbe.parse(["--format", "json"])
+            parseError = ValidationError("unreachable")
+        } catch {
+            parseError = error
+        }
+        XCTAssertTrue(String(reflecting: type(of: parseError)).hasPrefix("ArgumentParser."))
+        XCTAssertEqual(agentErrorCode(for: parseError), "usage")
+        XCTAssertEqual(AgentError.from(parseError).error.code, "usage")
+        XCTAssertEqual(PippinExitCode.from(parseError), 2)
+    }
+
+    func testThrownValidationErrorHasUsageCode() {
+        XCTAssertEqual(agentErrorCode(for: ValidationError("--limit must be positive")), "usage")
+        XCTAssertEqual(PippinExitCode.classify("usage"), 2)
+    }
+
     /// Without the extractor (or for non-ArgumentParser errors) the existing
     /// LocalizedError path must remain unchanged.
     func testAgentErrorNonArgumentParserUnaffectedByExtractor() {
@@ -160,4 +181,8 @@ final class AgentErrorTests: XCTestCase {
         let timeout = AudioBridgeError.timeout
         XCTAssertEqual(agentErrorCode(for: timeout), "timeout")
     }
+}
+
+private struct FormatProbe: ParsableArguments {
+    @OptionGroup var output: OutputOptions
 }

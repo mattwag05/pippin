@@ -282,6 +282,14 @@ private func durationMs(from start: Date) -> Int {
 /// `unknown_error`. Typed PippinLib enum codes are unaffected. (pippin-2tg)
 public func agentErrorCode(for error: Error) -> String {
     if let authored = error as? RemediableError { return authored.agentCode }
+    // ArgumentParser wraps thrown `ValidationError`s and parse failures (bad
+    // `--format`, unknown flag, missing argument) in its own non-public types,
+    // which would otherwise derive `command_error`/`validation_error`. They are
+    // all usage mistakes, so they share the `usage` code (exit 2). Help and
+    // version requests never reach here: `Pippin.main` intercepts them.
+    if String(reflecting: type(of: error)).hasPrefix("ArgumentParser.") {
+        return "usage"
+    }
     // String(describing:) on an enum case gives "caseName(assoc)" or just "caseName"
     let description = String(describing: error)
     // Strip associated values
