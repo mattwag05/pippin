@@ -23,6 +23,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 - [build] Release binaries are notarized by Apple, starting with v1.1.0 (notarized after publishing; the asset is unchanged). Closes pippin-zhv0.
 
+### Fixed
+
+- [fix] Every argument mistake (a removed `--format text|json`, an unknown flag, a missing argument, a failed validation) now reports `error.code` `usage`, matching its exit code 2, instead of `command_error` or `validation_error`. GitHub #28.
+
 ## [1.1.0] - 2026-11-10
 
 ### Added

@@ -16,7 +16,7 @@ import Foundation
 /// | Code | Meaning                         | Retryable | Example codes                                   |
 /// |------|---------------------------------|-----------|-------------------------------------------------|
 /// | 0    | success                         | —         | —                                               |
-/// | 2    | usage / bad input               | no        | `invalid_cursor`, `invalid_json`, `missing_required` |
+/// | 2    | usage / bad input               | no        | `usage`, `invalid_cursor`, `invalid_json`, `missing_required` |
 /// | 3    | resource not found              | no        | `event_not_found`, `memo_not_found`             |
 /// | 4    | auth / permission / config      | no        | `access_denied`, `missing_api_key`, `not_available` |
 /// | 5    | tool / bridge failure (default) | maybe     | `script_failed`, `database_error`               |
@@ -49,7 +49,8 @@ public enum PippinExitCode {
         if code == "not_found" || code.hasSuffix("_not_found") {
             return 3
         }
-        if code == "missing_required" || code == "occurrence_required" || code.hasPrefix("invalid_") {
+        if code == "usage" || code == "missing_required" || code == "occurrence_required"
+            || code.hasPrefix("invalid_") {
             return 2
         }
         return toolFailure
@@ -59,17 +60,9 @@ public enum PippinExitCode {
     /// agent error code (the same string surfaced as `error.code` in the
     /// agent-mode envelope), then classifying.
     public static func from(_ error: Error) -> Int32 {
-        // ArgumentParser wraps thrown `ValidationError`s and parse-time failures
-        // (missing required arg, unknown flag) in its own error types, whose
-        // derived codes (`validation_error`/`command_error`) would otherwise
-        // fall to the default tool-failure bucket. These are bad-input/usage
-        // errors → exit 2, matching ArgumentParser's own EX_USAGE intent and the
-        // agent-mode message recovery in `AgentError`. Help and version requests
-        // never reach here: `Pippin.main` intercepts anything ArgumentParser
-        // reports as success. (pippin-3sy)
-        if String(reflecting: type(of: error)).hasPrefix("ArgumentParser.") {
-            return 2
-        }
+        // ArgumentParser errors (thrown `ValidationError`s and parse-time
+        // failures) derive the `usage` code, which classifies as 2.
+        // (pippin-3sy, GitHub #28)
         return classify(agentErrorCode(for: error))
     }
 }

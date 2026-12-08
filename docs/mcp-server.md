@@ -241,7 +241,7 @@ On failure, the `pippin` child process exits with a typed code derived from the 
 | Code | Meaning | Retryable | Example `error.code` |
 |------|---------|-----------|----------------------|
 | `0` | success | n/a | n/a |
-| `2` | usage / bad input | no | `invalid_cursor`, `invalid_json`, `missing_required` |
+| `2` | usage / bad input | no | `usage`, `invalid_cursor`, `invalid_json`, `missing_required` |
 | `3` | resource not found | no | `event_not_found`, `memo_not_found`, `job_not_found` |
 | `4` | auth / permission / config | no | `access_denied`, `missing_api_key`, `not_available` |
 | `5` | tool / bridge failure (default) | maybe | `script_failed`, `database_error` |
