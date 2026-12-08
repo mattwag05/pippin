@@ -29,7 +29,7 @@ The full server lists 79 tools. Every tool schema is sent to the model on each t
 {"mcpServers":{"pippin":{"type":"stdio","command":"/Users/<you>/.local/bin/pippin","args":["mcp-server","--apps","calendar,reminders"]}}}
 ```
 
-- An unknown group is a usage error at startup. A tool outside the list is not callable (`-32601`). `AppFilterTests.testAnUnknownGroupIsRefused`, `AppFilterTests.testAHiddenToolCannotBeCalled`
+- An unknown group is a usage error at startup. A tool outside the list is not callable (`-32602`). `AppFilterTests.testAnUnknownGroupIsRefused`, `AppFilterTests.testAHiddenToolCannotBeCalled`
 - `batch` and `job` can run any command that has a tool, so list them only if you want that. They still apply the safety policy (`direct_call_required`).
 - The safety tools are groups too: `policy` (`policy_show`), `action` (`action_log`) and `undo`. Leave them out and the agent cannot read the log or undo.
 - `pippin mcp-server --list-tools` shows what a client would see.

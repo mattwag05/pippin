@@ -38,7 +38,7 @@ would recurse), and the `PIPPIN_EXPERIMENTAL` `audio`/`browser` trees.
 `pippin mcp-server --apps calendar,reminders` lists and accepts only the named groups. A group is a
 tool name up to its first underscore (`mail_send` is in `mail`; `action_log` is in `action`;
 `policy_show` is in `policy`). Fewer tools means less context per agent turn. An unknown group is a
-usage error at startup, and a call to a hidden tool is a JSON-RPC `-32601`. `batch` and `job` can run
+usage error at startup, and a call to a hidden tool is a JSON-RPC `-32602`. `batch` and `job` can run
 any command that has a tool, so list them only if you want that. Tests:
 `AppFilterTests.testListShowsOnlyTheNamedGroups`, `AppFilterTests.testAHiddenToolCannotBeCalled`.
 For wiring a client end to end, see [agent-integration.md](agent-integration.md).
@@ -169,7 +169,7 @@ Quick EventKit and Contacts reads run in-process: the server parses the same arg
 - Successful tool call → `{"content":[{"type":"text","text":"<agent JSON>"}],"isError":false}`
 - Tool failure (bad ID, permission denied, etc.) → same shape with `isError:true` and the pippin `AgentError` JSON as text
 - Missing required argument → same shape with `isError:true` and a descriptive message
-- Unknown tool name → JSON-RPC `-32601 method not found`
+- Unknown tool name → JSON-RPC `-32602 invalid params` (an unknown *method* stays `-32601 method not found`)
 
 Diagnostics (startup banner, warnings) go to stderr and do not pollute the JSON-RPC transport.
 

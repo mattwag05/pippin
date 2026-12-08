@@ -99,3 +99,4 @@ Only EventKit and Contacts reads run in-process (`MCPInProcessTools`). They pars
 - Claude follows MCP auth specs up to 2025-11-25 and still sends `initialize`; keep the handshake path working when changing the stateless one.
 - Claude refreshes tokens both on a 401 and up to five minutes early, so two refreshes can race with one token. Refresh reuse revokes the grant only outside a 30-second window for the most recently spent token.
 - The LaunchAgent must hold the invoked path (`stablePippinPath`), not the realpath: a Homebrew realpath is the versioned Cellar path that `brew upgrade` deletes.
+- When a JSON-RPC error code or an envelope field changes, grep `scripts/e2e-smoke.sh` for the old value before merging: the e2e expectations outlived the `-32601` → `-32602` change (and, separately, `command_error` → `usage`) and passed stale assertions both times.

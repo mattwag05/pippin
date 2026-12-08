@@ -45,7 +45,7 @@ Commands that return data conform to `AgentCommand` in [AgentCommand.swift](../p
 
 `pippin mcp-server` ([McpServerCommand](../pippin/Commands/McpServerCommand.swift)) reads newline-delimited JSON-RPC from stdin and handles one request at a time. It writes responses to stdout through `MCPStdioWriter`. It never uses `print`, because stdout carries the protocol. Diagnostics go to stderr. `--apps mail,calendar` lists and accepts only the tool groups named (a group is a tool name up to its first underscore), which cuts the context a client spends on tool schemas (`MCPDispatcher.exposed`, `AppFilterTests`).
 
-`MCPDispatcher.handle` in [MCPServerRuntime.swift](../pippin/MCP/MCPServerRuntime.swift) answers `initialize`, `tools/list`, `tools/call` and `ping`. Notifications get no reply. An unknown method or tool is a JSON-RPC error (`-32601`). Everything that goes wrong inside a known tool is a normal tool result with `isError: true` and an error envelope as text. JSON-RPC errors are for protocol faults only ([gotchas/mcp.md](gotchas/mcp.md)).
+`MCPDispatcher.handle` in [MCPServerRuntime.swift](../pippin/MCP/MCPServerRuntime.swift) answers `initialize`, `tools/list`, `tools/call` and `ping`. Notifications get no reply. An unknown method is a JSON-RPC error (`-32601`), and so is an unknown or hidden tool name in `tools/call` (`-32602`, as the MCP spec requires). Everything that goes wrong inside a known tool is a normal tool result with `isError: true` and an error envelope as text. JSON-RPC errors are for protocol faults only ([gotchas/mcp.md](gotchas/mcp.md)).
 
 ## How an MCP tool call becomes a CLI process
 

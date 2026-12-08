@@ -6,7 +6,7 @@ Thesis to build toward and document:
 > Agents get hands on your Mac that are reliable, auditable, reversible, fast, and private. Every guarantee is tested, and every "better" claim is backed by a reproducible head-to-head result.
 
 ## Ground rules
-- Read CLAUDE.md, AGENTS.md and docs/ first. Track everything in Beads (`bd`); check `bd ready` and open issues before starting. Known bugs to fix: pippin-pvak (mail list/digest mixes fields from different messages) and pippin-lzuv (messages unread_count mismatch).
+- Read CLAUDE.md, AGENTS.md and docs/ first. Track everything in Beads (`bd`); check `bd ready` and open issues before starting.
 - Work on a branch with small, logical commits, each with tests. Do not push, tag or release without asking.
 - Never act destructively on real user data. Tests, benchmarks and experiments use fixtures, mocks, or throwaway accounts and calendars. No real sends. Ask before anything irreversible.
 - Never read, print or commit secrets, and never touch .cowork/secrets/.
