@@ -46,7 +46,6 @@ __pycache__/
 
 # Local-only agent/config files (not for the public repo)
 CLAUDE.md
-AGENTS.md
 .beads/
 .remember/
 graphify-out/
