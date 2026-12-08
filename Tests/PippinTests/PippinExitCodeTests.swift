@@ -60,8 +60,8 @@ final class PippinExitCodeTests: XCTestCase {
 
     /// A thrown `ValidationError` is bad input, not a tool/bridge failure — it
     /// must exit 2 (usage) so an agent can distinguish "fix my args and retry"
-    /// from "the tool broke." Its derived code `validation_error` doesn't match
-    /// the string buckets, so the routing keys off the ArgumentParser type.
+    /// from "the tool broke." `agentErrorCode` maps every ArgumentParser error
+    /// to `usage`, which `classify` routes to exit 2 (GitHub #28).
     func testValidationErrorMapsTo2() {
         XCTAssertEqual(PippinExitCode.from(ValidationError("--start must be YYYY-MM-DD")), 2)
     }
