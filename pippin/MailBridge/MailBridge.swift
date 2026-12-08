@@ -271,7 +271,10 @@ enum MailBridge {
         let timeout = listScanTimeout(
             crossAccount: crossAccount, fetchesBodies: (preview ?? 0) > 0, softTimeoutMs: softTimeoutMs
         )
-        let json = try runScript(script, timeoutSeconds: mcpHardTimeout(timeout), idempotent: true)
+        let json = try runScript(
+            script, timeoutSeconds: mcpHardTimeout(timeout), idempotent: true,
+            timeoutHint: "Try narrowing with --account, --mailbox, --after, or --before."
+        )
         let wrapper = try decode(ListResponse.self, from: json)
         return ListOutcome(
             messages: attachCachedAnomalies(wrapper.results),
@@ -404,7 +407,10 @@ enum MailBridge {
                 cache: MailBodyCache.shared,
                 summaries: indexSummaries(index, for: metadata),
                 fetchMisses: { ids in
-                    try batchFetchBodies(ids: ids, crossAccount: crossAccount, softTimeoutMs: softTimeoutMs)
+                    try batchFetchBodies(
+                        ids: ids, crossAccount: crossAccount, softTimeoutMs: softTimeoutMs,
+                        timeoutHint: "Try narrowing with --account, --mailboxes, or --since."
+                    )
                 }
             )
             return ActivityOutcome(
@@ -422,7 +428,10 @@ enum MailBridge {
         // JSON.stringify enough headroom before the ScriptRunner cap fires.
         let baseTimeout = crossAccount ? 75 : 30
         let timeout = (preview ?? 0) > 0 ? baseTimeout + 40 : baseTimeout
-        let json = try runScript(script, timeoutSeconds: mcpHardTimeout(timeout), idempotent: true)
+        let json = try runScript(
+            script, timeoutSeconds: mcpHardTimeout(timeout), idempotent: true,
+            timeoutHint: "Try narrowing with --account, --mailboxes, or --since."
+        )
         let wrapper = try decode(ActivityResponse.self, from: json)
         return ActivityOutcome(
             messages: attachCachedAnomalies(wrapper.results),
@@ -498,7 +507,10 @@ enum MailBridge {
         // mcpHardTimeout so the bridge self-reaps before the 60s runChild cap.
         let baseTimeout = crossAccount ? 50 : 30
         let timeout = searchBody ? baseTimeout + 45 : baseTimeout + 15
-        let json = try runScript(script, timeoutSeconds: mcpHardTimeout(timeout), idempotent: true)
+        let json = try runScript(
+            script, timeoutSeconds: mcpHardTimeout(timeout), idempotent: true,
+            timeoutHint: "Try narrowing with --account, --mailbox, --after, or --before."
+        )
         let wrapper = try decode(SearchResponse.self, from: json)
         if verbose {
             let stderr = FileHandle.standardError
@@ -767,7 +779,10 @@ enum MailBridge {
             }
         }
         let script = buildMailboxesScript(account: account)
-        let json = try runScript(script, idempotent: true)
+        let json = try runScript(
+            script, idempotent: true,
+            timeoutHint: "Try narrowing with --account."
+        )
         return try MailboxesOutcome(
             mailboxes: decode([Mailbox].self, from: json),
             fastPathNote: fastPathNote
@@ -982,7 +997,10 @@ enum MailBridge {
             cache: cache,
             summaries: summaries,
             fetchMisses: { ids in
-                try batchFetchBodies(ids: ids, crossAccount: crossAccount, softTimeoutMs: softTimeoutMs)
+                try batchFetchBodies(
+                    ids: ids, crossAccount: crossAccount, softTimeoutMs: softTimeoutMs,
+                    timeoutHint: "Try narrowing with --account, --mailbox, --after, or --before."
+                )
             }
         )
         return ListOutcome(messages: assembled.messages, timedOut: pass1.timedOut || assembled.fetchTimedOut)
@@ -993,13 +1011,18 @@ enum MailBridge {
     /// (list, activity, search). Misses fetch bodies via `msg.content()` — same
     /// cost profile as a preview list, so reuse its preview-scaled hard timeout.
     static func batchFetchBodies(
-        ids: [String], crossAccount: Bool, softTimeoutMs: Int
+        ids: [String], crossAccount: Bool, softTimeoutMs: Int, timeoutHint: String? = nil
     ) throws -> (messages: [MailMessage], timedOut: Bool) {
         guard !ids.isEmpty else { return (messages: [], timedOut: false) }
         let script = buildBatchBodiesScript(compoundIds: ids, softTimeoutMs: softTimeoutMs)
-        let json = try runScript(script, timeoutSeconds: mcpHardTimeout(listScanTimeout(
-            crossAccount: crossAccount, fetchesBodies: true, softTimeoutMs: softTimeoutMs
-        )), idempotent: true)
+        let json = try runScript(
+            script,
+            timeoutSeconds: mcpHardTimeout(listScanTimeout(
+                crossAccount: crossAccount, fetchesBodies: true, softTimeoutMs: softTimeoutMs
+            )),
+            idempotent: true,
+            timeoutHint: timeoutHint
+        )
         let wrapper = try decode(ScanResponse.self, from: json)
         return (messages: wrapper.results, timedOut: wrapper.meta.timedOut)
     }
@@ -1030,7 +1053,10 @@ enum MailBridge {
         let assembled = try assemblePreviews(
             metadata: messages, previewChars: clamped, cache: cache, summaries: seeds,
             fetchMisses: { ids in
-                try batchFetchBodies(ids: ids, crossAccount: crossAccount, softTimeoutMs: softTimeoutMs)
+                try batchFetchBodies(
+                    ids: ids, crossAccount: crossAccount, softTimeoutMs: softTimeoutMs,
+                    timeoutHint: "Try narrowing with --account, --mailbox, --after, or --before."
+                )
             }
         )
         return (messages: assembled.messages, timedOut: assembled.fetchTimedOut)

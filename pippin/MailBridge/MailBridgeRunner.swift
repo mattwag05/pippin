@@ -6,7 +6,15 @@ extension MailBridge {
     /// `sending` marks a script that delivers mail. A timeout there cannot say
     /// whether delivery happened, so the runner must not re-run it (a nil
     /// `appName` disables its relaunch-and-retry) and the failure is not retryable.
-    static func runScript(_ script: String, timeoutSeconds: Int = 10, sending: Bool = false, idempotent: Bool = false) throws -> String {
+    /// `timeoutHint` rides the timeout error: the narrowing flags the calling
+    /// command actually accepts (pippin-cmwj).
+    static func runScript(
+        _ script: String,
+        timeoutSeconds: Int = 10,
+        sending: Bool = false,
+        idempotent: Bool = false,
+        timeoutHint: String? = nil
+    ) throws -> String {
         do {
             return try ScriptRunner.run(
                 script,
@@ -20,7 +28,7 @@ extension MailBridge {
         } catch ScriptRunnerError.timeout {
             if sending { throw MailBridgeError.sendOutcomeUnknown }
             guard idempotent else { throw ScriptRunnerError.outcomeUnknown(app: "Mail") }
-            throw MailBridgeError.timeout
+            throw MailBridgeError.timeout(hint: timeoutHint)
         } catch let ScriptRunnerError.nonZeroExit(msg) {
             throw mapScriptFailure(msg)
         } catch let ScriptRunnerError.stderrOnSuccess(msg) {

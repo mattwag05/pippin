@@ -15,7 +15,8 @@ public struct AgentResult {
     let partial: Bool
     let nextCursor: String?
     /// Process exit status after the envelope is written (`doctor` reports
-    /// failed checks in a successful envelope but still exits 1).
+    /// failed checks in a successful envelope; with `--fail-on-failable` it
+    /// also exits 1).
     let exitCode: Int32
     /// Row keys kept when the caller did not ask for fields (pippin-w5j3).
     let defaultFields: [String]?

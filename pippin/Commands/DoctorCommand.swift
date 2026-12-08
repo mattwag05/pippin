@@ -36,12 +36,16 @@ public struct DoctorCommand: AgentCommand {
     @Flag(name: .long, help: "Add Mail bridge latency probes (ready/list/activity/search). Each runs against a 20s soft cap; slow probes warn, blown probes fail. Adds up to ~70s wall time on a problem vault.")
     public var latency: Bool = false
 
+    @Flag(name: .long, help: "Exit 1 when any check fails, instead of the default exit 0. Use this in scripts that branch on a nonzero status; by default a produced report is a successful probe (the failed checks are already in `warnings`).")
+    public var failOnFailable: Bool = false
+
     @OptionGroup public var output: OutputOptions
 
     public init() {}
 
     public mutating func execute() async throws -> AgentResult {
         let runLatency = latency
+        let failOn = failOnFailable
         let checks = await detachBlocking {
             var checks = runAllChecks()
             if runLatency {
@@ -50,20 +54,24 @@ public struct DoctorCommand: AgentCommand {
             return checks
         }
 
-        return Self.result(for: checks, underMCP: isMCPContext())
+        return Self.result(for: checks, underMCP: isMCPContext(), failOnFailable: failOn)
     }
 
     /// The doctor contract: the checks always arrive in an `ok` envelope, and
-    /// failed checks are named in `warnings`. The CLI also exits 1 so scripts
-    /// can branch on it. Under MCP the exit status stays 0, because a nonzero
-    /// child is reported as a tool error and a finished diagnosis is not one.
-    static func result(for checks: [DiagnosticCheck], underMCP: Bool) -> AgentResult {
+    /// failed checks are named in `warnings`. The process exits 0 whenever the
+    /// report was produced: a finished diagnosis is a successful probe, and a
+    /// caller that branches on a nonzero status would mistake a complete
+    /// report for a crashed one. Scripts that want a nonzero signal pass
+    /// `--fail-on-failable` (pippin-ygdg). Under MCP the exit status is 0 on
+    /// either path, because a nonzero child is reported as a tool error.
+    static func result(for checks: [DiagnosticCheck], underMCP: Bool, failOnFailable: Bool = false) -> AgentResult {
         let failed = checks.filter { $0.status == .fail }.map(\.name)
         guard !failed.isEmpty else { return AgentResult(checks) }
+        let exitCode: Int32 = (!underMCP && failOnFailable) ? 1 : 0
         return AgentResult(
             checks,
             warnings: ["\(failed.count) check(s) failed: \(failed.joined(separator: ", "))"],
-            exitCode: underMCP ? 0 : 1
+            exitCode: exitCode
         )
     }
 }

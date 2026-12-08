@@ -6,7 +6,7 @@ final class AgentErrorTests: XCTestCase {
     // MARK: - AgentError.from() conversions
 
     func testAgentErrorFromMailBridgeError() {
-        let err = MailBridgeError.timeout
+        let err = MailBridgeError.timeout(hint: nil)
         let agentError = AgentError.from(err)
         XCTAssertEqual(agentError.error.code, "timeout")
         XCTAssertFalse(agentError.error.message.isEmpty)

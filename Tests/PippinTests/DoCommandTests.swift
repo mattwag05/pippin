@@ -138,7 +138,7 @@ final class DoCommandTests: XCTestCase {
             plan: threeStepPlan(), tools: MCPToolRegistry.tools, maxSteps: 5, dryRun: false,
             runTool: { tool, _ in
                 counter.count += 1
-                if tool.name == "reminders_lists" { throw MailBridgeError.timeout }
+                if tool.name == "reminders_lists" { throw MailBridgeError.timeout(hint: nil) }
                 return .object(["status": .string("ok"), "data": .string(tool.name)])
             }
         )

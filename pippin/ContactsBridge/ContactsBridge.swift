@@ -12,6 +12,45 @@ public enum ContactsBridge {
     /// `timedOut`.
     public typealias Outcome<T> = BridgeOutcome<T>
 
+    /// Independent recount of the store used by the coverage audit
+    /// (pippin-6lmu). Identifier-only fetch, so it is cheap. Counts the same
+    /// unified-contact basis the enumerate walk visits. Returns nil when the
+    /// recount itself fails.
+    static func unifiedStoreCount(_ store: CNContactStore) -> Int? {
+        let keys = [CNContactIdentifierKey as CNKeyDescriptor]
+        guard let rows = try? store.unifiedContacts(matching: NSPredicate(value: true), keysToFetch: keys) else {
+            return nil
+        }
+        return rows.count
+    }
+
+    /// Pure coverage seam (pippin-6lmu): a walk that finished without hitting
+    /// its deadline still only proved it scanned the store when an independent
+    /// recount agrees with the number of cards it visited. Swift imports
+    /// `enumerateContacts` as `throws` + `Void`, discarding the ObjC flag that
+    /// said whether the enumeration ran to completion, so the count is the
+    /// only completion signal available. `covered` is nil when the recount
+    /// failed: that also fails closed.
+    static func walkCoveredStore(visited: Int, covered: Int?) -> Bool {
+        guard let covered else { return false }
+        return visited == covered
+    }
+
+    /// Completes a walk outcome with the coverage audit (pippin-6lmu). A walk
+    /// that hit its deadline is already partial. A walk that finished claims
+    /// completeness only when the recount agrees, so a store that stops the
+    /// enumeration early without the deadline firing can no longer serialize
+    /// as a complete — possibly empty — result.
+    static func auditedOutcome(
+        results: [ContactInfo], visited: Int, timedOut: Bool, store: CNContactStore
+    ) -> Outcome<[ContactInfo]> {
+        if timedOut {
+            return Outcome(results: results, timedOut: true)
+        }
+        let covered = walkCoveredStore(visited: visited, covered: unifiedStoreCount(store))
+        return Outcome(results: results, timedOut: !covered)
+    }
+
     // MARK: - Authorization
 
     public static func authorizationStatus() -> CNAuthorizationStatus {
@@ -26,7 +65,9 @@ public enum ContactsBridge {
     /// Group-filtered queries use `unifiedContacts(matching:)` which the
     /// Contacts framework bounds itself, so `Outcome.timedOut` is always
     /// false on that branch. Un-grouped queries enumerate the full store
-    /// client-side and honor `softTimeoutMs`.
+    /// client-side, honor `softTimeoutMs`, and audit a completed walk
+    /// against a store recount so a silently shortened scan reports
+    /// partial (pippin-6lmu).
     public static func listContacts(
         group: String? = nil,
         fields: [String]? = nil,
@@ -62,7 +103,9 @@ public enum ContactsBridge {
                 }
                 results.append(convert(contact, fields: fields))
             }
-            return Outcome(results: results, timedOut: timedOut)
+            // Every visited card is appended here, so the result count is the
+            // walk count; audit it like the search walks (pippin-6lmu).
+            return auditedOutcome(results: results, visited: results.count, timedOut: timedOut, store: store)
         }
     }
 
@@ -87,7 +130,9 @@ public enum ContactsBridge {
     /// Contacts has no built-in email predicate, so this enumerates the full
     /// store and filters client-side. Honors `softTimeoutMs` — on large
     /// stores the enumeration stops with partial results once the wall-clock
-    /// deadline fires.
+    /// deadline fires. A walk that ends without the deadline firing is
+    /// audited against an independent store recount, so a silently shortened
+    /// scan reports partial instead of a complete-looking miss.
     public static func searchByEmail(
         _ query: String,
         fields: [String]? = nil,
@@ -99,6 +144,7 @@ public enum ContactsBridge {
         let keysToFetch = keysForFields(fields, forceEmails: true)
         let lowercasedQuery = query.lowercased()
         var results: [ContactInfo] = []
+        var visited = 0
         var timedOut = false
         let deadline = Date().addingTimeInterval(
             TimeInterval(SoftTimeout.clamp(softTimeoutMs)) / 1000.0
@@ -110,6 +156,7 @@ public enum ContactsBridge {
                 stop.pointee = true
                 return
             }
+            visited += 1
             let matches = contact.emailAddresses.contains { labeled in
                 (labeled.value as String).lowercased().contains(lowercasedQuery)
             }
@@ -117,7 +164,7 @@ public enum ContactsBridge {
                 results.append(convert(contact, fields: fields, forceEmails: true))
             }
         }
-        return Outcome(results: results, timedOut: timedOut)
+        return auditedOutcome(results: results, visited: visited, timedOut: timedOut, store: store)
     }
 
     /// Search contacts by phone number.
@@ -126,7 +173,8 @@ public enum ContactsBridge {
     /// near-exact string match, so this enumerates the store and compares
     /// digits-only with a last-10-digit fallback (drops a leading country
     /// code) — the same normalization `ContactIndex` uses for mail/messages
-    /// sender resolution. Honors `softTimeoutMs` like `searchByEmail`.
+    /// sender resolution. Honors `softTimeoutMs` like `searchByEmail`, and
+    /// audits a completed walk against a store recount the same way.
     public static func searchByPhone(
         _ query: String,
         fields: [String]? = nil,
@@ -140,6 +188,7 @@ public enum ContactsBridge {
         }
         let keysToFetch = keysForFields(fields, forcePhones: true)
         var results: [ContactInfo] = []
+        var visited = 0
         var timedOut = false
         let deadline = Date().addingTimeInterval(
             TimeInterval(SoftTimeout.clamp(softTimeoutMs)) / 1000.0
@@ -151,6 +200,7 @@ public enum ContactsBridge {
                 stop.pointee = true
                 return
             }
+            visited += 1
             let matches = contact.phoneNumbers.contains { labeled in
                 phoneMatches(query: query, candidate: labeled.value.stringValue)
             }
@@ -158,7 +208,7 @@ public enum ContactsBridge {
                 results.append(convert(contact, fields: fields, forcePhones: true))
             }
         }
-        return Outcome(results: results, timedOut: timedOut)
+        return auditedOutcome(results: results, visited: visited, timedOut: timedOut, store: store)
     }
 
     /// Digits-only phone comparison with last-10 fallback on both sides,

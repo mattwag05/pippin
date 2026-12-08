@@ -266,7 +266,8 @@ final class AgentEnvelopeTests: XCTestCase {
         }
     }
 
-    /// `doctor` reports failed checks in an ok envelope and still exits 1.
+    /// A command may report failed checks in an ok envelope and exit nonzero
+    /// (doctor --fail-on-failable); run() must throw ExitCode for it.
     func testAgentCommandRunExitsWithResultExitCode() async throws {
         var command = try ExitingCommand.parse(["--code", "1"])
         do {
