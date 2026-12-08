@@ -116,6 +116,8 @@ In files that import GRDB, `SQL` is `ExpressibleByStringInterpolation`: string i
 
 **Deleting enum cases: grep the bare `.caseName` too**, not just `Type.caseName`: Swift's implicit member syntax (`[.notAvailable, .timeout]`, `case .timeout:`) won't match a `Type\.` grep pattern, and tests commonly enumerate cases that way. A missed hit costs a full CI round trip (~3 min; TranscriberTests, 2026-07-18).
 
+**`enumerateContacts` imports to Swift as `throws` + `Void`** — the ObjC BOOL that said whether the enumeration ran to completion is invisible, so a walk that stops early without your deadline firing is indistinguishable from a complete walk. `contacts search --email/--phone` and ungrouped `contacts list` therefore audit a completed walk against an independent recount (`unifiedContacts(matching: NSPredicate(value: true))` with identifier-only keys; empirically returns the same unified basis as the walk, 611 = 611 on the live store, while per-container totals double-count linked cards, 647) and mark the result partial when the counts disagree or the recount fails. A contact added during a scan can make the counts legitimately disagree. See `ContactsBridge.walkCoveredStore` / `auditedOutcome` (pippin-6lmu).
+
 ## OpenAI-compat native JSON (`jsonMode` / `response_format`, pippin-us2)
 
 Provider behavior for `AICompletionOptions(jsonMode: true)`: **Ollama** adds `format: "json"` (on by default: safe for `gemma4`; thinking models are served via the OpenAI-compat path, not Ollama). **Claude** is a no-op (no native mode). **OpenAI-compat** sends `response_format: {"type":"json_object"}` only when `ai.openai.structuredOutputs: true` **and** the prompt contains the word "json" (`OpenAIProvider.mentionsJSON`: real OpenAI 400s the request without it).

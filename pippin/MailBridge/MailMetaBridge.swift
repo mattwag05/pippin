@@ -161,12 +161,18 @@ extension MailBridge {
 
     static func liveMetaFacts(_ compoundIds: [String]) throws -> [String: MailLiveFacts] {
         guard !compoundIds.isEmpty else { return [:] }
-        let json = try runScript(buildMetaFactsScript(compoundIds), timeoutSeconds: mcpHardTimeout(30), idempotent: true)
+        let json = try runScript(
+            buildMetaFactsScript(compoundIds), timeoutSeconds: mcpHardTimeout(30), idempotent: true,
+            timeoutHint: "Try narrowing with --account, --mailbox, --after, or --before."
+        )
         return try decode([String: MailLiveFacts].self, from: json)
     }
 
     private static func liveMailboxRows(_ key: MailboxKey) throws -> [MailMetaRow] {
-        let json = try runScript(buildMetaFillScript(key), timeoutSeconds: mcpHardTimeout(45), idempotent: true)
+        let json = try runScript(
+            buildMetaFillScript(key), timeoutSeconds: mcpHardTimeout(45), idempotent: true,
+            timeoutHint: "Try narrowing with --account, --mailbox, --after, or --before."
+        )
         return try decode([MailMetaRow].self, from: json)
     }
 
@@ -178,7 +184,10 @@ extension MailBridge {
         return MailMetaReader(
             store: store,
             volatile: { keys in
-                let json = try runScript(buildMetaVolatileScript(keys), timeoutSeconds: mcpHardTimeout(45), idempotent: true)
+                let json = try runScript(
+                    buildMetaVolatileScript(keys), timeoutSeconds: mcpHardTimeout(45), idempotent: true,
+                    timeoutHint: "Try narrowing with --account, --mailbox, --after, or --before."
+                )
                 return try decode([MailLiveMailbox].self, from: json)
             },
             refresh: { try liveMailboxRows($0) },
@@ -253,7 +262,10 @@ extension MailBridge {
 
         let targets = try decode(
             [MailboxKey.Decoded].self,
-            from: runScript(buildMetaTargetsScript(account: account), timeoutSeconds: 60, idempotent: true)
+            from: runScript(
+                buildMetaTargetsScript(account: account), timeoutSeconds: 60, idempotent: true,
+                timeoutHint: "Try narrowing with --account."
+            )
         ).map(\.key)
         let finished = try Set(store.scans().filter { $0.complete && Date().timeIntervalSince($0.updatedAt) < maxAge }.map(\.key))
 

@@ -45,7 +45,7 @@ Commands that return data conform to `AgentCommand` in [AgentCommand.swift](../p
 
 `pippin mcp-server` ([McpServerCommand](../pippin/Commands/McpServerCommand.swift)) reads newline-delimited JSON-RPC from stdin and handles one request at a time. It writes responses to stdout through `MCPStdioWriter`. It never uses `print`, because stdout carries the protocol. Diagnostics go to stderr. `--apps mail,calendar` lists and accepts only the tool groups named (a group is a tool name up to its first underscore), which cuts the context a client spends on tool schemas (`MCPDispatcher.exposed`, `AppFilterTests`).
 
-`MCPDispatcher.handle` in [MCPServerRuntime.swift](../pippin/MCP/MCPServerRuntime.swift) answers `initialize`, `tools/list`, `tools/call` and `ping`. Notifications get no reply. An unknown method or tool is a JSON-RPC error (`-32601`). Everything that goes wrong inside a known tool is a normal tool result with `isError: true` and an error envelope as text. JSON-RPC errors are for protocol faults only ([gotchas/mcp.md](gotchas/mcp.md)).
+`MCPDispatcher.handle` in [MCPServerRuntime.swift](../pippin/MCP/MCPServerRuntime.swift) answers `initialize`, `tools/list`, `tools/call` and `ping`. Notifications get no reply. An unknown method is a JSON-RPC error (`-32601`), and so is an unknown or hidden tool name in `tools/call` (`-32602`, as the MCP spec requires). Everything that goes wrong inside a known tool is a normal tool result with `isError: true` and an error envelope as text. JSON-RPC errors are for protocol faults only ([gotchas/mcp.md](gotchas/mcp.md)).
 
 ## How an MCP tool call becomes a CLI process
 
@@ -188,7 +188,7 @@ A timeout on a call that can change data is `outcome_unknown`, not a retryable t
 
 ### Exit codes
 
-[PippinExitCode](../pippin/Formatting/PippinExitCode.swift) maps the snake-case code to a process exit status: 2 for bad input, 3 for not found, 4 for permission or configuration, 7 for timeout or rate limit, 5 for any other failure. ArgumentParser errors are 2. The classification reads the code string, so a new `*_not_found` code lands in bucket 3 with no extra work. `doctor` is the one command that exits non-zero (1) with a success envelope; `AgentResult.exitCode` carries that.
+[PippinExitCode](../pippin/Formatting/PippinExitCode.swift) maps the snake-case code to a process exit status: 2 for bad input, 3 for not found, 4 for permission or configuration, 7 for timeout, rate limit, and other retryable transient failures (`search_incomplete`), 5 for any other failure. ArgumentParser errors are 2. The classification reads the code string, so a new `*_not_found` code lands in bucket 3 with no extra work. `doctor` used to exit 1 with a success envelope when a check failed; since pippin-ygdg it exits 0 whenever the report was produced (the failed checks stay in `warnings`), and `--fail-on-failable` opts a script into exit 1; `AgentResult.exitCode` carries that.
 
 ### Pagination
 
@@ -286,7 +286,7 @@ Budgets nest. Each inner limit is shorter than the one around it, so the inner l
 
 What happens at each limit:
 
-- **Soft timeout.** A scan that reaches its soft timeout stops and returns what it has. The result sets `partial: true` and adds a warning (`AgentResult.emit(timedOut:)`). A mail search that times out with no results is an error, `search_incomplete`, so an incomplete scan cannot look like "no matches".
+- **Soft timeout.** A scan that reaches its soft timeout stops and returns what it has. The result sets `partial: true` and adds a warning (`AgentResult.emit(timedOut:)`). A mail search that times out with no results is an error, `search_incomplete`, so an incomplete scan cannot look like "no matches". It is retryable: the narrowed query re-runs as the same call.
 - **BatchBudget.** Commands that loop over many items check `BatchBudget.exceeded` and stop. `BatchCommand` gives entries that start too late the error `batch_budget_exceeded`. The whole envelope is then `partial`, and finished entries are still returned.
 - **ScriptRunner deadline.** The script is killed and the call fails with `timeout` (retryable) or, for a non-idempotent script, `outcome_unknown`.
 - **MCP child cap.** The group is killed. A read-only tool returns `child_timed_out` (retryable). A mutating tool returns `outcome_unknown` (not retryable) with a `next_call` to the verify tool named in its `effect`.

@@ -13,7 +13,11 @@ public enum MailBridgeError: LocalizedError, Sendable {
     /// account names so a typo is self-correcting from the error alone.
     case accountNotFound(String, available: [String])
     case searchIncomplete
-    case timeout
+    /// A mail automation call hit its hard timeout. `hint` names only the
+    /// narrowing flags the *calling command* accepts, so the message can never
+    /// recommend a flag that command rejects (pippin-cmwj). nil for calls with
+    /// nothing to narrow: the message then says to retry instead.
+    case timeout(hint: String?)
     /// A send timed out. The message may or may not have gone out.
     case sendOutcomeUnknown
     /// Another `mail cache fill` holds the lock.
@@ -34,7 +38,9 @@ public enum MailBridgeError: LocalizedError, Sendable {
             return "Mail account not found: '\(name)'. Available accounts: \(available.joined(separator: ", "))."
         case .searchIncomplete:
             return "Mail search timed out before examining a complete result set. Narrow with --account, --mailbox, --after, or --before and retry."
-        case .timeout: return "Mail automation timed out. Try narrowing with --account, --mailbox, or --after."
+        case let .timeout(hint):
+            let fallback = "There is nothing to narrow in this call; retry it, and open Mail.app if it keeps timing out."
+            return "Mail automation timed out. \(hint ?? fallback)"
         case .fillInProgress:
             return "Another mail cache fill is already running."
         case .sendOutcomeUnknown:
@@ -82,7 +88,11 @@ extension MailBridgeError: RemediableError {
         case .scriptFailed: return .call(tool: "doctor", argv: ["doctor"])
         case .messageNotFound, .messageIdentityMismatch: return .call(tool: "mail_list", argv: ["mail", "list"])
         case .accountNotFound: return .call(tool: "mail_accounts", argv: ["mail", "accounts"])
-        case .searchIncomplete, .decodingFailed, .invalidMessageId: return .none
+        // The message tells the agent to narrow and retry (pippin-sgdx), so the
+        // machine signal must agree: the narrowed query is the same call with
+        // better bounds and runs in well under the soft timeout.
+        case .searchIncomplete: return .retry()
+        case .decodingFailed, .invalidMessageId: return .none
         case .timeout: return .retry(after: 5)
         case .fillInProgress: return .call(tool: "job_list", argv: ["job", "list"])
         case .sendOutcomeUnknown:

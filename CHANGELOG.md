@@ -9,6 +9,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-07
+
 ### Added
 
 - [feat] The MCP server speaks protocol 2026-07-28: it answers `server/discover`, puts `resultType` and server identity on every result, adds cache hints to `tools/list`, and rejects an unsupported `_meta` protocol version with error -32022. Clients on 2024-11-05 through 2025-11-25 still use `initialize`, which now agrees on the client's version instead of always answering 2024-11-05. Closes pippin-d8tc.
@@ -18,6 +20,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 ### Breaking
 
 - [breaking] Calling an unknown or hidden MCP tool now returns JSON-RPC error -32602 (invalid params), as the MCP spec requires, instead of -32601. Closes pippin-d8tc.
+- [breaking] `pippin doctor` now exits 0 whenever the report was produced, even when checks fail; the failed checks stay in `warnings` where they have always been. Scripts that branched on the old exit 1 must pass `--fail-on-failable` to get it back. Closes pippin-ygdg (also audit finding pippin-i114, which flagged the then-undocumented exit 1).
 
 ### Changed
 
@@ -26,6 +29,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - [fix] Every argument mistake (a removed `--format text|json`, an unknown flag, a missing argument, a failed validation) now reports `error.code` `usage`, matching its exit code 2, instead of `command_error` or `validation_error`. GitHub #28.
+- [fix] Mail timeout messages now name only the narrowing flags the calling command accepts. The shared hint recommended `--after` to every caller, including `mail accounts`, which rejects it. Closes pippin-cmwj.
+- [fix] `search_incomplete` now encodes `retryable: true` and exits 7, matching its own "narrow with --account, --mailbox, --after, or --before and retry" guidance, so an MCP client re-runs the narrowed query instead of stopping on a do-not-retry signal. Scripts that branched on exit 5 for it now see 7. Closes pippin-sgdx.
+- [fix] Contacts scans that finish without their deadline but silently cover only part of the store now report partial instead of an authoritative empty or short result. `contacts search --email`, `--phone` and ungrouped `contacts list` audit the walk against an independent store recount, so an incomplete scan can no longer look like "no such contact" (a caller created a duplicate contact after one such false empty). Closes pippin-6lmu.
+- [fix] `notes create` now reports the title Notes actually stored (Notes truncates long titles) instead of echoing the requested title back. Closes pippin-b1mg.
 
 ## [1.1.0] - 2026-11-10
 
@@ -1158,7 +1165,8 @@ Initial beta release. Single arm64 binary, human-readable text output, guided se
      so this is a stable end state, not a backlog item. Don't "fix" it by
      inventing links: check `git tag -l` for both endpoints first. -->
 
-[Unreleased]: https://github.com/mattwag05/pippin/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/mattwag05/pippin/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/mattwag05/pippin/compare/v1.1.0...v2.0.0
 [1.1.0]: https://github.com/mattwag05/pippin/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/mattwag05/pippin/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/mattwag05/pippin/compare/v0.41.1...v1.0.0

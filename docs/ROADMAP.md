@@ -1,6 +1,6 @@
 # Roadmap
 
-Tracked in [beads](https://github.com/gastownhall/beads): run `bd ready` to see actively claimable work.
+Tracked in [beads](https://github.com/gastownhall/beads): run `bd ready` to see actively claimable work. Near-term candidates: pippin-lei9 (live-verify `pippin remote setup` LaunchAgent + Funnel path on a Mac with a free 443) and pippin-2ajx (sign-in dialog spam cooldown, declined once but worth revisiting).
 
 The original v0.x roadmap (mail watch, triage rules engine, MCP server, unified
 digest, REPL completion, contacts write, smart-create for calendar/reminders,

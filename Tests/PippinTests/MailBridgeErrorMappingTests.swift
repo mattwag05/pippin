@@ -72,6 +72,7 @@ final class MailBridgeErrorMappingTests: XCTestCase {
     func testSearchIncompleteUsesTypedAgentCodeAndNarrowingGuidance() throws {
         let err = MailBridgeError.searchIncomplete
         XCTAssertEqual(agentErrorCode(for: err), "search_incomplete")
+        XCTAssertEqual(PippinExitCode.from(err), 7)
         let description = try XCTUnwrap(err.errorDescription)
         XCTAssertTrue(description.contains("--account"))
         XCTAssertTrue(description.contains("--mailbox"))

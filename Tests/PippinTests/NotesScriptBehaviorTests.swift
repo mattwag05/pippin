@@ -133,7 +133,11 @@ final class NotesScriptBehaviorTests: XCTestCase {
             folders: __foldersSpec(),
             make: function(args) {
                 __writes.push({op: 'make', name: args.withProperties.name, at: args.at ? args.at.name() : null});
-                return {id: function() { return 'x-coredata://new/ICNote/p999'; }};
+                if (__storedCreateName === null) __storedCreateName = args.withProperties.name;
+                return {
+                    id: function() { return 'x-coredata://new/ICNote/p999'; },
+                    name: function() { return __storedCreateName; }
+                };
             },
             delete: function(note) { __writes.push({op: 'delete', id: note.id()}); }
         };
@@ -152,6 +156,7 @@ final class NotesScriptBehaviorTests: XCTestCase {
         for (var k in (extra || {})) row[k] = extra[k];
         return row;
     }
+    var __storedCreateName = null;
     var __rows = [__mk(1, 'Notes'), __mk(2, 'Work'), __mk(3, 'Notes'), __mk(4, 'Recently Deleted'), __mk(5, 'Work')];
     """
 
@@ -341,6 +346,24 @@ final class NotesScriptBehaviorTests: XCTestCase {
             ["op": "make", "name": "T", "at": "Work"],
             ["op": "make", "name": "U"],
         ])
+    }
+
+    func testCreateEnvelopeReportsTheStoredTitleNotTheRequestedOne() throws {
+        // Notes truncates long titles (64 chars + ellipsis). The create envelope
+        // must echo what the note actually has, so callers never record a title
+        // that does not exist. Regression for pippin-b1mg.
+        let truncated = "Project notes · 2026-10-05 · quarterly planning review with a ve…"
+        let truncatedLit = truncated.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+        let context = try makeContext(setup: "__storedCreateName = \"\(truncatedLit)\";")
+        let script = NotesBridge.buildCreateScript(
+            title: "Project notes · 2026-10-05 · quarterly planning review with a very long descriptive title",
+            body: "<div>x</div>", folder: "Work", html: true
+        )
+        let result = try run(script, in: context)
+        let raw = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(result.utf8)) as? [String: Any])
+        let details = try XCTUnwrap(raw["details"] as? [String: Any])
+        XCTAssertEqual(details["title"] as? String, truncated, "create envelope must report the stored title")
+        XCTAssertEqual(details["id"] as? String, "x-coredata://new/ICNote/p999")
     }
 
     func testFolderNotFoundIsATypedNotFoundError() {

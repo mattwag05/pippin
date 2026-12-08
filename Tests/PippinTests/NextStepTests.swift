@@ -68,7 +68,7 @@ final class NextStepTests: XCTestCase {
         RemindersBridgeError.saveFailed("e"), RemindersBridgeError.ambiguousId("i", count: 2), RemindersBridgeError.idPrefixTooShort("i"), RemindersBridgeError.noDefaultCalendar,
         // MailBridgeError
         MailBridgeError.scriptFailed("e"), MailBridgeError.messageNotFound("i"),
-        MailBridgeError.accountNotFound("a", available: ["b"]), MailBridgeError.searchIncomplete, MailBridgeError.timeout,
+        MailBridgeError.accountNotFound("a", available: ["b"]), MailBridgeError.searchIncomplete, MailBridgeError.timeout(hint: nil),
         MailBridgeError.sendOutcomeUnknown, MailBridgeError.decodingFailed("e"), MailBridgeError.invalidMessageId("i"),
         MailBridgeError.invalidMailbox("m"), MailBridgeError.accessDenied,
         // NotesBridgeError
@@ -214,6 +214,15 @@ final class NextStepTests: XCTestCase {
         return try XCTUnwrap(root["error"] as? [String: Any])
     }
 
+    func testSearchIncompleteEncodesRetryableNextStep() throws {
+        // pippin-sgdx: the message ends "and retry"; the machine signal must
+        // agree, or an MCP client will never re-run the narrowed query.
+        let payload = try encodedError(MailBridgeError.searchIncomplete)
+        XCTAssertEqual(payload["code"] as? String, "search_incomplete")
+        let step = try XCTUnwrap(payload["next_step"] as? [String: Any])
+        XCTAssertEqual(step["retryable"] as? Bool, true)
+    }
+
     func testAccessDeniedEncodesHumanAction() throws {
         let payload = try encodedError(MailBridgeError.accessDenied)
         XCTAssertEqual(payload["code"] as? String, "access_denied")
@@ -254,7 +263,7 @@ final class NextStepTests: XCTestCase {
     }
 
     func testTimeoutEncodesRetryableWithDelay() throws {
-        let payload = try encodedError(MailBridgeError.timeout)
+        let payload = try encodedError(MailBridgeError.timeout(hint: nil))
         let step = try XCTUnwrap(payload["next_step"] as? [String: Any])
         XCTAssertEqual(step["retryable"] as? Bool, true)
         XCTAssertEqual(step["retry_after_seconds"] as? Int, 5)

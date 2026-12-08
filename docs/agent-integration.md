@@ -29,7 +29,7 @@ The full server lists 79 tools. Every tool schema is sent to the model on each t
 {"mcpServers":{"pippin":{"type":"stdio","command":"/Users/<you>/.local/bin/pippin","args":["mcp-server","--apps","calendar,reminders"]}}}
 ```
 
-- An unknown group is a usage error at startup. A tool outside the list is not callable (`-32601`). `AppFilterTests.testAnUnknownGroupIsRefused`, `AppFilterTests.testAHiddenToolCannotBeCalled`
+- An unknown group is a usage error at startup. A tool outside the list is not callable (`-32602`). `AppFilterTests.testAnUnknownGroupIsRefused`, `AppFilterTests.testAHiddenToolCannotBeCalled`
 - `batch` and `job` can run any command that has a tool, so list them only if you want that. They still apply the safety policy (`direct_call_required`).
 - The safety tools are groups too: `policy` (`policy_show`), `action` (`action_log`) and `undo`. Leave them out and the agent cannot read the log or undo.
 - `pippin mcp-server --list-tools` shows what a client would see.
@@ -150,4 +150,4 @@ This turns off all sending and all Messages tools (reads included), makes every 
 
 ## CLI fallback
 
-Where no MCP server is attached, call the CLI. Tool `mail_list` is `pippin mail list`. The envelope is the same, with a typed exit code (2 bad input, 3 not found, 4 permission or config, 5 failure, 7 timeout or rate limit). The CLI skips the safety gate: no policy, no tokens, no rate limits and no action log. It keeps its older gates (`--confirm` on sends, `--force` on deletes). An agent with shell access can also bypass the MCP gate this way, so do not rely on the gate if you give the agent a shell. See [safety-model.md](safety-model.md#scope-mcp-only).
+Where no MCP server is attached, call the CLI. Tool `mail_list` is `pippin mail list`. The envelope is the same, with a typed exit code (2 bad input, 3 not found, 4 permission or config, 5 failure, 7 timeout, rate limit or other retryable transient failure such as `search_incomplete`). The CLI skips the safety gate: no policy, no tokens, no rate limits and no action log. It keeps its older gates (`--confirm` on sends, `--force` on deletes). An agent with shell access can also bypass the MCP gate this way, so do not rely on the gate if you give the agent a shell. See [safety-model.md](safety-model.md#scope-mcp-only).

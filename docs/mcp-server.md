@@ -38,7 +38,7 @@ would recurse), and the `PIPPIN_EXPERIMENTAL` `audio`/`browser` trees.
 `pippin mcp-server --apps calendar,reminders` lists and accepts only the named groups. A group is a
 tool name up to its first underscore (`mail_send` is in `mail`; `action_log` is in `action`;
 `policy_show` is in `policy`). Fewer tools means less context per agent turn. An unknown group is a
-usage error at startup, and a call to a hidden tool is a JSON-RPC `-32601`. `batch` and `job` can run
+usage error at startup, and a call to a hidden tool is a JSON-RPC `-32602`. `batch` and `job` can run
 any command that has a tool, so list them only if you want that. Tests:
 `AppFilterTests.testListShowsOnlyTheNamedGroups`, `AppFilterTests.testAHiddenToolCannotBeCalled`.
 For wiring a client end to end, see [agent-integration.md](agent-integration.md).
@@ -169,7 +169,7 @@ Quick EventKit and Contacts reads run in-process: the server parses the same arg
 - Successful tool call → `{"content":[{"type":"text","text":"<agent JSON>"}],"isError":false}`
 - Tool failure (bad ID, permission denied, etc.) → same shape with `isError:true` and the pippin `AgentError` JSON as text
 - Missing required argument → same shape with `isError:true` and a descriptive message
-- Unknown tool name → JSON-RPC `-32601 method not found`
+- Unknown tool name → JSON-RPC `-32602 invalid params` (an unknown *method* stays `-32601 method not found`)
 
 Diagnostics (startup banner, warnings) go to stderr and do not pollute the JSON-RPC transport.
 
@@ -219,7 +219,7 @@ Fields:
 - `data`: the previous raw payload, shape unchanged.
 - `error`: the `AgentError.ErrorPayload` (`code`, `message`, `next_step`, optional `remediation`), previously emitted at the top level.
 - Rows from list and search tools default to essential fields. Pass `fields` to select keys or `fields: "all"` for whole rows; paginated tools also take `cursor`, `pageSize` and `page`.
-- `partial` (*optional, additive since 2026-07-30*): `true` when a result set is incomplete (scan soft-timed-out or under-reached). **Omitted entirely on complete results.** For `mail_search` specifically, a timed-out scan with no matches returns an error envelope with code `search_incomplete` and narrowing guidance instead of partial success with an empty array. Empty timed-out `mail_list` and `mail_activity` results may still carry `partial:true`. Emitted by the mail scan tools (`mail_list`, `mail_search`, `mail_activity`).
+- `partial` (*optional, additive since 2026-07-30*): `true` when a result set is incomplete (scan soft-timed-out or under-reached). **Omitted entirely on complete results.** For `mail_search` specifically, a timed-out scan with no matches returns an error envelope with code `search_incomplete` and narrowing guidance instead of partial success with an empty array; its `next_step.retryable` is `true`, because re-running with the suggested narrowing flags is the same call and usually completes. Empty timed-out `mail_list` and `mail_activity` results may still carry `partial:true`. Emitted by the mail scan tools (`mail_list`, `mail_search`, `mail_activity`).
 - `next_cursor`: *optional, v3*: opaque pagination token for the next page, present only when a pagination flag was passed AND more results remain. **Omitted, not null, on the last page**: its absence is the end-of-results signal. Bound to the query by a filter-hash, so reusing a token after changing a filter fails as `cursor_mismatch` rather than returning mixed pages.
 - `warnings`: *optional*: non-fatal advisories (soft-timeout hints, which list the configured account names, and Envelope-Index fast-path fallback reasons). Omitted when empty.
 

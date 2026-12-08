@@ -597,7 +597,7 @@ enum NotesBridge {
             action: 'create',
             details: {
                 id: note.id(),
-                title: '\(safeTitle)'
+                title: note.name()
             }
         });
         """

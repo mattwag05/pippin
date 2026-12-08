@@ -52,7 +52,7 @@ A NUL in any string argument is refused (`SchemaValidator`, and again in `runChi
 
 ## Optional `warnings` + `partial` in agent envelope
 
-`AgentOkEnvelope` carries an optional top-level `warnings: [String]?` and, since pippin-1son (2026-07-30), an optional `partial: Bool?`. Both are omitted when empty or false, so consumers reading only `.data` are unaffected and no schema bump was needed. `output.emit(timedOut:)` sets `partial: true` automatically; `emit(extraWarnings:)` merges non-timeout advisories such as fast-path fallback reasons into `warnings`. A timed-out search with nonempty results remains partial success. A timed-out search with an empty result or page throws `MailBridgeError.searchIncomplete`, yielding `status:error` and code `search_incomplete` so an agent cannot mistake incomplete coverage for no matches.
+`AgentOkEnvelope` carries an optional top-level `warnings: [String]?` and, since pippin-1son (2026-07-30), an optional `partial: Bool?`. Both are omitted when empty or false, so consumers reading only `.data` are unaffected and no schema bump was needed. `output.emit(timedOut:)` sets `partial: true` automatically; `emit(extraWarnings:)` merges non-timeout advisories such as fast-path fallback reasons into `warnings`. A timed-out search with nonempty results remains partial success. A timed-out search with an empty result or page throws `MailBridgeError.searchIncomplete`, yielding `status:error` and code `search_incomplete` so an agent cannot mistake incomplete coverage for no matches. Its `next_step` is retryable (`retryable: true`): the guidance says to narrow and re-run, and the narrowed query is the same call.
 
 ## Schema `default:` is advisory: it never reaches argv
 
@@ -99,3 +99,4 @@ Only EventKit and Contacts reads run in-process (`MCPInProcessTools`). They pars
 - Claude follows MCP auth specs up to 2025-11-25 and still sends `initialize`; keep the handshake path working when changing the stateless one.
 - Claude refreshes tokens both on a 401 and up to five minutes early, so two refreshes can race with one token. Refresh reuse revokes the grant only outside a 30-second window for the most recently spent token.
 - The LaunchAgent must hold the invoked path (`stablePippinPath`), not the realpath: a Homebrew realpath is the versioned Cellar path that `brew upgrade` deletes.
+- When a JSON-RPC error code or an envelope field changes, grep `scripts/e2e-smoke.sh` for the old value before merging: the e2e expectations outlived the `-32601` → `-32602` change (and, separately, `command_error` → `usage`) and passed stale assertions both times.

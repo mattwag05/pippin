@@ -69,9 +69,22 @@ final class DecoderTests: XCTestCase {
         XCTAssertEqual(error.debugDetail, "osascript exited with code 1")
     }
 
-    func testTimeoutDescription() {
-        let error = MailBridgeError.timeout
-        XCTAssertEqual(error.errorDescription, "Mail automation timed out. Try narrowing with --account, --mailbox, or --after.")
+    func testTimeoutDescriptionUsesThePerCallHint() {
+        // pippin-cmwj: the hint names only flags the calling command accepts.
+        let error = MailBridgeError.timeout(hint: "Try narrowing with --account, or retry.")
+        XCTAssertEqual(error.errorDescription, "Mail automation timed out. Try narrowing with --account, or retry.")
+        XCTAssertNil(error.debugDetail)
+    }
+
+    func testTimeoutDescriptionFallsBackWhenNoHintWasGiven() {
+        // Calls with nothing to narrow (mail accounts, single-message
+        // operations) must not be told to pass flags their command rejects.
+        let error = MailBridgeError.timeout(hint: nil)
+        XCTAssertEqual(
+            error.errorDescription,
+            "Mail automation timed out. There is nothing to narrow in this call; "
+                + "retry it, and open Mail.app if it keeps timing out."
+        )
         XCTAssertNil(error.debugDetail)
     }
 

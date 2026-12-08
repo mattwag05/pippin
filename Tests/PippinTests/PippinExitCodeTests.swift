@@ -12,6 +12,13 @@ final class PippinExitCodeTests: XCTestCase {
         XCTAssertEqual(PippinExitCode.classify("rate_limited"), 7)
     }
 
+    func testSearchIncompleteMapsTo7() {
+        // pippin-sgdx: the message says "Narrow with --account, --mailbox,
+        // --after, or --before and retry", so the exit class must be the
+        // retryable one; NextStepTests pins retryable == (classify == 7).
+        XCTAssertEqual(PippinExitCode.classify("search_incomplete"), 7)
+    }
+
     func testAuthPermissionConfigMapTo4() {
         XCTAssertEqual(PippinExitCode.classify("access_denied"), 4)
         XCTAssertEqual(PippinExitCode.classify("autonomous_not_authorized"), 4)

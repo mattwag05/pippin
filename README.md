@@ -18,9 +18,17 @@
   <a href="LICENSE"><img src="https://img.shields.io/github/license/mattwag05/pippin?style=flat-square&cacheSeconds=3600" alt="License" /></a>
   <img src="https://img.shields.io/badge/platform-macOS_15%2B-blue?style=flat-square" alt="macOS 15+" />
   <img src="https://img.shields.io/badge/arch-arm64-lightgrey?style=flat-square" alt="arm64" />
+  <a href="https://modelcontextprotocol.io"><img src="https://img.shields.io/badge/protocol-MCP-black?style=flat-square" alt="MCP" /></a>
+  <a href="https://github.com/mattwag05/pippin/actions/workflows/codeql.yml"><img src="https://github.com/mattwag05/pippin/actions/workflows/codeql.yml/badge.svg" alt="CodeQL" /></a>
 </p>
 
 ---
+
+## What's new in 2.0.0
+
+- **MCP 2026-07-28 protocol** alongside the 2024-11-05 handshake: `server/discover`, `resultType` on every result, and cache hints on `tools/list`.
+- **Remote access** for cloud agents: `pippin remote setup` publishes an MCP server over Tailscale Funnel with OAuth sign-in typed in on the Mac, read-only by default ([docs/remote-access.md](docs/remote-access.md)).
+- **Claude Desktop extension**: download `pippin-<version>.mcpb` from the latest release and double-click it.
 
 pippin gives an AI agent your Mail, Calendar, Reminders, Contacts, Notes, Messages and Voice Memos on macOS, from one local binary, over MCP or the command line. It is built for the agent, not a person at a keyboard: every call answers with one JSON envelope, every error says what to do next, and every write goes through a safety gate that can preview, ask for confirmation, rate-limit, log and undo. Nothing leaves your Mac unless you point an AI feature at a remote provider or turn on [remote access](docs/remote-access.md) ([SECURITY.md](SECURITY.md#data-handling)).
 
@@ -32,7 +40,38 @@ pippin permissions                      # answer the macOS prompts once, in a te
 claude mcp add pippin -- pippin mcp-server --apps calendar,reminders
 ```
 
-For Claude Duet, cloud Cowork and claude.ai, run `pippin remote setup` and add the printed URL as a custom connector ([remote access](docs/remote-access.md)). For Claude Desktop, download `pippin-<version>.mcpb` from the latest release and double-click it ([details](docs/mcp-server.md#claude-desktop-extension)). Any MCP client works; the JSON form is in [docs/agent-integration.md](docs/agent-integration.md#60-second-setup). `--apps` exposes only the tool groups you name, which keeps the tool list small: scoped to one app it costs 1.4k to 6.1k tokens per turn instead of 22.6k for all 79 tools ([measured](docs/competitive/results.md#agent-ergonomics)). Then ask your agent "what's on my calendar tomorrow?".
+| Client | Setup |
+| --- | --- |
+| Claude Code / any MCP CLI | `claude mcp add pippin -- pippin mcp-server --apps calendar,reminders` |
+| claude.ai, Claude Duet, cloud Cowork | `pippin remote setup`, then add the printed URL as a custom connector ([remote access](docs/remote-access.md)) |
+| Claude Desktop | download `pippin-<version>.mcpb` from the latest release and double-click it ([details](docs/mcp-server.md#claude-desktop-extension)) |
+
+Any MCP client works; the JSON form is in [docs/agent-integration.md](docs/agent-integration.md#60-second-setup). `--apps` exposes only the tool groups you name, which keeps the tool list small: scoped to one app it costs 1.4k to 6.1k tokens per turn instead of 22.6k for all 79 tools ([measured](docs/competitive/results.md#agent-ergonomics)). Then ask your agent "what's on my calendar tomorrow?".
+
+## Install
+
+**Homebrew** (recommended):
+
+```bash
+brew install mattwag05/tap/pippin
+```
+
+The formula doesn't install the default transcription backend. Its caveats print the install command with the pinned version. Check the result with `pippin doctor`.
+
+**Pre-built binary** (arm64, macOS 15+):
+
+```bash
+# Latest tagged release (replace X.Y.Z with the version from the Releases page):
+curl -LO https://github.com/mattwag05/pippin/releases/download/vX.Y.Z/pippin-X.Y.Z-arm64-macos.tar.gz
+tar xzf pippin-*.tar.gz && mv pippin-*-arm64-macos ~/.local/bin/pippin
+```
+
+**Build from source** (Xcode 16+ / Swift 6.0+):
+
+```bash
+git clone https://github.com/mattwag05/pippin.git && cd pippin
+make install
+```
 
 ## How it compares
 
@@ -86,31 +125,6 @@ pippin memos summarize <id> --provider ollama
 pippin contacts search "Alice"
 pippin job run -- mail index              # detach long-running work
 pippin do "what's on my calendar today?"  # let an LLM plan the tool calls
-```
-
-## Install
-
-**Homebrew** (recommended):
-
-```bash
-brew install mattwag05/tap/pippin
-```
-
-The formula doesn't install the default transcription backend. Its caveats print the install command with the pinned version. Check the result with `pippin doctor`.
-
-**Pre-built binary** (arm64, macOS 15+):
-
-```bash
-# Latest tagged release (replace X.Y.Z with the version from the Releases page):
-curl -LO https://github.com/mattwag05/pippin/releases/download/vX.Y.Z/pippin-X.Y.Z-arm64-macos.tar.gz
-tar xzf pippin-*.tar.gz && mv pippin-*-arm64-macos ~/.local/bin/pippin
-```
-
-**Build from source** (Xcode 16+ / Swift 6.0+):
-
-```bash
-git clone https://github.com/mattwag05/pippin.git && cd pippin
-make install
 ```
 
 ## Setup

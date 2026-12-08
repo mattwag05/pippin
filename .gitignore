@@ -42,16 +42,7 @@ archive/**/.build/
 __pycache__/
 *.pyc
 
-# Graphify knowledge graph (onboarding map). Track graph.json / graph.html / GRAPH_REPORT.md
-# so a fresh checkout starts with the map; ignore machine-local + volatile bits.
-graphify-out/.graphify_python
-graphify-out/.graphify_root
-graphify-out/manifest.json
-graphify-out/cost.json
-graphify-out/cache/
-graphify-out/.rebuild.lock
-# Dated pre-rebuild backups of the curated graph — local scratch, not history.
-graphify-out/20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]/
+# Graphify knowledge graph output is machine-local (see blanket graphify-out/ ignore below).
 
 # Local-only agent/config files (not for the public repo)
 CLAUDE.md
