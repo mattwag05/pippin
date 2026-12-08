@@ -42,7 +42,7 @@ lint:
 e2e:
 	./scripts/e2e-smoke.sh $(if $(E2E_RW),--rw,)
 
-# Full CI gate run NATIVELY on this host (fast, no VM). Mirrors ci.yml.
+# Full CI gate run NATIVELY on this host (fast, no VM). Mirrors .forgejo/workflows/ci.yaml.
 ci:
 	xcrun --sdk macosx swift build -c release
 	@$(MAKE) test

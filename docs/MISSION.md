@@ -71,7 +71,7 @@ Rewrite README (lead with the thesis, a 60-second agent quickstart, the safety m
 
 ## Operating rules for a long run
 - Run waves with parallel subagents wherever work is independent; use git worktrees for parallel code changes and merge carefully.
-- After each wave, run build, tests and benchmarks, and update a running docs/audit-progress.md.
+- After each wave, run build, tests and benchmarks, and keep the audit log (see [archive/audits/](archive/audits/) for the 2026-11-09 pattern).
 - If a decision is breaking, irreversible or a large scope bet, record the options with a recommendation in Beads and keep going on other work instead of stalling.
 
 ## Definition of done (stop when all are true)

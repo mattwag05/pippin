@@ -149,7 +149,7 @@ echo '[{"cmd":"calendar","args":["today"]},{"cmd":"reminders","args":["lists"]}]
 
 Destructive actions (sends and deletes) are exposed over MCP and are held by the safety gate: each needs a confirm token, is rate limited and is logged (see [safety-model.md](safety-model.md)). Every tool also carries `readOnlyHint` and `destructiveHint` annotations in `tools/list`.
 
-Heavy AI subsystems (`mail index`, `audio transcribe`, browser automation) remain out of scope: they need longer-running or streaming UX than the one-shot `tools/call` flow supports. Memos transcription/summarization are exposed because they're single-shot per memo and agents reach for them often enough that the heavyweight cost is worth the ergonomics.
+`mail index` and `audio transcribe` need longer-running or streaming UX than the one-shot `tools/call` flow supports, so they stay off the tool list. `audio` and `browser` are experimental trees, registered only with `PIPPIN_EXPERIMENTAL=1` (see the deliberate omissions above and [experimental.md](experimental.md)). Memos transcription/summarization are exposed because they're single-shot per memo and agents reach for them often enough that the heavyweight cost is worth the ergonomics.
 
 ### `messages_search`: scan-cap truncation
 
@@ -175,9 +175,9 @@ Diagnostics (startup banner, warnings) go to stderr and do not pollute the JSON-
 
 ## MCP-preferred, CLI-fallback (for agents)
 
-The MCP server and the CLI are two surfaces over the **same binary** with **identical** [envelope v4](#envelope-v4-v1-2026-04-20-v2-2026-07-15-v3-2026-08-12-v4-2026-11-08) output. So:
+The MCP server and the CLI are two surfaces over the **same binary** with **identical** [envelope](#envelope) output. So:
 
-- **Prefer the MCP tools where they're attached**: an agent gateway and Claude Cowork (via the `pippin@mw-plugins` plugin) can both register `pippin mcp-server`, so `mail_list`, `calendar_today`, etc. are first-class tools there.
+- **Prefer the MCP tools where they're attached**: any MCP-capable host (Claude Code, Claude Desktop, an agent gateway, Cowork) can register `pippin mcp-server`, so `mail_list`, `calendar_today`, etc. are first-class tools there.
 - **Fall back to the CLI when no MCP server is attached**: a bare Claude Code session, a scheduled task, or any shell context. The invocation maps one-to-one (tool `mail_list` → `pippin mail list`), and no format flag is needed:
 
 ```bash
@@ -188,66 +188,16 @@ The MCP server and the CLI are two surfaces over the **same binary** with **iden
 
 Any signed install works as the shell fallback. macOS keys a signed binary's grants on its code-signing identity, so the Developer ID signed binary from `make install` or Homebrew (which installs the signed release tarball) keeps its grants across upgrades. An ad-hoc build is re-prompted after every rebuild. `pippin doctor` shows which you have in its Code signing row, and [gotchas/permissions.md](gotchas/permissions.md) has the details. The fallback is lossless (same envelope, same typed exit codes, same Automation/EventKit permissions) so an agent that drops to the shell behaves identically to one calling the MCP tool.
 
-## Envelope v4 (v1: 2026-04-20; v2: 2026-07-15; v3: 2026-08-12; v4: 2026-11-08)
+## Envelope and exit codes
 
-Every command's stdout is wrapped in a versioned envelope. The MCP tool-result text field carries the envelope verbatim: clients that parse pippin JSON must reach one level deeper.
+Every command writes exactly one JSON document to stdout, the envelope, and the process exits with a typed code on failure. The MCP tool-result text carries the envelope verbatim: clients that parse pippin JSON must reach one level deeper.
 
-**Ok shape:**
-```json
-{"v":4,"status":"ok","duration_ms":234,"data":<original payload>}
-```
+The wire format, its version history and the exit-code table live in [contract.md](contract.md), which owns them:
 
-**Error shape:**
-```json
-{"v":4,"status":"error","duration_ms":12,"error":{"code":"access_denied","message":"…","next_step":{"retryable":false,"human_action":"…"},"remediation":{…}?}}
-```
+- Ok and error shapes, the `error.next_step` field, the `v` field and what each version bump changed ([contract.md § Envelope](contract.md#the-envelope)).
+- The exit-code table and the error-code-to-class mapping ([contract.md § Exit codes](contract.md#exit-codes)); the mapping lives in [`pippin/Formatting/PippinExitCode.swift`](../pippin/Formatting/PippinExitCode.swift).
 
-`next_step` is always present on an error (v4). `retryable` says whether the same call can work again, `retry_after_seconds` how long to wait, `next_call` (`{tool, args, argv}`) a call to make instead, and `human_action` what only a person can do. A timed-out send is not retryable, because the message may already have gone out. Over MCP, a write that the server stops at its time cap reports `outcome_unknown` with a `next_call` to a read tool. The CLI send paths report `send_outcome_unknown`.
-
-**v3 pagination change (2026-08-12, pippin-37az):** `data` no longer changes TYPE when a pagination flag is passed. Previously `--page`/`--page-size`/`--cursor` switched `data` from `[…]` to `{items, next_cursor}` while `v` stayed `2`, so a consumer doing the documented `for m in payload["data"]` iterated the dict's KEYS and yielded the string `"items"`: no exception, no error status, just wrong data (observed: one bogus row per page across 20 pages). The cursor is now the top-level `next_cursor`, and `data` stays the payload array either way:
-
-```json
-{"v":4,"status":"ok","duration_ms":176,"next_cursor":"eyJvZmZ…","data":[{…},{…}]}
-```
-
-**v2 payload changes (2026-07-15):** the envelope frame is identical to v1; the bump marks four payload-shape changes: `messages list` returns a bare `data:[…]` array (previously `data:{excluded_count, conversations:[…]}`; the excluded count moved to `warnings` when non-zero); notes `creationDate`/`modificationDate` were renamed `createdAt`/`modifiedAt`; all-day calendar events serialize `startDate`/`endDate` as date-only `YYYY-MM-DD` (previously a misleading UTC instant); memos dates gained `.000Z` fractional seconds. Everything else is unchanged from v1.
-
-Fields:
-- `v`: envelope schema version. `1` was the first enveloped shape, introduced in [pippin-xy0](https://github.com/mattwag05/pippin/issues); `4` is current (adds `error.next_step`). Future breakage bumps this.
-- `status`: `"ok"` or `"error"`.
-- `duration_ms`: wall-clock milliseconds from command construction to JSON serialization.
-- `data`: the previous raw payload, shape unchanged.
-- `error`: the `AgentError.ErrorPayload` (`code`, `message`, `next_step`, optional `remediation`), previously emitted at the top level.
-- Rows from list and search tools default to essential fields. Pass `fields` to select keys or `fields: "all"` for whole rows; paginated tools also take `cursor`, `pageSize` and `page`.
-- `partial` (*optional, additive since 2026-07-30*): `true` when a result set is incomplete (scan soft-timed-out or under-reached). **Omitted entirely on complete results.** For `mail_search` specifically, a timed-out scan with no matches returns an error envelope with code `search_incomplete` and narrowing guidance instead of partial success with an empty array; its `next_step.retryable` is `true`, because re-running with the suggested narrowing flags is the same call and usually completes. Empty timed-out `mail_list` and `mail_activity` results may still carry `partial:true`. Emitted by the mail scan tools (`mail_list`, `mail_search`, `mail_activity`).
-- `next_cursor`: *optional, v3*: opaque pagination token for the next page, present only when a pagination flag was passed AND more results remain. **Omitted, not null, on the last page**: its absence is the end-of-results signal. Bound to the query by a filter-hash, so reusing a token after changing a filter fails as `cursor_mismatch` rather than returning mixed pages.
-- `warnings`: *optional*: non-fatal advisories (soft-timeout hints, which list the configured account names, and Envelope-Index fast-path fallback reasons). Omitted when empty.
-
-**Migration for MCP/CLI consumers:**
-
-| Before envelope v1 | After envelope v1 |
-|---|---|
-| `jq '.' <output>` → array/object | `jq '.data' <output>` → same array/object |
-| `jq '.error.code' <output>` | Same path: `error` is still the child key, just nested in the envelope |
-| `jq 'length' on a list command` | `jq '.data \| length'` |
-| Parser asserts top-level array | Parse top-level object, then read `.data` |
-
-The inner `data` / `error` shapes are unchanged, so single-field extractions like `.error.code` and `.error.message` keep working unchanged. Only consumers that iterate the top-level response (expecting a bare array or a specific object shape) need to rebind one level deeper.
-
-## Exit codes
-
-On failure, the `pippin` child process exits with a typed code derived from the same `error.code` in the envelope, so a calling shell or orchestrator can branch on the failure *class* without parsing JSON:
-
-| Code | Meaning | Retryable | Example `error.code` |
-|------|---------|-----------|----------------------|
-| `0` | success | n/a | n/a |
-| `2` | usage / bad input | no | `usage`, `invalid_cursor`, `invalid_json`, `missing_required` |
-| `3` | resource not found | no | `event_not_found`, `memo_not_found`, `job_not_found` |
-| `4` | auth / permission / config | no | `access_denied`, `missing_api_key`, `not_available` |
-| `5` | tool / bridge failure (default) | maybe | `script_failed`, `database_error` |
-| `7` | timeout / rate-limit | yes | `timed_out`, `rate_limited` |
-
-Argument validation and parse failures (a bad `--start`, a missing required flag, an unknown subcommand) map to `2` (usage) like any other bad input, with an error envelope. The MCP server does not forward the exit code: an MCP client sees `isError` and the same error envelope, whose `error.code` carries the class. The mapping lives in [`pippin/Formatting/PippinExitCode.swift`](../pippin/Formatting/PippinExitCode.swift).
+How an agent should read the envelope (branching order, `partial`, `warnings`, cursors) is in [agent-integration.md § The envelope](agent-integration.md#the-envelope); pagination and field projection are in [architecture.md § Pagination](architecture.md#pagination).
 
 ## Wire into Claude Code
 
@@ -331,8 +281,7 @@ Each response comes back as a single line of newline-delimited JSON on stdout.
 
 ## Known consumers
 
-- **Agent gateway**: registers `pippin mcp-server` as a stdio MCP and drives the 79 tools natively.
 - **Claude Code / Claude Desktop**: register via `claude mcp add` or the desktop config JSON; both pick up tools automatically on restart.
-- **Morning-briefing scheduled task**: still shells out to the pippin CLI directly (no migration planned; the task is single-shot enough that MCP doesn't add value).
+- **Any MCP client that speaks stdio** (Cursor and everything else that supports custom MCP servers).
 
-All CLI and MCP consumers receive envelope v4 responses (see above).
+Every consumer gets the same envelope ([contract.md](contract.md)), whether it calls the MCP tools or shells out to the CLI.

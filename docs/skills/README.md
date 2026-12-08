@@ -1,6 +1,8 @@
-# Skills (shipped, symlink locally)
+# Skills
 
 Skills live here so they're version-controlled and reviewable. Claude Code discovers skills from `.claude/skills/`, which is gitignored, so each clone needs to symlink them into place once.
+
+Two kinds of skill mention pippin. The skills here are **maintainer skills**: procedures for working on this repo (the release procedure, and anything else that needs the checkout). The repo root's [SKILL.md](../../SKILL.md) is the **consumer skill**: the agent-discovery manifest for anyone using pippin as a tool. It documents the CLI surface; these document the work on it. An external plugin copy (`pippin:pippin-cli`) mirrors the consumer skill for agent runtimes outside this repo; the root SKILL.md is canonical and moves with each release.
 
 ## One-time setup
 
@@ -14,7 +16,7 @@ make link-skills
 
 | Skill | Trigger | Purpose |
 |-------|---------|---------|
-| [release](release/SKILL.md) | "release pippin", "ship vX.Y.Z", "bump pippin" | End-to-end release: bump version, tag, push, update Homebrew tap, verify. |
+| [release](release/SKILL.md) | "release pippin", "ship vX.Y.Z", "bump pippin" | End-to-end release: bump version, tag, push, build and notarize the tarball, publish the GitHub and Forgejo releases with the `.mcpb` asset, update the Homebrew tap, verify both installs. |
 
 ## Adding a new skill
 

@@ -8,7 +8,9 @@ Every control on this page is enforced in one place: `SafetyGate.run`, which `MC
 
 - Every mutating tool passes through it: `SafetyDispatcherTests.testEveryMutatingToolIsLoggedAtTheOneChokepoint`, `SafetyDispatcherTests.testAnUnclassifiedToolGoesThroughTheGate`.
 
-The plain CLI does not pass through it. `pippin mail send --confirm` typed in a terminal is not checked against the policy, needs no token, is not rate limited and is not written to the action log. The CLI keeps the gates it already had (`--confirm` on sends, `--force` on deletes, the Messages autonomous-send gate and the Messages audit log). What the CLI adds here is read access and undo: `pippin policy show`, `pippin log`, `pippin undo`.
+The plain CLI does not pass through it. `pippin mail send --confirm` typed in a terminal is not checked against the policy, needs no token, is not rate limited and is not written to the action log. The CLI keeps the gates it already had (`--confirm` on sends, `--force` on deletes, the Messages autonomous-send gate, the Messages exclude list and the Messages audit log). What the CLI adds here is read access and undo: `pippin policy show`, `pippin log`, `pippin undo`.
+
+The Messages exclude list applies in both worlds and predates the gate. `messages exclude add <id>` hides a conversation from every Messages read in both the CLI and the MCP tools. The id may be a chat guid, a phone or email, and an entry matches every form `showConversation` resolves, so no spelling of an excluded chat can be read around. The list lives in the config (`messages.excludedThreads`), and `messages exclude list` shows it. It is a read gate only: a config file that does not parse is refused rather than read as an empty list, so the filter fails closed.
 
 | Control | MCP tools | Plain CLI |
 | --- | --- | --- |
@@ -116,6 +118,10 @@ Redaction goes by argument name: `body`, `text`, `notes`, `content`, `message`, 
 ### The Messages audit log
 
 `~/.local/share/pippin/messages-audit.jsonl` is kept, side by side. It is written by the `pippin messages` commands themselves, so it also covers Messages reads and sends made from the plain CLI, which the action log never sees. An MCP `messages_send` appears in both. The two files share one writer (`AppendOnlyFile`), so their append and permission behavior cannot drift apart.
+
+### Voice Memos
+
+Voice Memos are a separate data source with their own gates. `memos delete` is a mutating tool under MCP: it needs the gate's confirm path (and `--force` on the CLI), the audio file moves to the Trash, and its database row is removed, so the deletion is not undoable (`memos_delete` has no inverse plan). The command refuses while the Voice Memos app is running. `memos transcribe` caches transcripts; `--force-transcribe` bypasses the cache but changes no data. Memo titles and transcripts are marked untrusted in results, and `memos_summarize` returns a whole result marked untrusted.
 
 ## 5. Undo
 

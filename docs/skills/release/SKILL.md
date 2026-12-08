@@ -1,6 +1,6 @@
 ---
 name: pippin-release
-description: Cut a new pippin release: bump version, tag, push, update Homebrew tap, verify install. Use when the user says "release vX.Y.Z", "ship pippin", "cut a release", or "bump pippin".
+description: Cut a new pippin release: bump version, tag, push, build and notarize the tarball, publish releases with the .mcpb asset, update the Homebrew tap, verify both installs. Use when the user says "release vX.Y.Z", "ship pippin", "cut a release", or "bump pippin".
 ---
 
 # Pippin Release

@@ -50,6 +50,14 @@ AGENTS.md
 .beads/
 .remember/
 graphify-out/
+research/
+.rederive/
+
+# Session scratch at the repo root (release retrospectives and agent prompts;
+# kept out of the public repo because they name local paths and hosts)
+CLOSEOUT.md
+HANDOFF.md
+THEO-PROMPT-*.md
 
 # Native Beads bootstrap files; issue data stays in refs/dolt/data.
 !/.beads/

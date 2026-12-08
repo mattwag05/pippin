@@ -1,7 +1,7 @@
 ---
 name: pippin
 description: macOS CLI toolkit for Apple app automation: Mail, Calendar, Reminders, Notes, Contacts, Messages, Voice Memos, plus daily digest, action extraction, background jobs, plan-and-execute, and an MCP server.
-version: 1.0.0
+version: 2.0.0
 platform: macOS 15+
 runtime: native (Swift)
 install: brew install mattwag05/tap/pippin
@@ -286,7 +286,7 @@ pippin mcp-server --list-tools                # dump the registered tools as JSO
 pippin mcp-server --apps calendar,reminders   # expose only these tool groups (less context per turn)
 ```
 
-Ships with 79 tools covering mail, calendar, reminders, contacts, notes, voice memos, Messages (read + draft only), status, doctor, `digest`, `batch`, `job_*` (background work with poll-or-wait), and the safety tools `policy_show`, `action_log` and `undo`. See [`docs/mcp-server.md`](docs/mcp-server.md) for wiring instructions and [`docs/agent-integration.md`](docs/agent-integration.md) for how an agent should use the results.
+Ships with 79 tools covering mail, calendar, reminders, contacts, notes, voice memos, Messages (read + draft only), status, doctor, `digest`, `batch`, `job_*` (background work with poll-or-wait), and the safety tools `policy_show`, `action_log` and `undo`. The count is pinned by a test and lives in [`docs/mcp-server.md`](docs/mcp-server.md); see that file for wiring instructions and [`docs/agent-integration.md`](docs/agent-integration.md) for how an agent should use the results.
 
 Over MCP, every tool that changes something goes through a safety gate. Under the default policy, sends (`mail_send`, `mail_reply`, `mail_forward`, `messages_send`) and every `*_delete` tool first return `confirmation_required` with `error.details.confirmToken`; repeat the call with the same arguments plus `confirmToken` to carry it out. Every mutating tool also takes `dryRun` and `idempotencyKey`. The gate does not apply to the plain CLI. See [`docs/safety-model.md`](docs/safety-model.md).
 

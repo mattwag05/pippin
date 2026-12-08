@@ -359,6 +359,20 @@ The SQLite caches open through `openCacheQueue` ([CacheDB.swift](../pippin/Cache
 - Output of the launch itself goes to `~/.cache/pippin/schedule-<id>.log`.
 - There is no MCP tool: a schedule is persistent system configuration. Under MCP, `schedule` applies `MCPCommandPolicy` to its argv like `job_run`.
 
+## Remote access
+
+`pippin mcp-server --http 8790` turns the server into MCP Streamable HTTP plus an OAuth 2.1 sign-in, so a client on the internet (claude.ai, Cowork in the cloud, Claude Duet) can reach the Mac. The pieces live in [pippin/Remote/](../pippin/Remote):
+
+| Part | Job |
+| --- | --- |
+| [HTTPListener](../pippin/Remote/HTTPListener.swift) | HTTP/1.1 on 127.0.0.1 only. TLS is the tunnel's job (Tailscale Funnel, Cloudflare Tunnel). Requests are size-capped, one per connection. |
+| [RemoteHandler](../pippin/Remote/RemoteHandler.swift) | The request path: OAuth (PKCE S256, Client ID Metadata Documents, audience-bound tokens, rotating refresh tokens) and the MCP dispatch. |
+| [MacApprover](../pippin/Remote/MacApprover.swift) | The sign-in dialog: the person at the Mac types the code the browser page shows. Client-supplied text reaches AppleScript only as an argv item. |
+| [RemoteGrantStore](../pippin/Remote/RemoteGrantStore.swift) | Approved clients in `~/.config/pippin/remote-grants.json` (mode 0600). Only SHA-256 hashes of tokens are stored. |
+| [RemoteSetup](../pippin/Remote/RemoteSetup.swift) | `pippin remote setup/status/...`: LaunchAgent, Tailscale Funnel wiring, port-443 guard. |
+
+Remote clients get the 45 read-only tools by default; `--allow-writes` opts in and the safety gate still applies. The setup walk-through and the full protection model are in [remote-access.md](remote-access.md).
+
 ## Test strategy
 
 The suite is XCTest, more than 2,600 tests (`make test` prints the count). Tests never need a live Apple app. A test that needs a permission or a service the machine lacks skips itself.
