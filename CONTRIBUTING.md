@@ -46,6 +46,16 @@ python3 scripts/lint-paginated-emit.py
 
 `lint-detach-blocking.py` fails when an `async` function makes a blocking call (waiting on a process, a semaphore, a synchronous request) outside `detachBlocking { }`. `lint-paginated-emit.py` fails when a command hands a `Page` to `AgentResult(...)` or `.emit` instead of `.page` or `.emitPage`.
 
+### Commit-time formatting (optional)
+
+Opt in once per clone to run the format check when you commit:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+The committed hook runs your machine's global pre-commit hook when one is configured, then `swiftformat --lint` on the staged Swift files. Without the opt-in, `make ci` still catches formatting before a PR.
+
 ### Running one test
 
 `swift test --filter` takes a class or a `Class/method` name:

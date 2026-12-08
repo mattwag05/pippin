@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Opt in once per clone:  git config core.hooksPath .githooks
+#
+# Runs the machine's global pre-commit hook when one is configured (secret and
+# PII guards usually live there), then swiftformat --lint on the staged Swift
+# files, so a formatting slip fails at commit time instead of in CI.
+# Portable: works on macOS's bash 3.2 (no mapfile, no associative arrays).
+set -eu
+
+# 1. The machine's own global hook, when present.
+global="$(git config --global core.hooksPath 2>/dev/null || true)"
+if [ -n "$global" ] && [ -x "$global/pre-commit" ]; then
+  "$global/pre-commit"
+fi
+
+# 2. swiftformat --lint on the staged Swift files.
+files="$(git diff --cached --name-only --diff-filter=ACM -- '*.swift' || true)"
+[ -n "$files" ] || exit 0
+
+if ! command -v swiftformat >/dev/null 2>&1; then
+  printf 'pre-commit: swiftformat not found (brew install swiftformat); skipping the format check\n'
+  exit 0
+fi
+
+# shellcheck disable=SC2086  # no repo Swift path contains whitespace
+status=0
+swiftformat --lint $files || status=$?
+if [ "$status" -ne 0 ]; then
+  printf '\npre-commit: SwiftFormat found formatting problems above.\n'
+  printf 'Report only:  make lint\nFix in place: swiftformat <files>\n'
+fi
+exit "$status"
