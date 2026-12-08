@@ -282,6 +282,16 @@ final class InProcessToolsTests: XCTestCase {
             }
             var cliEnvelope = try decodeObject(cli.stdout.trimmingCharacters(in: .whitespacesAndNewlines))
             var inProcessEnvelope = try decodeObject(inProcess)
+            // The dispatcher annotates every successful result for a tool that
+            // can return other people's text with content_trust/untrusted_fields
+            // (UntrustedContent.mark); the CLI path prints the raw command
+            // envelope. The equivalence under test is the command's own envelope,
+            // so drop the dispatcher's by-design annotation before comparing.
+            // UntrustedContentTests covers the annotation itself.
+            if inProcessEnvelope["content_trust"] != nil {
+                inProcessEnvelope["content_trust"] = nil
+                inProcessEnvelope["untrusted_fields"] = nil
+            }
             cliEnvelope["duration_ms"] = nil
             inProcessEnvelope["duration_ms"] = nil
             XCTAssertEqual(
