@@ -2,7 +2,7 @@
   <img src="docs/AppIcon.jpg" alt="pippin" width="200" />
 </p>
 
-<h1 align="center">pippin</h1>
+<h1 align="center">Pippin</h1>
 
 <p align="center">
   <strong>Your Apple apps, one CLI away.</strong><br/>
@@ -30,7 +30,7 @@
 - **Remote access** for cloud agents: `pippin remote setup` publishes an MCP server over Tailscale Funnel with OAuth sign-in typed in on the Mac, read-only by default ([docs/remote-access.md](docs/remote-access.md)).
 - **Claude Desktop extension**: download `pippin-<version>.mcpb` from the latest release and double-click it.
 
-pippin gives an AI agent your Mail, Calendar, Reminders, Contacts, Notes, Messages and Voice Memos on macOS, from one local binary, over MCP or the command line. It is built for the agent, not a person at a keyboard: every call answers with one JSON envelope, every error says what to do next, and every write goes through a safety gate that can preview, ask for confirmation, rate-limit, log and undo. Nothing leaves your Mac unless you point an AI feature at a remote provider or turn on [remote access](docs/remote-access.md) ([SECURITY.md](SECURITY.md#data-handling)).
+Pippin gives an AI agent your Mail, Calendar, Reminders, Contacts, Notes, Messages and Voice Memos on macOS, from one local binary, over MCP or the command line. It is built for the agent, not a person at a keyboard: every call answers with one JSON envelope, every error says what to do next, and every write goes through a safety gate that can preview, ask for confirmation, rate-limit, log and undo. Nothing leaves your Mac unless you point an AI feature at a remote provider or turn on [remote access](docs/remote-access.md) ([SECURITY.md](SECURITY.md#data-handling)).
 
 ## Quickstart for agents (60 seconds)
 
@@ -83,7 +83,7 @@ A head-to-head against the most-used open-source Apple automation tools and MCP 
 - **Agent tasks:** with `--apps`, the fewest model tokens on all three tasks (11k to 21k). With all tools exposed it is the most expensive (84k to 88k) ([agent tasks](docs/competitive/results.md#agent-tasks), [run](bench/competitive/results/2026-11-10-tasks)).
 - **Safety:** the only measured tool with confirm tokens, rate limits, an action log, undo and untrusted-content marking together ([guardrail matrix](docs/competitive/results.md#safety-and-guardrails)).
 
-Where pippin trails is listed first on the [results page](docs/competitive/results.md#where-pippin-trails). Mail and Voice Memos writes, and iMCP, were not run.
+Where Pippin trails is listed first on the [results page](docs/competitive/results.md#where-pippin-trails). Mail and Voice Memos writes, and iMCP, were not run.
 
 ## Safety model
 
@@ -96,7 +96,7 @@ Writes made over MCP pass through one gate ([docs/safety-model.md](docs/safety-m
 - **Action log and undo.** Every write is logged before it runs (`pippin log`). Edits record their inverse, and `pippin undo <id>` reverts them. Sends, deletes and creates cannot be undone.
 - **Untrusted content.** Results that carry other people's text (mail, messages, notes, events) are marked `content_trust: "untrusted"`.
 
-The gate covers MCP only. An agent with a shell can run the CLI directly, which keeps its own `--confirm` and `--force` flags but has no policy, tokens or rate limits. The full threat model, including what pippin does not defend against, is in [SECURITY.md](SECURITY.md#threat-model).
+The gate covers MCP only. An agent with a shell can run the CLI directly, which keeps its own `--confirm` and `--force` flags but has no policy, tokens or rate limits. The full threat model, including what Pippin does not defend against, is in [SECURITY.md](SECURITY.md#threat-model).
 
 ## What each app supports
 
@@ -138,7 +138,7 @@ pippin doctor       # verify everything works, including code signing
 pippin status       # accounts, events, reminders and permissions
 ```
 
-Run `pippin permissions` or `pippin init` from a terminal so each macOS prompt gets answered once. A prompt that appears later, while an agent runs pippin in the background, can get denied without anyone seeing it. Run it again whenever macOS resets permissions, such as after an upgrade.
+Run `pippin permissions` or `pippin init` from a terminal so each macOS prompt gets answered once. A prompt that appears later, while an agent runs Pippin in the background, can get denied without anyone seeing it. Run it again whenever macOS resets permissions, such as after an upgrade.
 
 | Permission | Used by | How to grant |
 |---|---|---|
@@ -192,7 +192,7 @@ pippin mail reply "acct||INBOX||12345" --body "Thanks!" --confirm
 pippin mail forward "acct||INBOX||12345" --to other@example.com --confirm
 ```
 
-**Speed without Full Disk Access.** With Full Disk Access, list, search and activity read Mail's on-disk index in milliseconds, and `pippin doctor` shows whether that's available. Without it, pippin can build its own metadata index. Read state still comes from Mail on every call.
+**Speed without Full Disk Access.** With Full Disk Access, list, search and activity read Mail's on-disk index in milliseconds, and `pippin doctor` shows whether that's available. Without it, Pippin can build its own metadata index. Read state still comes from Mail on every call.
 
 ```bash
 pippin job run -- mail cache fill
@@ -222,7 +222,7 @@ pippin mail apply-rules --account Work --min-age-days 30 --max-actions 50
 ]
 ```
 
-Nothing changes without `--live`. `--min-age-days` (default 14) protects newer mail, and a message with an unreadable date stays put. `--max-actions` (default 200) caps each run and works oldest first, so repeated runs clear the backlog. The plan groups messages by sender, which is how you spot a rule that reaches too far, such as a domain rule that also catches two real people. `--skip-unread` spares unread mail, and a rule with `skip: true` never acts. If one message can't be reached, pippin records the failure and continues.
+Nothing changes without `--live`. `--min-age-days` (default 14) protects newer mail, and a message with an unreadable date stays put. `--max-actions` (default 200) caps each run and works oldest first, so repeated runs clear the backlog. The plan groups messages by sender, which is how you spot a rule that reaches too far, such as a domain rule that also catches two real people. `--skip-unread` spares unread mail, and a rule with `skip: true` never acts. If one message can't be reached, Pippin records the failure and continues.
 
 `date` is the sent time the sender declared, and a row may also include `receivedAt`. Date filters, newest-first ordering and the `apply-rules` age check use `receivedAt` when it exists, so a wrong sender date can't change the order or get around the age check.
 
@@ -339,7 +339,7 @@ pippin job gc --older-than 7d                    # delete finished jobs
 
 Terminal statuses: `done` (exit 0), `error` (non-zero exit), `killed` (signal), `skipped` (a scheduled fire that found the previous one still running).
 
-Recurring jobs are one LaunchAgent each (`~/Library/LaunchAgents/com.mattwag05.pippin.schedule.<id>.plist`), so launchd does the timing and pippin keeps no daemon:
+Recurring jobs are one LaunchAgent each (`~/Library/LaunchAgents/com.mattwag05.pippin.schedule.<id>.plist`), so launchd does the timing and Pippin keeps no daemon:
 
 ```bash
 pippin job schedule --every 6h -- mail index              # 15m, 6h, 1d (minimum 1m)
@@ -354,7 +354,7 @@ MCP exposes the same commands as `job_run`, `job_show`, `job_list` and `job_wait
 
 ### Plan-and-Execute (`pippin do`)
 
-Give an LLM a request in plain language. It plans a short list of tool calls from the MCP registry, pippin checks each step against the tool's schema, and child `pippin` processes run them.
+Give an LLM a request in plain language. It plans a short list of tool calls from the MCP registry, Pippin checks each step against the tool's schema, and child `pippin` processes run them.
 
 ```bash
 pippin do "what's on my calendar today and any overdue reminders?"
@@ -374,7 +374,7 @@ report `{"dry_run":true,"executed":false}`. Real runs report `executed:true`
 only after at least one tool ran. `final_answer` is a planning note, not evidence
 that any action occurred. OpenAI-compatible blank, reasoning-only, truncated,
 or filtered responses fail as the non-retryable `incomplete_completion` error;
-reasoning content is never returned or logged by pippin.
+reasoning content is never returned or logged by Pippin.
 
 Before planning, a short model call reads which personal data the intent forbids
 ("don't touch my email"). Pass `--exclude-data mail,notes` to state exclusions
@@ -427,7 +427,7 @@ List and search rows default to essential fields to save tokens. `--fields id,su
 pippin agent-info     # version, exit codes, tool count and commands
 ```
 
-The repo root also carries [SKILL.md](SKILL.md), the agent-discovery manifest for pippin (versioned with releases; `agent-info` is its live equivalent). Exit codes let a shell branch without parsing JSON: `2` usage, `3` not found, `4` auth, permission or config, `5` tool or bridge failure, `7` timeout, rate limit or other transient failure. Every error envelope also has `error.next_step`, which says whether to retry and when, what to call next, or what a person has to do.
+The repo root also carries [SKILL.md](SKILL.md), the agent-discovery manifest for Pippin (versioned with releases; `agent-info` is its live equivalent). Exit codes let a shell branch without parsing JSON: `2` usage, `3` not found, `4` auth, permission or config, `5` tool or bridge failure, `7` timeout, rate limit or other transient failure. Every error envelope also has `error.next_step`, which says whether to retry and when, what to call next, or what a person has to do.
 
 ### Pagination
 
@@ -445,7 +445,7 @@ A token is tied to its query, so changing a filter between calls returns `cursor
 
 ### MCP Server Mode
 
-Run pippin as a [Model Context Protocol](https://modelcontextprotocol.io) server so Claude Code, Claude Desktop, Cursor or another MCP client can call it directly:
+Run Pippin as a [Model Context Protocol](https://modelcontextprotocol.io) server so Claude Code, Claude Desktop, Cursor or another MCP client can call it directly:
 
 ```bash
 pippin mcp-server                    # JSON-RPC over stdin and stdout

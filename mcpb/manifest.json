@@ -1,10 +1,10 @@
 {
   "manifest_version": "0.3",
   "name": "pippin",
-  "display_name": "pippin",
+  "display_name": "Pippin",
   "version": "0.0.0",
   "description": "Mail, Calendar, Reminders, Contacts, Notes, Messages and Voice Memos on macOS, with a safety gate on every write.",
-  "long_description": "pippin gives Claude your Apple apps from one local binary. Every call returns one JSON envelope, and writes go through a policy gate that can preview, ask for confirmation, rate-limit, log and undo. macOS asks for Mail, Calendar and other permissions the first time a tool needs them.",
+  "long_description": "Pippin gives Claude your Apple apps from one local binary. Every call returns one JSON envelope, and writes go through a policy gate that can preview, ask for confirmation, rate-limit, log and undo. macOS asks for Mail, Calendar and other permissions the first time a tool needs them.",
   "author": { "name": "Matthew Wagner" },
   "repository": { "type": "git", "url": "https://github.com/mattwag05/pippin" },
   "homepage": "https://github.com/mattwag05/pippin",

@@ -1,4 +1,4 @@
-# Contributing to pippin
+# Contributing to Pippin
 
 Pippin is a Swift 6 command-line tool and MCP server that lets AI agents automate Apple apps on macOS. Read [docs/architecture.md](docs/architecture.md) first if you are new to the code. The promises made to callers are in [docs/contract.md](docs/contract.md).
 

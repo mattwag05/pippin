@@ -59,7 +59,7 @@ Two guard designs were tried and REJECTED before settling on a lint (`scripts/li
 
 Swift 6 runs `async` functions on a fixed-size cooperative thread pool. Calling sync work that **blocks the calling thread** from inside an `async` command starves that pool: under any concurrent usage (notably `pippin mcp-server`, which fans out commands per connection) the entire process can wedge.
 
-The blocking call sites in pippin:
+The blocking call sites in Pippin:
 - `process.waitUntilExit()` (every `*Bridge` that spawns a subprocess: AudioBridge, BrowserBridge, MailBridge via ScriptRunner, AIProviderFactory.tryGetSecret)
 - `DispatchSemaphore.wait()` (every `sendSynchronousRequest` in `pippin/AIProvider/AIProvider.swift`, plus `gatherRemindersStatus` in StatusCommand)
 - `DispatchGroup.wait()` (`runConcurrently` in `pippin/MailAIBridge/ConcurrencyUtils.swift`)

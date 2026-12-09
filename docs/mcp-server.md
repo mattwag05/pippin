@@ -1,6 +1,6 @@
 # MCP Server Mode
 
-`pippin mcp-server` runs pippin as a [Model Context Protocol](https://modelcontextprotocol.io) server over stdio, so MCP-compatible clients (Claude Code, Claude Desktop, Cursor, and anything else that speaks MCP) can call pippin's features as first-class tools instead of shelling out to the CLI.
+`pippin mcp-server` runs Pippin as a [Model Context Protocol](https://modelcontextprotocol.io) server over stdio, so MCP-compatible clients (Claude Code, Claude Desktop, Cursor, and anything else that speaks MCP) can call Pippin's features as first-class tools instead of shelling out to the CLI.
 
 It speaks MCP 2026-07-28 (stateless, with `server/discover` and per-request `_meta`) and still answers the `initialize` handshake for clients on 2024-11-05 through 2025-11-25. For cloud clients (Claude Duet, cloud Cowork sessions, claude.ai), `pippin mcp-server --http` serves the same tools over Streamable HTTP with OAuth sign-in approved on the Mac. See [remote-access.md](remote-access.md).
 
@@ -20,7 +20,7 @@ It speaks MCP 2026-07-28 (stateless, with `server/discover` and per-request `_me
 | Actions | `actions_extract`: scan Sent mail + Notes for commitments → draft (or create) reminders |
 | System | `status`, `doctor`, `digest` |
 | Jobs  | `job_run`, `job_show`, `job_list`, `job_wait`: detach long-running work (see below) |
-| Batch | `batch`: fan out N pippin commands concurrently in one tool call (see below) |
+| Batch | `batch`: fan out N Pippin commands concurrently in one tool call (see below) |
 | Safety | `policy_show` (the effective allow, deny, confirm rule and rate limit per tool), `action_log` (what the server ran or refused), `undo` (reverse one logged action). See [safety-model.md](safety-model.md) |
 
 `mail_search` accepts exactly `query`, `account`, `mailbox`, `body`, `preview`,
@@ -101,7 +101,7 @@ logged like any write, and `mail_move` is how you
 archive, trash, or file a message (pass the destination mailbox name from `mail_mailboxes` ,
 they differ per account, e.g. `[Gmail]/Trash`).
 
-### `job_*`: background pippin subprocesses
+### `job_*`: background Pippin subprocesses
 
 `tools/call` is synchronous: a slow sub-command (e.g. `memos summarize --all`, `actions extract`) blocks the MCP session for its entire runtime. `job_run` forks a detached child, writes state to `~/.cache/pippin/jobs/<id>/status.json`, and returns `{id, pid, status:"running", ...}` immediately. The caller then polls `job_show` or blocks on `job_wait`.
 
@@ -113,7 +113,7 @@ job_wait   id="01a3", timeout=600          → { "status": "done", "duration_ms"
 job_show   id="01a3"                       → { "status":"done", "stdout_tail":"…" }
 ```
 
-IDs are 16-char hex (millisecond timestamp + 20-bit random), and `job_show` / `job_wait` accept any unambiguous prefix: pass the first 6 to 8 chars to save tokens. Jobs persist across pippin restarts; `job_list` finds prior work and `pippin job gc --older-than 7d` prunes terminal state.
+IDs are 16-char hex (millisecond timestamp + 20-bit random), and `job_show` / `job_wait` accept any unambiguous prefix: pass the first 6 to 8 chars to save tokens. Jobs persist across Pippin restarts; `job_list` finds prior work and `pippin job gc --older-than 7d` prunes terminal state.
 
 Status values: `running`, `done` (exit 0), `error` (non-zero exit), `killed` (terminated by signal). Pipe `job_show` under MCP or drop into `pippin job logs <id> --stream` at the CLI to tail stdout/stderr live.
 
@@ -123,7 +123,7 @@ Under MCP a batch entry (and a `job_run` argv) cannot run a command the safety p
 denies or rate limits: sends and deletes by default. Those return `direct_call_required`; call the
 tool itself. `undo` cannot be batched either.
 
-MCP serializes `tools/call` (one tool runs at a time per session). The `batch` tool is the only way to run several pippin commands in parallel from one MCP call. Useful for "fetch mail + calendar + reminders simultaneously" patterns where the alternative is N sequential round-trips.
+MCP serializes `tools/call` (one tool runs at a time per session). The `batch` tool is the only way to run several Pippin commands in parallel from one MCP call. Useful for "fetch mail + calendar + reminders simultaneously" patterns where the alternative is N sequential round-trips.
 
 Input shape:
 
@@ -167,7 +167,7 @@ These are **additive** (non-breaking): existing fields (`matches`, `excluded_cou
 Quick EventKit and Contacts reads run in-process: the server parses the same argv and runs the same command code the CLI runs, under a 25s deadline. A tool that exceeds it moves to a child process for the rest of the session. Everything else (JXA, AI, browser, audio, every write) spawns `pippin <subcommand>` as a child process and returns its compact JSON stdout as the tool result. Either way the result is the same envelope the CLI writes.
 
 - Successful tool call → `{"content":[{"type":"text","text":"<agent JSON>"}],"isError":false}`
-- Tool failure (bad ID, permission denied, etc.) → same shape with `isError:true` and the pippin `AgentError` JSON as text
+- Tool failure (bad ID, permission denied, etc.) → same shape with `isError:true` and the Pippin `AgentError` JSON as text
 - Missing required argument → same shape with `isError:true` and a descriptive message
 - Unknown tool name → JSON-RPC `-32602 invalid params` (an unknown *method* stays `-32601 method not found`)
 
@@ -190,7 +190,7 @@ Any signed install works as the shell fallback. macOS keys a signed binary's gra
 
 ## Envelope and exit codes
 
-Every command writes exactly one JSON document to stdout, the envelope, and the process exits with a typed code on failure. The MCP tool-result text carries the envelope verbatim: clients that parse pippin JSON must reach one level deeper.
+Every command writes exactly one JSON document to stdout, the envelope, and the process exits with a typed code on failure. The MCP tool-result text carries the envelope verbatim: clients that parse Pippin JSON must reach one level deeper.
 
 The wire format, its version history and the exit-code table live in [contract.md](contract.md), which owns them:
 
@@ -221,7 +221,7 @@ Restart Claude Code (`/exit` then relaunch): MCP servers load at session start. 
 claude mcp list
 ```
 
-pippin should appear with its tool count. Then ask Claude something like _"What's on my calendar today?"_: it should call the `calendar_today` tool directly rather than running `pippin calendar today` through Bash.
+Pippin should appear with its tool count. Then ask Claude something like _"What's on my calendar today?"_: it should call the `calendar_today` tool directly rather than running `pippin calendar today` through Bash.
 
 ## Wire into Claude Desktop
 
@@ -242,7 +242,7 @@ Restart Claude Desktop.
 
 ### Claude Desktop extension
 
-Each release ships `pippin-<version>.mcpb`, a Claude Desktop extension that bundles the pippin binary. Download it from the release page and double-click it, or open Settings > Extensions and drop it in. There is no config file to edit.
+Each release ships `pippin-<version>.mcpb`, a Claude Desktop extension that bundles the Pippin binary. Download it from the release page and double-click it, or open Settings > Extensions and drop it in. There is no config file to edit.
 
 - macOS asks for Mail, Calendar, Reminders, Contacts and other permissions the first time a tool needs them. The grant belongs to the bundled binary, so it is separate from any Homebrew install.
 - The extension runs `pippin mcp-server` with all tools. It has no `--apps` filter; to expose fewer tools, use the config above instead.
@@ -258,7 +258,7 @@ pippin mcp-server --list-tools | jq '.tools[].name'
 ```
 
 MCP clients cache `tools/list` for the lifetime of a connection. After
-installing a new pippin binary, disconnect and reconnect the MCP server, or
+installing a new Pippin binary, disconnect and reconnect the MCP server, or
 start a new client session, before diagnosing a missing argument. No gateway
 restart is required when the client can reconnect its stdio session. Verify the
 installed schema directly with:

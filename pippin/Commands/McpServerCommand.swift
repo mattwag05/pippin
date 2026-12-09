@@ -10,7 +10,7 @@ import Foundation
 public struct McpServerCommand: AsyncParsableCommand {
     public static let configuration = CommandConfiguration(
         commandName: "mcp-server",
-        abstract: "Run pippin as an MCP server over stdio.",
+        abstract: "Run Pippin as an MCP server over stdio.",
         discussion: """
         Starts a JSON-RPC loop on stdin/stdout implementing the Model Context Protocol.
         Attach from any MCP-compatible client (Claude Code, Claude Desktop, Cursor) with:

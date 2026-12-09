@@ -216,7 +216,7 @@ Each bridge uses the narrowest mechanism that works for its app. The table gives
 | Messages, send | JXA through `ScriptRunner` | Sending needs the app. |
 | Mail, metadata | Read-only SQLite on a snapshot of Mail's Envelope Index | JXA is too slow for list and search. |
 | Mail, bodies and writes | JXA through `ScriptRunner` | The index holds no bodies and cannot be written. |
-| Notes | JXA through `ScriptRunner` | Notes has no database pippin may read. |
+| Notes | JXA through `ScriptRunner` | Notes has no database Pippin may read. |
 | Voice Memos | Read-only SQLite on `CloudRecordings.db`; audio files on disk | No API. |
 
 ### Calendar and Reminders (EventKit)
@@ -250,7 +250,7 @@ Limits:
 
 ### Notes (JXA)
 
-[NotesBridge](../pippin/NotesBridge/NotesBridge.swift) drives Notes with JXA. Reads use bulk property getters to keep the number of Apple Events low. Writes take an exclusive advisory lock on `~/.config/pippin/notes-write.lock` (`flock`), which orders pippin's own writes. The lock does not stop Notes or another program from changing the same note.
+[NotesBridge](../pippin/NotesBridge/NotesBridge.swift) drives Notes with JXA. Reads use bulk property getters to keep the number of Apple Events low. Writes take an exclusive advisory lock on `~/.config/pippin/notes-write.lock` (`flock`), which orders Pippin's own writes. The lock does not stop Notes or another program from changing the same note.
 
 ### Voice Memos (SQLite and files)
 
@@ -298,7 +298,7 @@ What happens at each limit:
 
 macOS privacy consent (TCC) is the main source of "it works in my terminal" bugs. The facts, from [gotchas/permissions.md](gotchas/permissions.md) and the code:
 
-| Integration | Mechanism | Can pippin prompt? |
+| Integration | Mechanism | Can Pippin prompt? |
 | --- | --- | --- |
 | Calendar, Reminders, Contacts | EventKit and Contacts framework consent | Yes, from an interactive terminal |
 | Mail, Notes (and Messages sends) | Automation (Apple Events) | Yes, on the first script run |
@@ -308,16 +308,16 @@ Priming (`PermissionPriming.canRequestAccess()`) allows a prompt only for an int
 
 ### Disclaim and respawn
 
-macOS attaches consent to the responsible process, which by default is the app that launched pippin (Terminal, an agent host, launchd). A grant given under one launcher would then not apply under another.
+macOS attaches consent to the responsible process, which by default is the app that launched Pippin (Terminal, an agent host, launchd). A grant given under one launcher would then not apply under another.
 
-To avoid this, `main()` re-executes pippin as its own responsible process before anything else. `becomeOwnResponsibleProcess` calls `pippin_respawn_disclaimed`, which is in the `CDisclaimSpawn` C target and uses the private `responsibility_spawnattrs_setdisclaim` interface. The parent waits and passes on the child's exit status. If the interface is missing or the spawn fails, pippin runs in the current process.
+To avoid this, `main()` re-executes Pippin as its own responsible process before anything else. `becomeOwnResponsibleProcess` calls `pippin_respawn_disclaimed`, which is in the `CDisclaimSpawn` C target and uses the private `responsibility_spawnattrs_setdisclaim` interface. The parent waits and passes on the child's exit status. If the interface is missing or the spawn fails, Pippin runs in the current process.
 
 [DisclaimRespawn](../pippin/DisclaimRespawn.swift) decides whether to do it:
 
-- `PIPPIN_DISCLAIMED` is set on the re-executed process, so there is one disclaim per process tree. The MCP server's children inherit pippin's responsibility and do not re-execute.
+- `PIPPIN_DISCLAIMED` is set on the re-executed process, so there is one disclaim per process tree. The MCP server's children inherit Pippin's responsibility and do not re-execute.
 - `PIPPIN_NO_DISCLAIM=1` (or `true`) turns it off. Then the grant attaches to the launching app.
 
-Because of this, TCC grants attach to the pippin binary itself (identity `com.mattwag05.pippin`), not to the launcher. One grant then works under every launcher. A new grant is needed if the binary's code identity changes.
+Because of this, TCC grants attach to the Pippin binary itself (identity `com.mattwag05.pippin`), not to the launcher. One grant then works under every launcher. A new grant is needed if the binary's code identity changes.
 
 Code signing decides whether the identity survives a rebuild. A default SwiftPM build is ad-hoc signed, so its identity is its content hash and every build looks like a new app. `scripts/sign.sh` signs with a stable identity and the fixed identifier `com.mattwag05.pippin`; `make install` calls it. If no identity is available it warns and leaves the ad-hoc signature. `pippin doctor` reports the state.
 
@@ -340,7 +340,7 @@ The SQLite caches open through `openCacheQueue` ([CacheDB.swift](../pippin/Cache
 
 ## Jobs
 
-`job_run` (CLI `pippin job run -- <argv>`) starts a detached pippin process and returns a job id at once. It exists for work longer than the MCP cap.
+`job_run` (CLI `pippin job run -- <argv>`) starts a detached Pippin process and returns a job id at once. It exists for work longer than the MCP cap.
 
 - State lives in `~/.cache/pippin/jobs/<id>/`: `status.json`, `stdout.log`, `stderr.log` ([JobStore](../pippin/Jobs/JobStore.swift)). Status writes are atomic renames. The directory is mode 0700 and the files 0600, since the logs can hold mail and note text.
 - The runner is the hidden `JobRunnerInternalCommand`. It calls `setsid()`, runs the command, and is the only writer of a terminal state ([JobCommand.swift](../pippin/Commands/JobCommand.swift)).

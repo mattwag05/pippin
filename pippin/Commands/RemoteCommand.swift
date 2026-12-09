@@ -6,7 +6,7 @@ import Foundation
 public struct RemoteCommand: AsyncParsableCommand {
     public static let configuration = CommandConfiguration(
         commandName: "remote",
-        abstract: "Let cloud Claude clients reach pippin on this Mac over HTTPS.",
+        abstract: "Let cloud Claude clients reach Pippin on this Mac over HTTPS.",
         discussion: """
         `pippin remote setup` runs `pippin mcp-server --http` as a LaunchAgent and
         publishes it with Tailscale Funnel. Paste the printed URL into Claude as a

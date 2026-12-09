@@ -1,6 +1,6 @@
 ---
 name: Bug report
-about: Something in pippin does not work as documented
+about: Something in Pippin does not work as documented
 labels: bug
 ---
 

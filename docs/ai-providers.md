@@ -28,7 +28,7 @@ Several commands call an AI model: `pippin do`, `memos summarize`, `memos captur
 | `ai.openai.structuredOutputs` | Native JSON mode (`response_format`). Off by default; when off, replies are prompt-based JSON. |
 | `ai.embeddings.provider`, `ai.embeddings.model` | Embeddings for `mail index` and semantic search (`ollama` or `openai`; default model `nomic-embed-text` for ollama). |
 
-A config file that does not parse is refused with the path and the parse error; pippin leaves the file untouched.
+A config file that does not parse is refused with the path and the parse error; Pippin leaves the file untouched.
 
 ## Timeouts
 

@@ -28,7 +28,7 @@ output_formats:
   - agent
 ---
 
-# pippin
+# Pippin
 
 macOS CLI toolkit for Apple app automation. Provides structured, agent-friendly access to Mail, Calendar, Reminders, Notes, Contacts, Apple Messages (read + gated send), and Voice Memos, plus an aggregated daily digest, commitment/action extraction, background jobs, a natural-language plan-and-execute mode, and a built-in MCP server. Audio (TTS/STT) and a headless WebKit browser ship as experimental, opt-in commands.
 
@@ -219,7 +219,7 @@ pippin do "summarize yesterday's voice memos" --provider claude --max-steps 3
 
 ### Batch
 
-Run multiple pippin commands concurrently from a JSON array on stdin: fan-out parallel dispatch with per-entry result envelopes.
+Run multiple Pippin commands concurrently from a JSON array on stdin: fan-out parallel dispatch with per-entry result envelopes.
 
 ```bash
 echo '[{"cmd":"mail","args":["accounts"]},{"cmd":"calendar","args":["today"]}]' \
@@ -278,7 +278,7 @@ Session persists to `~/.config/pippin/session.json`: active account, last-used I
 
 ### MCP Server Mode
 
-Run pippin as a [Model Context Protocol](https://modelcontextprotocol.io) server so Claude Code, Claude Desktop, Cursor, or any MCP-compatible client can call it as a first-class tool instead of shelling out:
+Run Pippin as a [Model Context Protocol](https://modelcontextprotocol.io) server so Claude Code, Claude Desktop, Cursor, or any MCP-compatible client can call it as a first-class tool instead of shelling out:
 
 ```bash
 pippin mcp-server                             # run the server (stdin/stdout JSON-RPC)
@@ -351,7 +351,7 @@ pippin mail list --limit 20 --fields id,subject,from --format agent   # → [{id
 
 ### Capability probe
 
-`pippin agent-info --format agent` returns a single structured description of pippin's contract: version, `schema_version`, output `formats`, the typed `exit_codes` map, `global_flags`, whether experimental commands are enabled, the MCP `tool_count`, and the top-level `commands`. Call it once to discover what you can rely on instead of scraping `--help`. (For the full per-tool MCP surface, use `pippin mcp-server --list-tools`.)
+`pippin agent-info --format agent` returns a single structured description of Pippin's contract: version, `schema_version`, output `formats`, the typed `exit_codes` map, `global_flags`, whether experimental commands are enabled, the MCP `tool_count`, and the top-level `commands`. Call it once to discover what you can rely on instead of scraping `--help`. (For the full per-tool MCP surface, use `pippin mcp-server --list-tools`.)
 
 ### Recommended patterns
 

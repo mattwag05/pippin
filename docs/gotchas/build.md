@@ -100,7 +100,7 @@ cached signature → the next launch is **SIGKILLed (exit 137, "Killed: 9")** ev
 (including `pippin --version`) dies instantly with no output. It's intermittent, only
 bites when the kernel has the old binary's signature cached (i.e. it was recently run).
 Fix: `rm -f` the target before `cp` (a fresh inode has no stale cache): the `install`
-target does this. If you hand-copy a signed pippin, `rm` first.
+target does this. If you hand-copy a signed Pippin, `rm` first.
 
 ## swiftformat `hoistTry`: `try` goes at the start of the expression
 

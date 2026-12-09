@@ -9,7 +9,7 @@ import Foundation
 public struct DoCommand: AgentCommand {
     public static let configuration = CommandConfiguration(
         commandName: "do",
-        abstract: "Plan and execute pippin tool calls for a natural-language intent.",
+        abstract: "Plan and execute Pippin tool calls for a natural-language intent.",
         discussion: """
         Uses the MCP tool registry as its action surface. Each planned
         step runs as a `pippin <cmd> --format agent` subprocess; the

@@ -10,7 +10,7 @@ import Foundation
 public struct JobCommand: AsyncParsableCommand {
     public static let configuration = CommandConfiguration(
         commandName: "job",
-        abstract: "Manage background pippin jobs.",
+        abstract: "Manage background Pippin jobs.",
         subcommands: [
             Run.self,
             Schedule.self,
@@ -31,7 +31,7 @@ public struct JobCommand: AsyncParsableCommand {
     public struct Run: AgentCommand {
         public static let configuration = CommandConfiguration(
             commandName: "run",
-            abstract: "Fork a detached pippin sub-command; returns a job_id immediately.",
+            abstract: "Fork a detached Pippin sub-command; returns a job_id immediately.",
             discussion: """
             Use `--` to separate job flags from the sub-command:
                 pippin job run -- mail index
@@ -106,7 +106,7 @@ public struct JobCommand: AsyncParsableCommand {
     public struct Schedule: AgentCommand {
         public static let configuration = CommandConfiguration(
             commandName: "schedule",
-            abstract: "Run a pippin command on a recurring schedule (a LaunchAgent that starts `job run`).",
+            abstract: "Run a Pippin command on a recurring schedule (a LaunchAgent that starts `job run`).",
             discussion: """
             Exactly one of --every or --cron, then `--` and the pippin argv:
                 pippin job schedule --every 6h -- mail index

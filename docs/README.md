@@ -4,7 +4,7 @@ Everything under `docs/`, one row per entry. The archive policy is at the bottom
 
 | Doc | What it covers |
 | --- | --- |
-| [MISSION.md](MISSION.md) | Why pippin exists and the ground rules. |
+| [MISSION.md](MISSION.md) | Why Pippin exists and the ground rules. |
 | [contract.md](contract.md) | The wire format callers may rely on: envelope v4, error codes, exit codes, semver. |
 | [architecture.md](architecture.md) | How the parts fit: entry points, registry, bridges, budgets, permissions, caches, jobs, tests. |
 | [mcp-server.md](mcp-server.md) | MCP server setup and the tool catalog; pins the tool count. |
@@ -24,7 +24,7 @@ Everything under `docs/`, one row per entry. The archive policy is at the bottom
 | [agents/](agents/) | Workflow bindings for agents on this repo. |
 | [schemas/](schemas/v4) | Generated JSON schemas, one per tool, plus the envelope schema. |
 | [gotchas/](gotchas/README.md) | Hard-won facts by area: permissions, build, MCP, JXA. |
-| [agent-prompts/](agent-prompts/) | Prompt templates for agents using pippin. |
+| [agent-prompts/](agent-prompts/) | Prompt templates for agents using Pippin. |
 | [ROADMAP.md](ROADMAP.md) | Live roadmap items; shipped history is in the changelog and archive. |
 
 ## Archive
