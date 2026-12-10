@@ -301,7 +301,7 @@ func checkMailEnvelopeIndex() -> DiagnosticCheck {
             return DiagnosticCheck(
                 name: name,
                 status: .skip,
-                detail: "Envelope Index unreadable — mail commands use the (slower) JXA path. Grant Full Disk Access to enable ~1000x faster list/search (System Settings > Privacy & Security > Full Disk Access)"
+                detail: "Envelope Index unreadable — mail commands use the (slower) JXA path. Grant Full Disk Access to the pippin binary at its resolved path (\(ExecutablePath.currentResolved)) to enable ~1000x faster list/search (\(ExecutablePath.grantSteps))"
             )
         }
     } catch {

@@ -57,7 +57,7 @@ extension MailEnvelopeIndexError: RemediableError {
         case .unsupportedVersion:
             return .human("Update pippin to a release that supports this Mail Envelope Index schema version.")
         case .accessDenied:
-            return .human("Enable Full Disk Access for the app that launches pippin in System Settings > Privacy & Security, then relaunch it.")
+            return .human("Enable Full Disk Access for the pippin binary at its resolved path (\(ExecutablePath.currentResolved)) via \(ExecutablePath.grantSteps), then re-run.")
         case .accountsUnavailable: return .call(tool: "doctor", argv: ["doctor"])
         case .mailboxUnresolved: return .call(tool: "mail_mailboxes", argv: ["mail", "mailboxes"])
         case .accountUnknown: return .call(tool: "mail_accounts", argv: ["mail", "accounts"])

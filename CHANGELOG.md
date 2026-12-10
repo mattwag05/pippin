@@ -9,6 +9,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- [fix] Full Disk Access remediation now names the resolved path of the running pippin binary (with the System Settings Cmd-Shift-G steps) instead of telling the user to grant "your terminal": since pippin re-execs as its own responsible process (pippin-0vr), the FDA grant for a bare binary is keyed on that path, so a grant to the Homebrew Cellar binary does not cover `~/.local/bin/pippin` or an `.mcpb` copy. Applies to the Messages and Voice Memos error hints, `next_step` text, the `access_denied` catalog entry, the Mail Envelope Index doctor detail, and docs/gotchas/permissions.md. Closes pippin-dbz9.
+
 - [docs] Product name is written Pippin in prose; lowercase pippin stays for commands, paths and identifiers.
 
 ## [2.0.0] - 2026-12-07
@@ -46,6 +50,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- [fix] Contacts scans that finish without their deadline but silently cover only part of the store now report partial instead of an authoritative empty or short result. `contacts search --email`, `--phone` and ungrouped `contacts list` audit the walk against an independent store recount, so an incomplete scan can no longer look like "no such contact" (a caller created a duplicate contact after one such false empty). Closes pippin-6lmu.
 - [fix] Notes reads and the delete guard recognise the Recently Deleted folder in the system language (for example "Zuletzt gelöscht"), using the name Notes itself shows. On a non-English Mac trashed notes appeared in lists and searches. Closes pippin-nrrx.
 - [fix] `calendar edit` and `calendar delete` on a recurring event without `--occurrence` now exit 2 (usage error) instead of 5. The `occurrence_required` error code is unchanged; only scripts that branch on exit 5 for it are affected. Closes pippin-4zv1.
 - [fix] Running bare `pippin` starts the interactive shell again. It crashed with exit 1 and no output. Closes pippin-o190.

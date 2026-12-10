@@ -16,7 +16,7 @@ public enum MessagesError: LocalizedError, Sendable {
         case let .databaseNotFound(path):
             return "Messages database not found at: \(path)"
         case let .accessDenied(detail):
-            return "Messages database access denied (\(detail)). Grant Full Disk Access to your terminal in System Settings → Privacy & Security."
+            return "Messages database access denied (\(detail)). Grant Full Disk Access to the pippin binary at its resolved path (\(ExecutablePath.currentResolved)) in System Settings → Privacy & Security."
         case let .conversationNotFound(id):
             return "Conversation not found: \(id)"
         case let .conversationExcluded(id):
@@ -45,7 +45,7 @@ extension MessagesError: RemediableError {
         switch self {
         case .databaseNotFound: return .human("Open the Messages app once to create its database, then retry.")
         case .accessDenied:
-            return .human("Enable Full Disk Access for pippin and the app that launches it in System Settings > Privacy & Security > Full Disk Access, then relaunch that app.")
+            return .human("Enable Full Disk Access for the pippin binary at its resolved path (\(ExecutablePath.currentResolved)) via \(ExecutablePath.grantSteps), then re-run.")
         case .conversationNotFound, .ambiguousConversation:
             return .call(tool: "messages_list", argv: ["messages", "list"])
         case .conversationExcluded: return .none
