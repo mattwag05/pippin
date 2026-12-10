@@ -17,6 +17,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 - [fix] The under-MCP script budget is per command, not per process. It used to subtract the Pippin process's uptime from the 55s budget, so after 55s of idle MCP-server uptime every in-process tool call (notes reads most visibly) failed instantly with `timeout` and the message "Notes automation timed out. Ensure Notes.app is running." before osascript even started. The budget is now measured from each `ScriptRunner.run` call, and the per-request deadlines (60s child kill, 25s in-process) remain the server's job. The rare pre-flight abort now reports `launchAborted`: agent code stays `timeout` with the same retry hint, but the message says nothing ran instead of blaming Notes.app. Closes pippin-nh3g.
 
+- [docs] Release skill step 9c updates the installed Claude Desktop extension and the claude-plugins pippin plugin after a release; step 10 verifies both.
+
 ## [2.0.0] - 2026-12-07
 
 ### Added
