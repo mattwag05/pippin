@@ -997,4 +997,58 @@ final class MailEnvelopeIndexTests: XCTestCase {
             limit: 50, offset: 0, after: nil, before: nil
         ).map(\.id), ["Gmail||INBOX||402"])
     }
+
+    // MARK: - defaultDBPath (pippin-25ay)
+
+    /// Builds a fake Mail root: root/V<N>/MailData/Envelope Index for each
+    /// requested version number, plus one decoy directory that must be ignored.
+    private func makeMailRoot(versions: [Int]) throws -> String {
+        let root = NSTemporaryDirectory() + "pippin-mail-root-\(UUID().uuidString)"
+        let fm = FileManager.default
+        for v in versions {
+            let dir = "\(root)/V\(v)/MailData"
+            try fm.createDirectory(atPath: dir, withIntermediateDirectories: true)
+            fm.createFile(atPath: dir + "/Envelope Index", contents: Data("db".utf8))
+        }
+        try fm.createDirectory(atPath: root + "/NotAVersion", withIntermediateDirectories: true)
+        return root
+    }
+
+    func testDefaultDBPathMissingRootReturnsNil() throws {
+        let missing = NSTemporaryDirectory() + "pippin-mail-root-absent-\(UUID().uuidString)"
+        XCTAssertNil(try MailEnvelopeIndex.defaultDBPath(mailRoot: missing))
+    }
+
+    func testDefaultDBPathPicksNewestVersionDirectory() throws {
+        let root = try makeMailRoot(versions: [8, 10])
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        XCTAssertEqual(
+            try MailEnvelopeIndex.defaultDBPath(mailRoot: root),
+            root + "/V10/MailData/Envelope Index"
+        )
+    }
+
+    func testDefaultDBPathRootWithoutVersionDirsReturnsNil() throws {
+        let root = try makeMailRoot(versions: [])
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        XCTAssertNil(try MailEnvelopeIndex.defaultDBPath(mailRoot: root))
+    }
+
+    func testDefaultDBPathUnreadableRootThrowsAccessDenied() throws {
+        // A directory with no read permission is what a binary without Full
+        // Disk Access sees on ~/Library/Mail: listing raises EPERM even for
+        // the owner. That must surface as accessDenied, not as nil
+        // ("never used"), which is the pippin-25ay bug.
+        let root = try makeMailRoot(versions: [10])
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: root)
+            try? FileManager.default.removeItem(atPath: root)
+        }
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: root)
+        XCTAssertThrowsError(try MailEnvelopeIndex.defaultDBPath(mailRoot: root)) { error in
+            guard case MailEnvelopeIndexError.accessDenied = error else {
+                return XCTFail("expected accessDenied, got \(error)")
+            }
+        }
+    }
 }

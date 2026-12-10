@@ -141,7 +141,7 @@ enum MailBridge {
     /// extra JXA refresh per `MailAccountsCache.isStale` TTL, so a permanently
     /// unmappable UUID can't re-trigger an Apple Event on every command.
     static func makeFastPathIndex(accountName: String?) throws -> MailEnvelopeIndex {
-        guard let dbPath = MailEnvelopeIndex.defaultDBPath() else {
+        guard let dbPath = try MailEnvelopeIndex.defaultDBPath() else {
             throw MailEnvelopeIndexError.databaseNotFound("~/Library/Mail/V*/MailData/Envelope Index")
         }
         let accounts = try MailAccountsCache.ensure(accountName: accountName) {

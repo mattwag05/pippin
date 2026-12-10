@@ -15,6 +15,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- [fix] `pippin doctor`'s Mail fast path row no longer claims "Mail.app never used on this Mac" when ~/Library/Mail exists but this binary lacks Full Disk Access. A Mail root that cannot be listed is an access problem, not an absence: doctor now reports the same Envelope-Index-unreadable skip with the FDA grant hint for the resolved binary path, and "never used" appears only when there is genuinely no Mail data. Closes pippin-25ay.
+
 - [fix] A date-only `--due` (YYYY-MM-DD) creates an all-day reminder instead of a timed one at 12:00 AM. Closes pippin-dfrx.
 
 - [fix] `--url` is also written into the notes, because the Reminders app never shows EventKit's URL field; and `pippin reminders edit` clears a due date, URL, recurrence or location with `none`. Closes pippin-ve97, pippin-o5r9.
