@@ -195,6 +195,7 @@ public func runAllChecks(config: PippinConfig? = AIProviderFactory.loadConfig())
         { [checkContactsAccess()] },
         { [checkNotesAccess()] },
         { [checkCodeSigning()] },
+        { [checkInstalledPippins()] },
         { [checkPython3()] },
         { backendChecks(config: config) },
         { [checkNodeJS()] },
@@ -612,6 +613,165 @@ func checkCodeSigning() -> DiagnosticCheck {
     let data = pipe.fileHandleForReading.readDataToEndOfFile()
     process.waitUntilExit()
     return classifyCodeSigning(String(data: data, encoding: .utf8) ?? "")
+}
+
+// MARK: - Installed pippin copies (pippin-yvtv)
+
+/// One installed copy of the pippin binary. macOS TCC keys grants on the
+/// binary that actually runs, so two installed copies hold two independent
+/// grant sets even when both are signed with the same Developer ID. Observed
+/// live on v2.0.0: a Homebrew install and a `make install` copy of the same
+/// release held opposite grant sets, and PATH decided which one a command
+/// got.
+public struct InstalledPippinCopy: Sendable, Equatable {
+    /// Resolved (symlink-free) absolute path of the copy.
+    public let path: String
+    /// Filesystem inode, so a reinstalled copy is distinguishable from the
+    /// grant given to its predecessor at the same path.
+    public let inode: String
+    /// The `Authority=` line from `codesign -dvv` output, "adhoc" for an
+    /// ad-hoc signed copy, nil when unsigned or when codesign failed.
+    public let signingIdentity: String?
+
+    public init(path: String, inode: String, signingIdentity: String?) {
+        self.path = path
+        self.inode = inode
+        self.signingIdentity = signingIdentity
+    }
+}
+
+/// True when the copy's signature keeps a stable identity, so its TCC grants
+/// survive rebuild/reinstall (mirrors `classifyCodeSigning`).
+private func isStablySigned(_ copy: InstalledPippinCopy) -> Bool {
+    guard let identity = copy.signingIdentity else { return false }
+    return !identity.lowercased().contains("adhoc")
+}
+
+/// One line of the row's detail: resolved path, inode, signing identity, and
+/// a `running` marker when this is the copy the doctor process is.
+private func describeCopy(_ copy: InstalledPippinCopy, runningPath: String?) -> String {
+    let identity: String
+    switch copy.signingIdentity {
+    case let signed? where signed.lowercased().contains("adhoc"):
+        identity = "ad-hoc signed"
+    case .some:
+        identity = "stable identity"
+    case .none:
+        identity = "unsigned"
+    }
+    let running = copy.path == runningPath ? ", running" : ""
+    return "\(copy.path) (inode \(copy.inode), \(identity)\(running))"
+}
+
+/// Classify the installed pippin copies. Pure so it can be unit-tested with
+/// fixtures. `runningPath` (the resolved path of the binary this process is)
+/// marks the copy the report speaks for. A single copy is `ok` and names it
+/// (path + inode) so doctor says which binary it is reporting on. Two or
+/// more copies is a `fail`, not a `skip`: each copy holds its own TCC grants,
+/// so which one PATH resolves to decides whether a command works, and a
+/// report from one copy says nothing about the other. (pippin-yvtv)
+func classifyInstalledPippins(_ copies: [InstalledPippinCopy], runningPath: String? = nil) -> DiagnosticCheck {
+    let name = "Installed pippins"
+    if copies.isEmpty {
+        return DiagnosticCheck(name: name, status: .skip, detail: "no pippin binary found on PATH")
+    }
+    if copies.count == 1 {
+        return DiagnosticCheck(
+            name: name,
+            status: .ok,
+            detail: "one copy: \(describeCopy(copies[0], runningPath: runningPath))"
+        )
+    }
+    let listed = copies.map { describeCopy($0, runningPath: runningPath) }.joined(separator: "; ")
+    let detail = "\(copies.count) copies, each copy holds its own TCC grants: \(listed)"
+    let weakCopies = copies.filter { !isStablySigned($0) }
+    let hint: String
+    if weakCopies.isEmpty {
+        hint = """
+        Which grants apply depends on which copy PATH resolves to: a grant on one \
+        copy does not cover the other. Run `pippin permissions` once for each \
+        copy you use, or remove the extra copy (if a Homebrew copy and the \
+        claude-plugins plugin both provide it, prefer one).
+        """
+    } else {
+        hint = """
+        \(weakCopies.map(\.path).joined(separator: ", ")): ad-hoc or unsigned, so \
+        macOS drops those grants on every reinstall/upgrade. Reinstall a \
+        stably-signed build (`make install`), then run `pippin permissions` once \
+        for each copy you use. Grants do not transfer between copies: each copy \
+        holds its own.
+        """
+    }
+    return DiagnosticCheck(
+        name: name,
+        status: .fail,
+        detail: detail,
+        remediation: Remediation(humanHint: hint, doctorCheck: name)
+    )
+}
+
+/// First `Authority=` line of `codesign -dvv` for a binary, "adhoc" when it is
+/// ad-hoc signed, nil when unsigned or when codesign failed. codesign writes
+/// its description to stderr.
+func codesignAuthority(ofBinaryAt path: String) -> String? {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
+    process.arguments = ["-dvv", path]
+    let pipe = Pipe()
+    process.standardError = pipe
+    process.standardOutput = Pipe()
+    guard (try? process.run()) != nil else { return nil }
+    let data = pipe.fileHandleForReading.readDataToEndOfFile()
+    process.waitUntilExit()
+    let output = String(data: data, encoding: .utf8) ?? ""
+    if let authority = output.split(separator: "\n").first(where: { $0.hasPrefix("Authority=") }) {
+        return String(authority)
+    }
+    return output.contains("adhoc") ? "adhoc" : nil
+}
+
+/// Find every installed pippin copy: the running binary, every PATH entry and
+/// the well-known install locations, symlinks resolved and deduped. Symlink
+/// resolution matters: Homebrew's /opt/homebrew/bin/pippin is a symlink into
+/// the Cellar, and the Cellar path is the binary TCC keys on.
+func discoverInstalledPippins() -> [InstalledPippinCopy] {
+    var candidates: Set<String> = []
+    if let running = Bundle.main.executablePath, running.hasSuffix("/pippin") {
+        candidates.insert(running)
+    }
+    let pathEnv = ProcessInfo.processInfo.environment["PATH"] ?? ""
+    for dir in pathEnv.split(separator: ":") {
+        candidates.insert("\(dir)/pippin")
+    }
+    candidates.insert(NSHomeDirectory() + "/.local/bin/pippin")
+    candidates.insert("/opt/homebrew/bin/pippin")
+    candidates.insert("/usr/local/bin/pippin")
+
+    var copies: [InstalledPippinCopy] = []
+    var seen: Set<String> = []
+    for candidate in candidates.sorted() {
+        let resolved = URL(fileURLWithPath: candidate).resolvingSymlinksInPath().path
+        guard resolved.hasSuffix("/pippin"), !seen.contains(resolved) else { continue }
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: resolved),
+              let inode = attributes[.systemFileNumber] as? Int
+        else { continue }
+        seen.insert(resolved)
+        copies.append(
+            InstalledPippinCopy(
+                path: resolved,
+                inode: String(inode),
+                signingIdentity: codesignAuthority(ofBinaryAt: resolved)
+            )
+        )
+    }
+    return copies
+}
+
+func checkInstalledPippins() -> DiagnosticCheck {
+    let running = Bundle.main.executablePath.map {
+        URL(fileURLWithPath: $0).resolvingSymlinksInPath().path
+    }
+    return classifyInstalledPippins(discoverInstalledPippins(), runningPath: running)
 }
 
 func checkPython3() -> DiagnosticCheck {

@@ -19,6 +19,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 - [docs] Release skill step 9c updates the installed Claude Desktop extension and the claude-plugins pippin plugin after a release; step 10 verifies both.
 
+- [fix] `pippin doctor` reports an **Installed pippins** row: it names every installed copy (resolved path, inode, and signing identity, with the running copy marked) and fails when more than one copy is installed, because each copy holds its own TCC grants. Observed with a Homebrew and a `make install` copy of the same release holding opposite grant sets, where PATH decided which one a command hit and each doctor run was silent about the other binary. Closes pippin-yvtv.
+
 ## [2.0.0] - 2026-12-07
 
 ### Added

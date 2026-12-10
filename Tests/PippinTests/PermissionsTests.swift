@@ -176,7 +176,7 @@ final class PermissionsTests: XCTestCase {
         // Trimmed real `codesign -dvv` output for a Developer ID signature.
         let output = """
         Identifier=com.mattwag05.pippin
-        Authority=Developer ID Application: MATTHEW JOHN WAGNER (PFT954M73N)
+        Authority=Developer ID Application: Example Developer (TEAMID1234)
         Authority=Developer ID Certification Authority
         Authority=Apple Root CA
         """

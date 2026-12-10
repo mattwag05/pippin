@@ -155,3 +155,21 @@ gateway, launchd: everywhere.** Notes:
   they throw `accessDenied` immediately instead of hanging on an un-showable prompt
  : now the common path, since a disclaimed Pippin sees its own `.notDetermined`
   status under background launchers.
+
+## Two installed copies hold separate grants (pippin-yvtv)
+
+Observed 2026-12-07, superseding the "(and so the two install paths share a
+grant)" parenthetical above: two Developer-ID-signed v2.0.0 copies
+(`/opt/homebrew/bin/pippin`, a symlink into the Cellar, and `~/.local/bin/pippin`,
+same team, different file hashes) held **opposite** TCC grant sets. The Homebrew
+copy was denied Mail/Notes while the `make install` copy was granted them, and
+`which` on PATH decided which one a command hit. A stable signing identity makes
+a grant survive rebuilds **of the same installed copy**; it does not transfer the
+grant to a second copy at another path.
+
+So `pippin doctor` reports an **Installed pippins** row: every installed copy
+with its resolved path, inode, and signing identity (the running copy is
+marked), `ok` when there is exactly one, `fail` when there are more. Each copy
+holds its own grants, so run `pippin permissions` once for each copy you use,
+or remove the extra copy (if a Homebrew copy and the claude-plugins plugin both
+provide it, prefer one).
