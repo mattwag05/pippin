@@ -275,7 +275,17 @@ func checkMailAutomation() -> DiagnosticCheck {
 /// flag existing Automation-only setups as broken.
 func checkMailEnvelopeIndex() -> DiagnosticCheck {
     let name = "Mail fast path (Envelope Index)"
-    guard let dbPath = MailEnvelopeIndex.defaultDBPath() else {
+    let dbPath: String?
+    do {
+        dbPath = try MailEnvelopeIndex.defaultDBPath()
+    } catch {
+        // ~/Library/Mail exists but cannot be listed: almost always a TCC
+        // (Full Disk Access) denial for this binary. "Mail.app never used"
+        // would be wrong here (pippin-25ay); give the same FDA hint as an
+        // unreadable index instead.
+        return mailFastPathFDASkip(name: name)
+    }
+    guard let dbPath else {
         return DiagnosticCheck(
             name: name,
             status: .skip,
@@ -299,11 +309,7 @@ func checkMailEnvelopeIndex() -> DiagnosticCheck {
                 detail: "Envelope Index schema version \(v) is unknown to this pippin build — mail commands use the (slower) JXA path until pippin is updated"
             )
         default:
-            return DiagnosticCheck(
-                name: name,
-                status: .skip,
-                detail: "Envelope Index unreadable — mail commands use the (slower) JXA path. Grant Full Disk Access to the pippin binary at its resolved path (\(ExecutablePath.currentResolved)) to enable ~1000x faster list/search (\(ExecutablePath.grantSteps))"
-            )
+            return mailFastPathFDASkip(name: name)
         }
     } catch {
         return DiagnosticCheck(
@@ -312,6 +318,18 @@ func checkMailEnvelopeIndex() -> DiagnosticCheck {
             detail: "Envelope Index unreadable (\(error.localizedDescription)) — mail commands use the (slower) JXA path"
         )
     }
+}
+
+/// The skip row doctor shows whenever the Envelope Index exists but this
+/// binary cannot read it: `.skip` (never `.fail`, per pippin-60x — an
+/// unreadable index must not flag Automation-only setups as broken), with
+/// the FDA grant hint naming the resolved binary path.
+private func mailFastPathFDASkip(name: String) -> DiagnosticCheck {
+    DiagnosticCheck(
+        name: name,
+        status: .skip,
+        detail: "Envelope Index unreadable — mail commands use the (slower) JXA path. Grant Full Disk Access to the pippin binary at its resolved path (\(ExecutablePath.currentResolved)) to enable ~1000x faster list/search (\(ExecutablePath.grantSteps))"
+    )
 }
 
 func checkMessagesAccess() -> DiagnosticCheck {

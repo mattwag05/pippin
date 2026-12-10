@@ -264,10 +264,30 @@ final class MailEnvelopeIndex: Sendable {
 
     /// Newest `~/Library/Mail/V*/MailData/Envelope Index` on disk. The V-number
     /// bumps across macOS releases (V10 on macOS 27) — scan rather than hardcode.
-    static func defaultDBPath() -> String? {
-        let mailRoot = NSHomeDirectory() + "/Library/Mail"
+    ///
+    /// Returns nil only when Mail has genuinely never run (no ~/Library/Mail,
+    /// or no versioned index inside). A directory that exists but cannot be
+    /// listed (TCC/Full Disk Access denial) throws `accessDenied` instead:
+    /// "no index" and "no permission to look" must not collapse into the same
+    /// answer, because `pippin doctor` reports nil as "Mail.app never used"
+    /// (pippin-25ay).
+    static func defaultDBPath() throws -> String? {
+        try defaultDBPath(mailRoot: NSHomeDirectory() + "/Library/Mail")
+    }
+
+    /// Test seam: same resolution against an explicit Mail root.
+    static func defaultDBPath(mailRoot: String) throws -> String? {
         let fm = FileManager.default
-        guard let entries = try? fm.contentsOfDirectory(atPath: mailRoot) else { return nil }
+        let entries: [String]
+        do {
+            entries = try fm.contentsOfDirectory(atPath: mailRoot)
+        } catch {
+            let ns = error as NSError
+            guard ns.code == NSFileReadNoSuchFileError else {
+                throw MailEnvelopeIndexError.accessDenied(ns.localizedDescription)
+            }
+            return nil
+        }
         let versions = entries.compactMap { name -> (Int, String)? in
             guard name.hasPrefix("V"), let n = Int(name.dropFirst()) else { return nil }
             let candidate = "\(mailRoot)/\(name)/MailData/Envelope Index"
