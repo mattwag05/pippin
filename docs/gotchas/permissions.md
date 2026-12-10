@@ -18,7 +18,11 @@ or any bridge's `ensureAccess()`.
 
 `PermissionMechanism.isPromptable` encodes this. Full Disk Access has **no
 prompt**: `pippin permissions` cannot grant it; the user must toggle it
-manually and relaunch the launching app.
+manually. Since pippin disclaims itself, the grant goes on the **pippin binary
+at its resolved path** (a bare binary's FDA grant is keyed on the path, so a
+grant to the Homebrew Cellar binary does not cover `~/.local/bin/pippin` or an
+`.mcpb` copy). Add it via System Settings > Privacy & Security > Full Disk
+Access > + > Cmd-Shift-G <resolved pippin path> (pippin-dbz9).
 
 ## The "first use" trap (why priming exists)
 

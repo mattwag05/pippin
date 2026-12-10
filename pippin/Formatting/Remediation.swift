@@ -30,6 +30,43 @@ public struct Remediation: Codable, Sendable, Equatable {
     // is omitted (not null) when nil, matching the prior hand-rolled shape.
 }
 
+/// The resolved (symlink-free) absolute path of the currently running pippin
+/// binary (pippin-dbz9). Because pippin disclaims and re-execs as its own
+/// responsible process, macOS TCC keys a bare binary's Full Disk Access grant
+/// on this exact path: a grant to the Homebrew Cellar binary does not cover
+/// `~/.local/bin/pippin` (nor an `.mcpb` copy) even with the same code
+/// identity. Every FDA remediation surfaces this path so the user can add it
+/// via System Settings' Cmd-Shift-G box.
+public enum ExecutablePath {
+    /// `_NSGetExecutablePath`, then `realpath` so symlinks (Homebrew's
+    /// `bin/pippin`) are resolved away. Falls back to argv0, then "pippin",
+    /// if either call fails (it can't in practice).
+    public static let currentResolved: String = {
+        // CChar is Int8; String(decoding:as: UTF8.self) wants UInt8 code units.
+        func cString(_ buf: [CChar]) -> String {
+            String(decoding: buf.prefix(while: { $0 != 0 }).map { UInt8(bitPattern: $0) }, as: UTF8.self)
+        }
+        var size: UInt32 = 1024
+        var buffer = [CChar](repeating: 0, count: Int(size))
+        guard _NSGetExecutablePath(&buffer, &size) == 0 else {
+            buffer = [CChar](repeating: 0, count: Int(size))
+            guard _NSGetExecutablePath(&buffer, &size) == 0 else {
+                return CommandLine.arguments.first ?? "pippin"
+            }
+            return cString(buffer)
+        }
+        let invoked = cString(buffer)
+        guard let resolved = Foundation.realpath(invoked, nil) else { return invoked }
+        defer { free(resolved) }
+        return String(cString: resolved)
+    }()
+
+    /// One-line add-it-in-System-Settings steps naming `currentResolved`.
+    public static var grantSteps: String {
+        "System Settings > Privacy & Security > Full Disk Access > + > Cmd-Shift-G \(currentResolved)"
+    }
+}
+
 public extension Remediation {
     /// Remediation for an EventKit/Contacts privacy permission that was not
     /// granted. These all collapse to the shared `access_denied` agent code, so
@@ -98,12 +135,15 @@ public extension Remediation {
     static func fullDiskAccess(integration: String, listCommand: String) -> Remediation {
         Remediation(
             humanHint: """
-            \(integration) needs Full Disk Access. Open System Settings > Privacy \
-            & Security > Full Disk Access and enable the app that launches pippin \
-            (your terminal — Terminal, iTerm, Warp, Ghostty — or the agent/MCP \
-            client), then fully quit that app (Cmd-Q) and relaunch it. Full Disk \
-            Access has no prompt, so `pippin permissions` cannot grant it for you. \
-            Verify with `\(listCommand)`.
+            \(integration) needs Full Disk Access, and because pippin relaunches \
+            itself as its own responsible process the grant is keyed on the \
+            pippin binary at its resolved path. Add that exact path: \
+            \(ExecutablePath.grantSteps), then re-run. Full Disk Access has no \
+            prompt, so `pippin permissions` cannot grant it for you. Exception: \
+            with PIPPIN_NO_DISCLAIM=1, or when the disclaimed relaunch is \
+            unavailable, the grant attaches to the app that launches pippin \
+            (your terminal or the agent/MCP client) instead. Verify with \
+            `\(listCommand)`.
             """,
             doctorCheck: "\(integration) access"
         )
@@ -219,12 +259,11 @@ public enum RemediationCatalog {
         case .accessDenied:
             return Remediation(
                 humanHint: """
-                Voice Memos requires Full Disk Access. Open System Settings > \
-                Privacy & Security > Full Disk Access, grant access to your \
-                terminal app (Terminal, iTerm, Warp, Ghostty, etc.), then \
-                fully quit the terminal (Cmd-Q) and relaunch it. Note: grant \
-                FDA to the terminal, not to the pippin binary — macOS TCC \
-                attaches the permission to the launching app.
+                Voice Memos requires Full Disk Access, and because pippin \
+                relaunches itself as its own responsible process the grant is \
+                keyed on the pippin binary at its resolved path, not on your \
+                terminal. Add that exact path: \(ExecutablePath.grantSteps), \
+                then re-run.
                 """,
                 doctorCheck: "Voice Memos access"
             )

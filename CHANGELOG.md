@@ -9,6 +9,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- [fix] Full Disk Access remediation now names the resolved path of the running pippin binary (with the System Settings Cmd-Shift-G steps) instead of telling the user to grant "your terminal": since pippin re-execs as its own responsible process (pippin-0vr), the FDA grant for a bare binary is keyed on that path, so a grant to the Homebrew Cellar binary does not cover `~/.local/bin/pippin` or an `.mcpb` copy. Applies to the Messages and Voice Memos error hints, `next_step` text, the `access_denied` catalog entry, the Mail Envelope Index doctor detail, and docs/gotchas/permissions.md. Closes pippin-dbz9.
+
 ## [2.0.0] - 2026-12-07
 
 ### Added

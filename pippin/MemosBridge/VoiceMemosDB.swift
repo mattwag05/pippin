@@ -29,10 +29,11 @@ public enum VoiceMemosError: LocalizedError, Sendable {
     case exportFailed(String)
     case ambiguousId(String, [String])
     /// macOS denied read/write access to the Voice Memos DB.
-    /// Almost always means Full Disk Access is not granted to the terminal
-    /// that launched pippin. The raw SQLite/GRDB message is carried in the
-    /// associated value for display; remediation text is attached by the
-    /// remediation catalog at the CLI boundary.
+    /// Almost always means Full Disk Access is not granted to the pippin
+    /// binary at its resolved path (pippin is its own responsible process).
+    /// The raw SQLite/GRDB message is carried in the associated value for
+    /// display; remediation text is attached by the remediation catalog at
+    /// the CLI boundary.
     case accessDenied(String)
     /// `memos delete` edits Voice Memos' own store, which is only safe while
     /// the app is not running against it.
@@ -91,7 +92,7 @@ extension VoiceMemosError: RemediableError {
         case .memoNotFound, .ambiguousId: return .call(tool: "memos_list", argv: ["memos", "list"])
         case .memoEvicted: return .human("Download this recording from iCloud in the Voice Memos app, then retry.")
         case .accessDenied:
-            return .human("Enable Full Disk Access for pippin and the app that launches it in System Settings > Privacy & Security > Full Disk Access, then relaunch that app.")
+            return .human("Enable Full Disk Access for the pippin binary at its resolved path (\(ExecutablePath.currentResolved)) via \(ExecutablePath.grantSteps), then re-run.")
         }
     }
 }
