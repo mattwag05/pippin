@@ -4,6 +4,11 @@ import Foundation
 /// typed errors (NotesBridgeError, MailBridgeError, etc.) for user-facing messages.
 public enum ScriptRunnerError: Error, Sendable {
     case timeout // killed by our own timer, and only that
+    /// The pre-flight budget guard fired: no time was left before launch, so
+    /// osascript never started and nothing ran. Not a `.timeout` (no timer
+    /// fired, nothing to unwind), but it keeps the `timeout` agent code so
+    /// existing retry logic still matches; the message tells the truth.
+    case launchAborted(seconds: Int)
     /// A script that is not safe to run twice hit the timer, so the change may
     /// or may not have been applied. Bridges throw this in place of `.timeout`
     /// for their non-idempotent scripts.
@@ -19,6 +24,7 @@ extension ScriptRunnerError: RemediableError {
     public var agentCode: String {
         switch self {
         case .timeout: return "timeout"
+        case .launchAborted: return "timeout" // retry logic matches on this code
         case .outcomeUnknown: return "outcome_unknown"
         case .crashed: return "script_crashed"
         case .nonZeroExit: return "non_zero_exit"
@@ -31,6 +37,7 @@ extension ScriptRunnerError: RemediableError {
     public var nextStep: NextStep {
         switch self {
         case .timeout: return .retry(after: 5)
+        case .launchAborted: return .retry(after: 5)
         case let .outcomeUnknown(app):
             // Not retryable: look at the current state first.
             let group = app.lowercased()
@@ -47,6 +54,8 @@ extension ScriptRunnerError: LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .timeout: return "The automation script timed out."
+        case let .launchAborted(seconds):
+            return "The \(seconds)s script budget was already spent before this script could start, so nothing ran."
         case let .outcomeUnknown(app):
             return "The \(app) change timed out and may or may not have been applied. Check the current state before repeating it."
         case let .crashed(signal): return "osascript crashed with signal \(signal)."
@@ -87,18 +96,23 @@ public enum ScriptRunner {
         Thread.sleep(forTimeInterval: 0.5)
     }
 
-    /// Under MCP the server kills the whole command at 60s
-    /// (`MCPServerRuntime.defaultChildTimeoutSeconds`), so every script the
-    /// process runs shares one deadline 5s short of that.
+    /// Under MCP the server enforces a deadline per request: the child path
+    /// hard-kills at 60s (`MCPServerRuntime.defaultChildTimeoutSeconds`), the
+    /// in-process path at 25s (`MCPInProcessTools.deadlineSeconds`). Each
+    /// command gets this same 55s ceiling, 5s short of the child cap, measured
+    /// from this call. The budget must NOT depend on process uptime: a stdio
+    /// MCP server runs its in-process tools in its own long-lived process, and
+    /// measuring from process start made every call fail after 55s of server
+    /// uptime, before osascript even started (pippin-nh3g).
     static let mcpCommandBudgetSeconds: TimeInterval = 55
 
-    private static let processStart = ProcessTable.startTime(of: getpid()) ?? Date()
-
     /// Seconds a script may run: the caller's cap, and under MCP no more than
-    /// what is left of the command's budget.
-    static func budget(requested: Int, underMCP: Bool, elapsed: TimeInterval) -> TimeInterval {
+    /// the 55s command budget. Measured from each `run` call, so process
+    /// uptime never enters it (pippin-nh3g); the launcher's cost is subtracted
+    /// inside `run`.
+    static func budget(requested: Int, underMCP: Bool) -> TimeInterval {
         let requested = TimeInterval(requested)
-        return underMCP ? min(requested, mcpCommandBudgetSeconds - elapsed) : requested
+        return underMCP ? min(requested, mcpCommandBudgetSeconds) : requested
     }
 
     /// Run a JXA script via `osascript -l JavaScript`, exactly once, within
@@ -132,14 +146,22 @@ public enum ScriptRunner {
             throw ScriptRunnerError.automationDenied(automationBundleID)
         }
         let started = Date()
+        // Per-command budget, measured from this call and never from process
+        // uptime (pippin-nh3g). The app launch below runs inside the same
+        // budget, and its cost is subtracted from `total` below.
         let total = budget(
-            requested: timeoutSeconds, underMCP: underMCP, elapsed: started.timeIntervalSince(processStart)
+            requested: timeoutSeconds, underMCP: underMCP
         )
         if idempotent, let appName, total > 0, !isAppRunning(appName) {
             launcher(appName)
         }
         let remaining = total - Date().timeIntervalSince(started)
-        guard remaining > 0 else { throw ScriptRunnerError.timeout }
+        guard remaining > 0 else {
+            // The guard fired before osascript started, so nothing ran and
+            // there is no timer death to unwind. Report it as such, not as a
+            // plain .timeout, while keeping the "timeout" agent code.
+            throw ScriptRunnerError.launchAborted(seconds: Int(total.rounded()))
+        }
         return try runOsascript(script: script, timeout: remaining)
     }
 

@@ -90,7 +90,11 @@ The MCP layer SIGKILLs any child exceeding ~60s. A tool whose command runs per-i
 
 ## In-process tools run the CLI command, with a deadline
 
-Only EventKit and Contacts reads run in-process (`MCPInProcessTools`). They parse the same argv a child would get and call the same `AgentCommand.execute()`, so the two paths cannot drift. A blocking framework call can only be abandoned, not killed, so each gets a 25s deadline; on expiry the tool routes through a child for the rest of the session. JXA, AI, browser, audio and every write stay in children, where a hard kill exists.
+Most read-only tools run in-process (`MCPInProcessTools`): EventKit reads, Contacts reads, Notes reads, Mail reads (unless they ask for bodies, semantic search or previews), and Messages reads. They parse the same argv a child would get and call the same `AgentCommand.execute()`, so the two paths cannot drift. A blocking framework call can only be abandoned, not killed, so each gets a 25s deadline; on expiry the tool routes through a child for the rest of the session. JXA, AI, browser, audio and every write stay in children, where a hard kill exists.
+
+## The script budget is per command, never per process
+
+The under-MCP script budget is 55s measured from each `ScriptRunner.run` call. It is not process uptime: the stdio server is long-lived, and before pippin-nh3g the budget subtracted `ProcessTable.startTime(of: getpid())`, so after 55s of server idle every in-process call computed a negative budget and failed instantly with `timeout` before osascript started. The per-request deadlines are the runtime's job: 60s child kill, 25s in-process deadline with demote. `ScriptRunnerError.launchAborted` covers the rare pre-flight abort (budget already spent before the script starts); it keeps agent code `timeout` and `retry_after_seconds: 5`, but its message says nothing ran, instead of blaming Notes.app.
 
 ## Remote HTTP transport (`mcp-server --http`, `pippin remote`)
 

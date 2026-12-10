@@ -62,23 +62,48 @@ final class ScriptRunnerTests: XCTestCase {
         XCTAssertEqual(launchCalls, 0)
     }
 
-    func testBudgetIsClampedToWhatIsLeftOfTheMCPCommand() {
-        XCTAssertEqual(ScriptRunner.budget(requested: 90, underMCP: false, elapsed: 30), 90)
-        XCTAssertEqual(ScriptRunner.budget(requested: 90, underMCP: true, elapsed: 0), 55)
-        XCTAssertEqual(ScriptRunner.budget(requested: 35, underMCP: true, elapsed: 0), 35)
-        // A second script in the same command (reply reads, then sends) gets the remainder.
-        XCTAssertEqual(ScriptRunner.budget(requested: 45, underMCP: true, elapsed: 40), 15)
+    /// pippin-nh3g: a stdio MCP server runs its in-process tools in its own
+    /// long-lived process, so the old uptime-based "time already used" term
+    /// measured server uptime, not command time. After 55s of uptime every
+    /// call computed a negative budget and failed before osascript even
+    /// started, which NotesBridge reported as "Notes automation timed out.
+    /// Ensure Notes.app is running." Age this process like a server between
+    /// requests: the first call works, then idle past the whole 55s budget,
+    /// and the second call must still run.
+    func testSecondCommandAfterLongIdleStillRunsUnderMCP() throws {
+        XCTAssertEqual(try ScriptRunner.run("'first'", timeoutSeconds: 10, underMCP: true), "first")
+        Thread.sleep(forTimeInterval: 56) // more than mcpCommandBudgetSeconds
+        XCTAssertEqual(try ScriptRunner.run("'second'", timeoutSeconds: 10, underMCP: true), "second")
     }
 
-    func testSpentMCPBudgetTimesOutWithoutRunningTheScript() {
+    func testBudgetIsClampedToTheMCPCommandCeiling() {
+        XCTAssertEqual(ScriptRunner.budget(requested: 90, underMCP: false), 90)
+        XCTAssertEqual(ScriptRunner.budget(requested: 90, underMCP: true), 55)
+        XCTAssertEqual(ScriptRunner.budget(requested: 35, underMCP: true), 35)
+    }
+
+    func testSpentMCPBudgetAbortsBeforeRunningTheScript() {
         let path = NSTemporaryDirectory() + "pippin-runs-\(UUID().uuidString)"
-        XCTAssertLessThanOrEqual(ScriptRunner.budget(requested: 45, underMCP: true, elapsed: 3600), 0)
-        // The test runner has been up far less than an hour only in theory, so
-        // drive the guard through a zero-second request instead.
+        // The pre-flight guard has no clock of its own, so drive it through a
+        // zero-second request.
         XCTAssertThrowsError(try ScriptRunner.run(appendThenHang(path), timeoutSeconds: 0)) { err in
-            guard case ScriptRunnerError.timeout = err else { return XCTFail("Expected .timeout, got \(err)") }
+            guard case ScriptRunnerError.launchAborted = err else { return XCTFail("Expected .launchAborted, got \(err)") }
         }
         XCTAssertFalse(FileManager.default.fileExists(atPath: path))
+    }
+
+    /// The pre-flight guard fires before osascript starts, so nothing ran:
+    /// the error must say that, but its agent code must stay "timeout" so
+    /// existing retry logic and the exit-7 classification still match.
+    func testLaunchAbortedKeepsTheTimeoutAgentCodeAndAnHonestMessage() {
+        let error = AgentError.from(ScriptRunnerError.launchAborted(seconds: 0))
+        XCTAssertEqual(error.error.code, "timeout")
+        XCTAssertTrue(error.error.nextStep.retryable)
+        XCTAssertEqual(PippinExitCode.classify(error.error.code), 7)
+        XCTAssertTrue(
+            error.error.message.contains("nothing ran"),
+            "the message must say no script ran, got: \(error.error.message)"
+        )
     }
 
     // MARK: - Writes run once (pippin-z84j)
