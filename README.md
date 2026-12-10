@@ -22,7 +22,12 @@
 
 ---
 
-## What's new in 2.0.0
+## What's new in 2.1
+
+- **Richer reminders**: `pippin reminders create/edit` take `--repeat` (recurrence), `--alert` (alarms), `--timezone` and more; a date-only `--due` makes an all-day reminder. See the [CHANGELOG](CHANGELOG.md) for the full flag list.
+- **Easier for small models**: the skill, `docs/agent-integration.md` and `--help` now spell out the fallback order, common mistakes and worked examples.
+
+Also new in 2.0:
 
 - **MCP 2026-07-28 protocol** alongside the 2024-11-05 handshake: `server/discover`, `resultType` on every result, and cache hints on `tools/list`.
 - **Remote access** for cloud agents: `pippin remote setup` publishes an MCP server over Tailscale Funnel with OAuth sign-in typed in on the Mac, read-only by default ([docs/remote-access.md](docs/remote-access.md)).
