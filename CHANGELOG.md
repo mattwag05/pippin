@@ -9,6 +9,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-10
+
 ### Added
 
 - [feat] `pippin reminders create/edit` support recurrence (`--repeat`: daily, weekly, biweekly, monthly, yearly, weekdays, weekends, every N days|weeks|months|years, optional until date; needs a due date; `none` clears), alarms (`--alert`: 15m, 2h or 1d before the due date, or a date and time; repeatable and replacing existing alerts; `none` clears), time zones (`--timezone`, IANA name for the due time), and location alerts (`--location` with `--latitude`, `--longitude`, `--radius`, `--on`). The Reminders app shows an alarm's time as the reminder's date; its Early Reminder setting cannot be set. `pippin reminders edit` also gains `--append-notes`, and reminders list, show, search and the digest expose the new fields (recurrence, alerts, timeZone, location). Closes pippin-fchv, pippin-inhj, pippin-84xs, pippin-dqz8, pippin-mh5s.
@@ -1188,7 +1190,8 @@ Initial beta release. Single arm64 binary, human-readable text output, guided se
      so this is a stable end state, not a backlog item. Don't "fix" it by
      inventing links: check `git tag -l` for both endpoints first. -->
 
-[Unreleased]: https://github.com/mattwag05/pippin/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/mattwag05/pippin/compare/v2.1.0...HEAD
+[2.1.0]: https://github.com/mattwag05/pippin/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/mattwag05/pippin/compare/v1.1.0...v2.0.0
 [1.1.0]: https://github.com/mattwag05/pippin/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/mattwag05/pippin/compare/v1.0.0...v1.0.1
