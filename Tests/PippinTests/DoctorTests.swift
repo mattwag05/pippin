@@ -344,4 +344,78 @@ final class DoctorTests: XCTestCase {
         XCTAssertEqual(blocked.status, .fail)
         XCTAssertTrue(blocked.detail.contains("permission denied"), blocked.detail)
     }
+
+    // MARK: - Installed pippins (per-binary TCC grants, pippin-yvtv)
+
+    /// Two installs where one is ad-hoc signed: the row must fail, name both
+    /// copies, and point the remediation at the weak copy.
+    func testClassifyInstalledPippinsFlagsMismatchedTCCIdentity() {
+        let check = classifyInstalledPippins([
+            InstalledPippinCopy(
+                path: "/opt/homebrew/Cellar/pippin/2.0.0/bin/pippin",
+                inode: "48128538",
+                signingIdentity: "Authority=Developer ID Application: Example Developer (TEAMID1234)"
+            ),
+            InstalledPippinCopy(
+                path: "/Users/example/.local/bin/pippin",
+                inode: "48128732",
+                signingIdentity: "adhoc"
+            ),
+        ])
+        XCTAssertEqual(check.status, .fail, check.detail)
+        XCTAssertTrue(
+            check.detail.contains("/opt/homebrew/Cellar/pippin/2.0.0/bin/pippin"),
+            check.detail
+        )
+        XCTAssertTrue(check.detail.contains("/Users/example/.local/bin/pippin"), check.detail)
+        let hint = check.remediation?.humanHint ?? ""
+        XCTAssertTrue(hint.contains("/Users/example/.local/bin/pippin"), hint)
+        XCTAssertTrue(hint.contains("pippin permissions"), hint)
+    }
+
+    /// The live pippin-yvtv shape: two copies, both Developer ID, opposite grant
+    /// sets. The row must still fail: which grants apply depends on which copy
+    /// PATH resolves to, so a grant on one binary does not cover the other.
+    func testClassifyInstalledPippinsFlagsTwoCopiesWithSameIdentity() {
+        let identity = "Authority=Developer ID Application: Example Developer (TEAMID1234)"
+        let check = classifyInstalledPippins([
+            InstalledPippinCopy(path: "/opt/homebrew/bin/pippin", inode: "48128538", signingIdentity: identity),
+            InstalledPippinCopy(path: "/Users/example/.local/bin/pippin", inode: "48128732", signingIdentity: identity),
+        ])
+        XCTAssertEqual(check.status, .fail, check.detail)
+        XCTAssertTrue(check.detail.contains("each copy holds its own TCC grants"), check.detail)
+        let hint = check.remediation?.humanHint ?? ""
+        XCTAssertTrue(hint.contains("pippin permissions"), hint)
+        XCTAssertTrue(hint.contains("once for each copy"), hint)
+        XCTAssertFalse(hint.contains("PIPPIN_NO_DISCLAIM"), hint)
+    }
+
+    /// One install: the row stays green and names the binary with its inode,
+    /// marked as the copy this report is about.
+    func testClassifyInstalledPippinsIsOKOnSingleCopy() {
+        let check = classifyInstalledPippins(
+            [
+                InstalledPippinCopy(
+                    path: "/Users/example/.local/bin/pippin",
+                    inode: "48128732",
+                    signingIdentity: "Authority=Developer ID Application: Example Developer (TEAMID1234)"
+                ),
+            ],
+            runningPath: "/Users/example/.local/bin/pippin"
+        )
+        XCTAssertEqual(check.status, .ok, check.detail)
+        XCTAssertTrue(check.detail.contains("/Users/example/.local/bin/pippin"), check.detail)
+        XCTAssertTrue(check.detail.contains("48128732"), check.detail)
+        XCTAssertTrue(check.detail.contains("running"), check.detail)
+    }
+
+    /// pippin-yvtv wiring: the row must appear in the real check list so a
+    /// `pippin doctor` run names the binary it reports on.
+    func testDoctorIncludesInstalledPippinsCheck() {
+        let checks = Self.cachedChecks
+        XCTAssertTrue(
+            checks.contains { $0.name == "Installed pippins" },
+            "doctor must report which pippin binaries are installed; got: \(checks.map(\.name))"
+        )
+    }
 }
