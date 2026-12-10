@@ -188,7 +188,17 @@ public struct RemindersCommand: AsyncParsableCommand {
     public struct Create: AgentCommand {
         public static let configuration = CommandConfiguration(
             commandName: "create",
-            abstract: "Create a new reminder."
+            abstract: "Create a new reminder.",
+            discussion: """
+            The title is positional. A date-only --due is an all-day reminder.
+            --repeat needs a due date. --alert may be repeated. none clears a
+            field on edit.
+
+            Examples:
+                pippin reminders create "Pay rent" --due 2027-01-01 --repeat monthly
+                pippin reminders create "Call Sam" --due 2027-01-04T09:00 --timezone Asia/Tokyo --alert 1d
+                pippin reminders create "Return book" --location "Library" --latitude 39.33 --longitude -82.10 --on arrive
+            """
         )
 
         @Argument(help: "Reminder title.")
@@ -244,7 +254,17 @@ public struct RemindersCommand: AsyncParsableCommand {
     public struct Edit: AgentCommand {
         public static let configuration = CommandConfiguration(
             commandName: "edit",
-            abstract: "Edit an existing reminder."
+            abstract: "Edit an existing reminder.",
+            discussion: """
+            Only the flags you pass change. none clears a due date, URL,
+            repeat rule, alert or location. --alert replaces all existing
+            alerts. --append-notes adds a line; --notes replaces the notes.
+
+            Examples:
+                pippin reminders edit <id> --due 2027-02-01 --repeat weekly
+                pippin reminders edit <id> --append-notes "bring the form"
+                pippin reminders edit <id> --due none --repeat none
+            """
         )
 
         @Argument(help: "Reminder ID, or a unique prefix of at least 8 characters, to edit.")

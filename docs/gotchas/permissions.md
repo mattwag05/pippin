@@ -24,6 +24,14 @@ grant to the Homebrew Cellar binary does not cover `~/.local/bin/pippin` or an
 `.mcpb` copy). Add it via System Settings > Privacy & Security > Full Disk
 Access > + > Cmd-Shift-G <resolved pippin path> (pippin-dbz9).
 
+## What an agent does on `access_denied`
+
+1. Stop retrying: `next_step.retryable` is false.
+2. Run `pippin doctor` (MCP tool `doctor`) and read the failing rows. It names the pane and the resolved binary path to grant.
+3. Tell the user the `error.next_step.human_action` text. Only a person can grant Full Disk Access, Automation, Calendars, Reminders or Contacts.
+4. If doctor's Installed pippins row fails, two copies are installed with separate grants. Ask the user to keep one.
+5. Do not fall back to `osascript` to get around the denial. It needs its own grant and skips Pippin's safety controls.
+
 ## The "first use" trap (why priming exists)
 
 A `.notDetermined` EventKit/Contacts permission only prompts on first access. If
