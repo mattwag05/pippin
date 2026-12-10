@@ -32,6 +32,18 @@ struct Pippin: AsyncParsableCommand {
         return CommandConfiguration(
             commandName: "pippin",
             abstract: PippinVersion.tagline,
+            discussion: """
+            Output is always one JSON envelope: check `status`, then read
+            `data`. On an error, act on `error.code` and `error.next_step`.
+
+            Order of use: MCP tools first when a Pippin server is attached;
+            otherwise this CLI. On access_denied run `pippin doctor`, tell
+            the user what it reports, and stop. Use osascript only as a last
+            resort, because it skips Pippin's safety checks.
+
+            Sending mail needs --confirm (without it you get a preview).
+            Deleting needs --force (without it the command refuses).
+            """,
             version: "pippin \(PippinVersion.version)",
             subcommands: commands
         )

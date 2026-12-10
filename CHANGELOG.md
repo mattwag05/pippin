@@ -9,6 +9,13 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.1.1] - 2026-12-10
+
+### Changed
+
+- [docs] The consumer SKILL.md, docs/agent-integration.md and docs/gotchas/permissions.md now tell smaller models how to use Pippin: a "read this first" block, the fallback order (MCP, then CLI with `pippin doctor` on a denial, then osascript as a last resort), a common-mistakes table, defaults, a flag table for the 2.1.0 reminders options, a worked confirm-token example, and which edits can be undone.
+- [docs] `pippin --help`, `reminders create --help`, `reminders edit --help` and `doctor --help` gain examples and rules in their discussion text (no option or abstract text changed, so the CLI reference and MCP schemas are unchanged).
+
 ## [2.1.0] - 2026-12-10
 
 ### Added
@@ -1190,7 +1197,8 @@ Initial beta release. Single arm64 binary, human-readable text output, guided se
      so this is a stable end state, not a backlog item. Don't "fix" it by
      inventing links: check `git tag -l` for both endpoints first. -->
 
-[Unreleased]: https://github.com/mattwag05/pippin/compare/v2.1.0...HEAD
+[Unreleased]: https://github.com/mattwag05/pippin/compare/v2.1.1...HEAD
+[2.1.1]: https://github.com/mattwag05/pippin/compare/v2.1.0...v2.1.1
 [2.1.0]: https://github.com/mattwag05/pippin/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/mattwag05/pippin/compare/v1.1.0...v2.0.0
 [1.1.0]: https://github.com/mattwag05/pippin/compare/v1.0.1...v1.1.0

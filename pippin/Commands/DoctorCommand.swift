@@ -30,7 +30,14 @@ public struct DiagnosticCheck: Codable, Sendable {
 public struct DoctorCommand: AgentCommand {
     public static let configuration = CommandConfiguration(
         commandName: "doctor",
-        abstract: "Check system requirements and permissions."
+        abstract: "Check system requirements and permissions.",
+        discussion: """
+        Run this first when a command fails with access_denied. Read the
+        failing rows and `warnings`; a produced report exits 0 even when
+        checks fail (add --fail-on-failable to exit 1). The Installed
+        pippins row lists every installed copy and fails when there is more
+        than one, because each copy holds its own macOS grants.
+        """
     )
 
     @Flag(name: .long, help: "Add Mail bridge latency probes (ready/list/activity/search). Each runs against a 20s soft cap; slow probes warn, blown probes fail. Adds up to ~70s wall time on a problem vault.")
