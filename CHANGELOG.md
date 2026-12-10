@@ -9,6 +9,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- [chore] `scripts/check-version-sync.py` runs in `make ci`, `make ci-vm` and the Forgejo CI and fails when the README's "What's new in" heading, a SKILL.md `version:`, a plugin or `.mcpb` manifest version, or the newest CHANGELOG section no longer matches `pippin/Version.swift`. The README was still on 2.0.0 after 2.1.1 shipped; release skill step 3 now covers every version reference.
+- [docs] README "What's new" now covers 2.1 (reminders recurrence, alarms, time zones and the small-model docs pass) alongside 2.0.
+
 ## [2.1.1] - 2026-12-10
 
 ### Changed

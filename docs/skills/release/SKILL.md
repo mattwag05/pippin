@@ -32,9 +32,15 @@ Edit `pippin/Version.swift`: bump the version constant. Semantic versioning: pat
 - Add a new comparison link entry at the bottom: `[X.Y.Z]: https://github.com/mattwag05/pippin/compare/vPREV...vX.Y.Z`.
 - **Avoid duplicate version entries** in the comparison link table: these go stale silently.
 
-### 3. Update README.md (only if needed)
+### 3. Update README.md and every other version reference
 
-If new commands or subcommands shipped, add them to the README's command table or examples.
+`pippin/Version.swift` is the source of truth; nothing else follows it on its own, which is how the README was left saying 2.0.0 after 2.1.1 shipped.
+
+- README.md: change the "What's new in X.Y" heading and bullets to the release being cut (a patch release can keep the MAJOR.MINOR heading), and add any new commands or subcommands to the command table or examples.
+- Root `SKILL.md`: set the frontmatter `version:` to the new version (and update the body if the CLI surface changed).
+- Any `plugin.json` or `marketplace.json` in the repo, and `mcpb/manifest.json`, must be the new version or, for the manifest, the `0.0.0` placeholder (`scripts/build-mcpb.sh` stamps the real version at pack time).
+- Run `python3 scripts/check-version-sync.py`. It must print ✅ before you commit; `make ci` and the Forgejo CI run it too, so a stale reference fails the build. It checks only current references: leave old versions in CHANGELOG sections, archive docs and "since vX" prose alone.
+- Outside this repo (step 9c), the claude-plugins pippin plugin and its skill copy carry their own version references; update them in the same release.
 
 ### 4. Run tests
 
@@ -47,7 +53,7 @@ Must pass with 0 failures. If anything red, stop and fix before continuing.
 ### 5. Commit and tag
 
 ```bash
-git add pippin/Version.swift CHANGELOG.md README.md
+git add pippin/Version.swift CHANGELOG.md README.md SKILL.md
 git commit -m "chore: bump to vX.Y.Z"
 git tag -a vX.Y.Z -m "vX.Y.Z"
 ```
