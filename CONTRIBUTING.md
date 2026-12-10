@@ -42,9 +42,11 @@ python3 scripts/lint-detach-blocking.py --self-test
 python3 scripts/lint-detach-blocking.py
 python3 scripts/lint-paginated-emit.py --self-test
 python3 scripts/lint-paginated-emit.py
+python3 scripts/check-version-sync.py --self-test
+python3 scripts/check-version-sync.py
 ```
 
-`lint-detach-blocking.py` fails when an `async` function makes a blocking call (waiting on a process, a semaphore, a synchronous request) outside `detachBlocking { }`. `lint-paginated-emit.py` fails when a command hands a `Page` to `AgentResult(...)` or `.emit` instead of `.page` or `.emitPage`.
+`lint-detach-blocking.py` fails when an `async` function makes a blocking call (waiting on a process, a semaphore, a synchronous request) outside `detachBlocking { }`. `lint-paginated-emit.py` fails when a command hands a `Page` to `AgentResult(...)` or `.emit` instead of `.page` or `.emitPage`. `check-version-sync.py` fails when the root SKILL.md `version:`, the README's "What's new in X" heading, a plugin or `.mcpb` manifest version, or the newest CHANGELOG section disagrees with `pippin/Version.swift`.
 
 ### Commit-time formatting (optional)
 

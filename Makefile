@@ -52,6 +52,8 @@ ci:
 	python3 scripts/lint-detach-blocking.py
 	python3 scripts/lint-paginated-emit.py --self-test
 	python3 scripts/lint-paginated-emit.py
+	python3 scripts/check-version-sync.py --self-test
+	python3 scripts/check-version-sync.py
 
 # Full CI gate run inside an isolated, ephemeral macOS VM (Tart + Cirrus Xcode
 # image) — local parity with the macos-15 GitHub runner, zero hosted minutes,
