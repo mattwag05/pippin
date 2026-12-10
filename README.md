@@ -1,11 +1,8 @@
 <p align="center">
-  <img src="docs/AppIcon.jpg" alt="pippin" width="200" />
+  <img src="docs/social-preview.png" alt="Pippin: your Apple apps, one CLI away" width="720" />
 </p>
 
-<h1 align="center">pippin</h1>
-
 <p align="center">
-  <strong>Your Apple apps, one CLI away.</strong><br/>
   Headless automation for Mail, Calendar, Reminders, Notes, Contacts, Voice Memos, and more, built for AI agents.
 </p>
 
