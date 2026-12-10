@@ -20,7 +20,7 @@ ArgumentParser wraps thrown `ValidationError`s in non-public `CommandError`/`Val
 
 ## Binary path resolution
 
-`MCPServerRuntime.resolvePippinPath()` uses `CommandLine.arguments[0]` + `realpath` so the child is the exact same binary as the parent, not whatever `pippin` resolves to on `$PATH`. This matters when pippin is run via a symlink (Homebrew shim).
+`MCPServerRuntime.resolvePippinPath()` uses `CommandLine.arguments[0]` + `realpath` so the child is the exact same binary as the parent, not whatever `pippin` resolves to on `$PATH`. This matters when Pippin is run via a symlink (Homebrew shim).
 
 ## Hard timeout in `runChild` (60s default)
 

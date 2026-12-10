@@ -49,7 +49,7 @@ public struct AgentInfo: Codable, Sendable {
 public struct AgentInfoCommand: AgentCommand {
     public static let configuration = CommandConfiguration(
         commandName: "agent-info",
-        abstract: "Describe pippin's agent contract: version, formats, exit codes, tool count.",
+        abstract: "Describe Pippin's agent contract: version, formats, exit codes, tool count.",
         discussion: """
         A single discovery handshake for orchestrating agents: the structured \
         contract as an agent envelope. Complements `pippin mcp-server --list-tools`.

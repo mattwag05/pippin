@@ -1,6 +1,6 @@
 # Performance baseline and targets
 
-> **Baseline as of 2026-11-09** (M5 Pro, macOS 27.2, pippin 1.0.0-era build). Point-in-time snapshot; not regenerated on each release. [docs/competitive/results.md](competitive/results.md) owns the competitive numbers.
+> **Baseline as of 2026-11-09** (M5 Pro, macOS 27.2, Pippin 1.0.0-era build). Point-in-time snapshot; not regenerated on each release. [docs/competitive/results.md](competitive/results.md) owns the competitive numbers.
 
 How long the read-only commands an agent calls most take, what they should take, and what was changed to get there. Tracks pippin-a4dr (audit findings PERF-4, PERF-5, PERF-7).
 

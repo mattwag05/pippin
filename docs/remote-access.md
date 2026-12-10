@@ -1,18 +1,18 @@
 # Remote access: Claude Cowork, Claude Duet and claude.ai
 
-pippin runs on your Mac, because that is where Mail, Calendar and the rest live. Claude Code, Claude Desktop and Cowork sessions that run on your Mac start pippin directly (see [mcp-server.md](mcp-server.md)). Claude Duet, cloud Cowork sessions and claude.ai run on Anthropic's servers, so they need a URL that reaches your Mac. `pippin remote` sets that up.
+Pippin runs on your Mac, because that is where Mail, Calendar and the rest live. Claude Code, Claude Desktop and Cowork sessions that run on your Mac start Pippin directly (see [mcp-server.md](mcp-server.md)). Claude Duet, cloud Cowork sessions and claude.ai run on Anthropic's servers, so they need a URL that reaches your Mac. `pippin remote` sets that up.
 
-| Client | How it reaches pippin |
+| Client | How it reaches Pippin |
 |---|---|
 | Claude Code, Claude Desktop | Local: plugin, `.mcpb` extension or `claude mcp add` |
-| Cowork running on your Mac | Local: the pippin plugin or extension |
+| Cowork running on your Mac | Local: the Pippin plugin or extension |
 | Cowork in the cloud, Claude Duet, claude.ai, Claude mobile | Remote: `pippin remote setup` and a custom connector |
 
 ## What you need
 
-- pippin installed with `make install` or Homebrew, and `pippin permissions` answered once. macOS ties those permissions to the binary's path, and `brew upgrade` changes it, so Homebrew users run `pippin permissions` again after each upgrade. `make install` keeps one path.
+- Pippin installed with `make install` or Homebrew, and `pippin permissions` answered once. macOS ties those permissions to the binary's path, and `brew upgrade` changes it, so Homebrew users run `pippin permissions` again after each upgrade. `make install` keeps one path.
 - [Tailscale](https://tailscale.com) on the Mac, signed in. On the free plan you can turn on Funnel, which publishes one port of your Mac at an `https://<name>.ts.net` address. In the Tailscale admin console, turn on **MagicDNS** and **HTTPS certificates** (DNS page), and allow **Funnel** for this device (Access controls). The first `pippin remote setup` prints a link to that page if Funnel is still off.
-- Your Mac awake and online when Claude calls pippin. A sleeping Mac answers nothing.
+- Your Mac awake and online when Claude calls Pippin. A sleeping Mac answers nothing.
 
 ## Set it up
 
@@ -34,7 +34,7 @@ By default remote clients get the 45 read-only tools: they can read mail, events
 pippin remote setup --allow-writes
 ```
 
-Writes still go through pippin's [safety gate](safety-model.md): rate limits, the action log and undo apply, and sends and deletes need a second call with a confirm token. That token goes back to the same model, so it forces a preview but is not a human check: with `--allow-writes`, Claude can send mail without asking you on the Mac. Use it only if you trust the agent with that.
+Writes still go through Pippin's [safety gate](safety-model.md): rate limits, the action log and undo apply, and sends and deletes need a second call with a confirm token. That token goes back to the same model, so it forces a preview but is not a human check: with `--allow-writes`, Claude can send mail without asking you on the Mac. Use it only if you trust the agent with that.
 
 ## Manage it
 
@@ -51,13 +51,13 @@ pippin remote disable         # stop the server, turn Funnel off, disconnect eve
 Your Mac's data becomes reachable from the internet, so every layer assumes the URL is public.
 
 - **Approval on the Mac.** A client gets access only after someone types, into a dialog on this Mac, the random code that the sign-in page shows in the browser. A stranger who starts a sign-in sees the code but not your dialog, and you see the dialog but not their code, so a stray click cannot let them in. One sign-in can wait at a time, and a wrong code, a denial or a timeout blocks new ones for 30 seconds.
-- **Claude clients only, by default.** Sign-ins are accepted only from clients whose metadata lives on `claude.ai` or `claude.com`, and pippin fetches nothing from other hosts. `--client-hosts` adds others (`*` allows any public host).
+- **Claude clients only, by default.** Sign-ins are accepted only from clients whose metadata lives on `claude.ai` or `claude.com`, and Pippin fetches nothing from other hosts. `--client-hosts` adds others (`*` allows any public host).
 - **Standard OAuth.** Sign-in uses OAuth 2.1 with PKCE (S256), client identity from a Client ID Metadata Document fetched over HTTPS, and tokens bound to this server. Access tokens last one hour. Refresh tokens rotate on every use. Reusing an older one revokes the client; a second refresh with the token just replaced, within 30 seconds, is only refused, since Claude can refresh twice at once.
 - **Nothing reusable on disk.** `~/.config/pippin/remote-grants.json` (mode 0600) holds only SHA-256 hashes of tokens.
 - **Local only.** The server listens on 127.0.0.1. Only the tunnel reaches it, and the tunnel provides HTTPS.
 - **Read-only by default**, as above. `--apps` narrows the tool groups further.
 - **Request checks.** Requests addressed to another host name or sent from a web page (an `Origin` header) are refused, bodies are capped at 1 MB, and MCP headers must match the request body.
-- **Untrusted content.** Tool results that carry text written by other people are marked untrusted, as on every pippin transport ([mcp-server.md](mcp-server.md#untrusted-content)).
+- **Untrusted content.** Tool results that carry text written by other people are marked untrusted, as on every Pippin transport ([mcp-server.md](mcp-server.md#untrusted-content)).
 
 What it does not protect against: someone who can see your browser and type into your unlocked Mac, and a Claude account that is itself compromised. Revoke clients you no longer use.
 

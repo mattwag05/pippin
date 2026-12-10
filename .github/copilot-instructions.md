@@ -4,7 +4,7 @@ Pippin is a macOS CLI that bridges Apple's apps to automation: Mail, Calendar, R
 
 Read these instead of this file:
 
-- [README.md](../README.md): what pippin is, install, quick start.
+- [README.md](../README.md): what Pippin is, install, quick start.
 - [docs/architecture.md](../docs/architecture.md): how the parts fit, generated MCP surface, envelope.
 - [docs/cli-reference.md](../docs/cli-reference.md): every public command.
 - [docs/mcp-server.md](../docs/mcp-server.md): MCP wiring; pins the tool count.

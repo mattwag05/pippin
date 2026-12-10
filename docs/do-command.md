@@ -22,7 +22,7 @@ An unknown `--exclude-data` kind is refused with the valid list.
 
 ## How it decides
 
-The planner ([pippin/Planner/](../pippin/Planner/)) picks tools by the registry's own metadata, so every step is a command pippin itself exposes. A step that would read data you excluded is refused at planning time: each tool maps to the personal-data kinds it can touch, and a plan step is rejected when it needs a kind on the exclusion list.
+The planner ([pippin/Planner/](../pippin/Planner/)) picks tools by the registry's own metadata, so every step is a command Pippin itself exposes. A step that would read data you excluded is refused at planning time: each tool maps to the personal-data kinds it can touch, and a plan step is rejected when it needs a kind on the exclusion list.
 
 ## What it does not do
 

@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to pippin are documented here.
+All notable changes to Pippin are documented here.
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions follow [Semantic Versioning](https://semver.org/).
@@ -13,13 +13,15 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 - [fix] Full Disk Access remediation now names the resolved path of the running pippin binary (with the System Settings Cmd-Shift-G steps) instead of telling the user to grant "your terminal": since pippin re-execs as its own responsible process (pippin-0vr), the FDA grant for a bare binary is keyed on that path, so a grant to the Homebrew Cellar binary does not cover `~/.local/bin/pippin` or an `.mcpb` copy. Applies to the Messages and Voice Memos error hints, `next_step` text, the `access_denied` catalog entry, the Mail Envelope Index doctor detail, and docs/gotchas/permissions.md. Closes pippin-dbz9.
 
+- [docs] Product name is written Pippin in prose; lowercase pippin stays for commands, paths and identifiers.
+
 ## [2.0.0] - 2026-12-07
 
 ### Added
 
 - [feat] The MCP server speaks protocol 2026-07-28: it answers `server/discover`, puts `resultType` and server identity on every result, adds cache hints to `tools/list`, and rejects an unsupported `_meta` protocol version with error -32022. Clients on 2024-11-05 through 2025-11-25 still use `initialize`, which now agrees on the client's version instead of always answering 2024-11-05. Closes pippin-d8tc.
-- [feat] Claude Duet, cloud Cowork sessions and claude.ai can use pippin on your Mac: `pippin remote setup` runs `pippin mcp-server --http` and publishes it with Tailscale Funnel (or your own tunnel with `--public-url`). Clients sign in with OAuth, and each sign-in needs the code from the browser typed into a dialog on the Mac. Only Claude's clients may sign in unless you pass `--client-hosts`, and remote clients get read-only tools unless you pass `--allow-writes`. `pippin remote status`, `list`, `revoke` and `disable` manage access. See docs/remote-access.md. Closes pippin-naii, pippin-pb15.
-- [feat] Claude Desktop extension: `make mcpb` builds `pippin-<version>.mcpb`, which installs pippin in Claude Desktop with a double-click. Closes pippin-qoxs.
+- [feat] Claude Duet, cloud Cowork sessions and claude.ai can use Pippin on your Mac: `pippin remote setup` runs `pippin mcp-server --http` and publishes it with Tailscale Funnel (or your own tunnel with `--public-url`). Clients sign in with OAuth, and each sign-in needs the code from the browser typed into a dialog on the Mac. Only Claude's clients may sign in unless you pass `--client-hosts`, and remote clients get read-only tools unless you pass `--allow-writes`. `pippin remote status`, `list`, `revoke` and `disable` manage access. See docs/remote-access.md. Closes pippin-naii, pippin-pb15.
+- [feat] Claude Desktop extension: `make mcpb` builds `pippin-<version>.mcpb`, which installs Pippin in Claude Desktop with a double-click. Closes pippin-qoxs.
 
 ### Breaking
 
@@ -43,7 +45,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 ### Added
 
 - [feat] Mail scans on the Envelope Index path now record each sender's Message-ID domain in the sender baseline, so `mail list`/`search`/`activity` can flag a Message-ID domain change on a message you never opened. Existing baseline rows are never overwritten and a repeat scan writes nothing. Closes pippin-09ky.
-- [feat] `pippin job schedule --every <dur>|--cron "<m h dom mon dow>" -- <argv>`, `job schedules` and `job unschedule <id>` run a pippin command on a recurring schedule through one LaunchAgent per schedule. A fire that finds the previous one still running is recorded as a `skipped` job. `job run` gained `--wait` and `--schedule-id`. Closes pippin-jz1y.
+- [feat] `pippin job schedule --every <dur>|--cron "<m h dom mon dow>" -- <argv>`, `job schedules` and `job unschedule <id>` run a Pippin command on a recurring schedule through one LaunchAgent per schedule. A fire that finds the previous one still running is recorded as a `skipped` job. `job run` gained `--wait` and `--schedule-id`. Closes pippin-jz1y.
 - [feat] Experimental `apple` AI provider (`ai.provider: apple` or `--provider apple`) that runs Apple's on-device Foundation Models model. Triage, extract, injection scan, action extraction and smart-create get schema-guided JSON, so every reply parses and triage covers every message; a request over the model's 8,192-token context fails with `context_exceeded` naming the limit, and triage splits such a batch. `pippin doctor` reports whether the model can run. It stays experimental because its triage categories agreed with the OpenAI-compatible backend on 5 of 12 real messages. Closes pippin-npqt.
 
 ### Fixed
@@ -153,7 +155,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - [feat] `notes edit --dry-run` reports the title, current body length and resulting body length without writing, and every edit result now includes `previousBodyLength` and `newBodyLength`.
 - [bug] `notes edit` and `notes delete` refuse a note that is already in Recently Deleted (`note_in_trash`); a second delete used to purge it permanently. The check matches the English folder name only.
 - [bug] `notes create --folder` with a folder that does not exist now fails with `folder_not_found` instead of silently using the default folder.
-- [bug] Concurrent `notes create`/`edit`/`delete` calls from pippin are serialized, so parallel appends no longer overwrite each other. Closes pippin-bm9s.
+- [bug] Concurrent `notes create`/`edit`/`delete` calls from Pippin are serialized, so parallel appends no longer overwrite each other. Closes pippin-bm9s.
 - [bug] `memos delete` moves the audio file to the Trash before removing the recording, refuses while Voice Memos is running, and no longer matches wildcard or empty IDs. Closes pippin-cdv0.
 - [feat] `memos delete --dry-run` shows which recording an ID names without changing anything.
 - [bug] An MCP write that hits the 60s cap now returns `outcome_unknown` (not retryable, with a call that checks state) instead of a retryable `child_timed_out`, and the timeout kills the whole child process group so a stray `osascript` can no longer finish a send afterwards. Closes pippin-psba.
@@ -209,7 +211,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - [feat] The contact index caches progress when a scan runs out of time and resumes on the next call, so an address book too large for one call still ends up cached. A change to the address book discards partial work. Closes pippin-07tt.
 - [feat] `mail index` and `mail search --semantic` can use embeddings from any OpenAI-compatible `/v1/embeddings` endpoint, selected with `ai.embeddings` or `--provider`. Ollama remains the default. Closes pippin-edjh.
 - [feat] Memo transcription can use Apple's on-device SpeechAnalyzer, which needs macOS 26 or later and nothing installed, or any OpenAI-compatible `/v1/audio/transcriptions` endpoint, selected with `ai.transcription`. mlx-audio remains the default. Closes pippin-edjh.
-- [feat] `PIPPIN_CONFIG` points pippin at a different config file.
+- [feat] `PIPPIN_CONFIG` points Pippin at a different config file.
 
 ### Fixed
 
@@ -247,7 +249,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - [bug] Generic Mail `Application can't be found. (-2700)` failures are now diagnosed as automation-context or app-lookup failures rather than proof that Mail is not installed, while Envelope Index metadata access is reported separately. Closes pippin-v1ia.
 - [bug] Without the Envelope Index fast path (for example, without Full Disk Access), `mail list --unread` and large `mail list --limit` requests on one account no longer fail with `timeout` after about 20 seconds. A slow scan now stops at its soft time limit and returns the rows it found, marked `partial` when incomplete. Closes pippin-zzdd and pippin-9rf0.
 - [bug] `pippin doctor` now suggests `pippin mail accounts` to confirm Mail Automation. Unlike `pippin mail list`, which can succeed from the Envelope Index while Automation is broken, it always talks to Mail. Closes pippin-tu07.
-- [bug] Calendar, Reminders and Contacts permission errors now say the grant belongs to pippin itself at its installed path (grant it with `pippin permissions`). The launching app owns the grant only with `PIPPIN_NO_DISCLAIM=1` or when pippin cannot relaunch as its own process. Closes pippin-ds6c.
+- [bug] Calendar, Reminders and Contacts permission errors now say the grant belongs to Pippin itself at its installed path (grant it with `pippin permissions`). The launching app owns the grant only with `PIPPIN_NO_DISCLAIM=1` or when Pippin cannot relaunch as its own process. Closes pippin-ds6c.
 - [bug] `pippin doctor`'s Playwright check no longer runs npx. Within a time limit, it checks that the browser runtime can load `playwright` and that the WebKit browser is installed, then says which one is missing and how to install it. Closes pippin-eru6.
 
 ### Documentation
@@ -376,7 +378,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - [bug] `OllamaEmbeddingProvider` (mail semantic-search embeddings) now throws the same typed model-not-found error with `ollama pull` remediation as the completion provider, instead of a generic "HTTP 404": parity with the GitHub #22 fix. Closes pippin-050.
 - [bug] `mail list --before <date>` now emits a "scan window did not reach <date>" advisory when an empty result is caused by the newest-N scan window bottoming out before reaching the cutoff (rather than a genuine no-match). The hint names how far back the scan actually got and suggests a larger `--limit` or `mail search --before`, so an empty result is no longer ambiguous. `--after` is exempt (newest-first scanning makes an empty `--after` a true no-match). Closes pippin-xz6.
 - [bug] Contacts commands no longer hang indefinitely in non-interactive contexts (MCP server, background agents) when Contacts permission is undetermined: the contactsd XPC connection can block forever instead of failing there. `ContactsBridge` now fails fast with `access_denied` when no user can answer the prompt, matching Calendar/Reminders' existing pippin-0vr behavior; interactive first-use prompting is unchanged.
-- [bug] `notes delete` now actually removes a note from `notes list`/`show`/`search`. Apple Notes' `delete` only moves a note to the "Recently Deleted" folder (there is no scriptable hard-delete), but pippin enumerated every folder including trash, so a "deleted" note still resolved and still listed. The Recently Deleted folder is now excluded from list/show/search (and from `notes folders`); the note stays in trash and auto-purges after 30 days, exactly like the Notes UI. Closes pippin-cxd.
+- [bug] `notes delete` now actually removes a note from `notes list`/`show`/`search`. Apple Notes' `delete` only moves a note to the "Recently Deleted" folder (there is no scriptable hard-delete), but Pippin enumerated every folder including trash, so a "deleted" note still resolved and still listed. The Recently Deleted folder is now excluded from list/show/search (and from `notes folders`); the note stays in trash and auto-purges after 30 days, exactly like the Notes UI. Closes pippin-cxd.
 - [bug] The full `swift test` suite runs again: `CLIIntegrationTests`/`JobE2ETests` located the built binary by invoking a nested `swift build` that deadlocked on (or crashed against) the SwiftPM workspace lock held by the outer `swift test`, and a bare `ContactResolutionOptions()` init in a test fatalError'd the whole test binary on ArgumentParser property access, hiding every later suite. Binaries are now located lock-free via the xctest bundle's products dir (override: `PIPPIN_TEST_BINARY`), and the test constructs options via the parser. Closes pippin-eai.
 
 ### Changed
@@ -429,7 +431,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - [bug] Calendar event fetches are now bounded by a 15s wall-clock cap and surface a partial-results advisory, closing the last bridge that could hang indefinitely. `store.events(matching:)` is synchronous and could block forever on a wedged EventKit store; `calendar events/today/remaining/upcoming/agenda/search/conflicts` (and the digest's calendar section + smart-create conflict check) now run it on a bounded worker and, on timeout, return what they have plus a `Warning:` line (text/json) or envelope `warnings` entry (agent), matching the Reminders/Notes/Contacts/Mail soft-timeout pattern. Closes pippin-mgg.
-- [bug] Mail/Notes/Messages automation commands now fast-fail with `access_denied` (exit 4) instead of blocking to the soft-timeout when pippin isn't authorized to control the app via Automation. After pippin disclaims TCC responsibility it runs Apple Events under its own identity, so an un-granted MCP/background call previously hung ~22s per command (CLIIntegrationTests jumped 5s→94s). pippin now pre-checks `AEDeterminePermissionToAutomateTarget` before launching `osascript`: denied (or undetermined-and-unpromptable) returns immediately with a remediation pointing at the Automation pane, while an interactive terminal still surfaces the OS prompt on first call (self-healing). Closes pippin-qjf.
+- [bug] Mail/Notes/Messages automation commands now fast-fail with `access_denied` (exit 4) instead of blocking to the soft-timeout when Pippin isn't authorized to control the app via Automation. After Pippin disclaims TCC responsibility it runs Apple Events under its own identity, so an un-granted MCP/background call previously hung ~22s per command (CLIIntegrationTests jumped 5s→94s). Pippin now pre-checks `AEDeterminePermissionToAutomateTarget` before launching `osascript`: denied (or undetermined-and-unpromptable) returns immediately with a remediation pointing at the Automation pane, while an interactive terminal still surfaces the OS prompt on first call (self-healing). Closes pippin-qjf.
 
 ## [0.32.0] - 2026-06-09
 
@@ -443,17 +445,17 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- [bug] `messages show`/`messages search` now return message body text. Modern macOS leaves the `message.text` column NULL and stores the body in `attributedBody` as a typedstream (NSArchiver) blob, which pippin wasn't decoding, so `messages show` returned metadata with no text and `search` couldn't match recent messages. pippin now decodes `attributedBody` (via `NSUnarchiver` in a crash-safe ObjC shim) when `text` is empty, and `search` decode-scans recent attributedBody-only messages. Conversation last-message previews are decoded too. Closes pippin-cc1.
+- [bug] `messages show`/`messages search` now return message body text. Modern macOS leaves the `message.text` column NULL and stores the body in `attributedBody` as a typedstream (NSArchiver) blob, which Pippin wasn't decoding, so `messages show` returned metadata with no text and `search` couldn't match recent messages. Pippin now decodes `attributedBody` (via `NSUnarchiver` in a crash-safe ObjC shim) when `text` is empty, and `search` decode-scans recent attributedBody-only messages. Conversation last-message previews are decoded too. Closes pippin-cc1.
 
 ## [0.31.0] - 2026-06-09
 
 ### Changed
 
-- [feat] **pippin now runs as its own macOS TCC "responsible process."** At startup it re-execs itself disclaimed (via `responsibility_spawnattrs_setdisclaim`), so Reminders/Calendar/Contacts/Automation consent keys on pippin's own signed identity instead of whichever app launched it (Terminal, an agent gateway, launchd). This fixes agent/background callers being denied even though the same binary worked from a terminal: grant pippin **once** (interactively, `pippin permissions`) and it works under every launcher. **One-time migration:** because grants now attach to pippin's identity, existing permissions must be re-granted once after upgrading: run `pippin permissions` from a terminal and approve the prompts. Opt out with `PIPPIN_NO_DISCLAIM=1`. Closes pippin-0vr.
+- [feat] **Pippin now runs as its own macOS TCC "responsible process."** At startup it re-execs itself disclaimed (via `responsibility_spawnattrs_setdisclaim`), so Reminders/Calendar/Contacts/Automation consent keys on Pippin's own signed identity instead of whichever app launched it (Terminal, an agent gateway, launchd). This fixes agent/background callers being denied even though the same binary worked from a terminal: grant Pippin **once** (interactively, `pippin permissions`) and it works under every launcher. **One-time migration:** because grants now attach to Pippin's identity, existing permissions must be re-granted once after upgrading: run `pippin permissions` from a terminal and approve the prompts. Opt out with `PIPPIN_NO_DISCLAIM=1`. Closes pippin-0vr.
 
 ### Fixed
 
-- [bug] Reminders/Calendar commands no longer hang when access is `not_determined` in a non-interactive/background context: pippin only blocks on the TCC prompt when a user can actually answer it (interactive TTY, not MCP), otherwise it fails fast with `access_denied` + remediation. (pippin-0vr)
+- [bug] Reminders/Calendar commands no longer hang when access is `not_determined` in a non-interactive/background context: Pippin only blocks on the TCC prompt when a user can actually answer it (interactive TTY, not MCP), otherwise it fails fast with `access_denied` + remediation. (pippin-0vr)
 
 ## [0.30.0] - 2026-06-08
 
@@ -475,15 +477,15 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 - [build] Stable-identity code signing so macOS TCC permission grants persist across rebuilds/upgrades. SwiftPM ad-hoc/linker-signs by default: the code identity is the CDHash, which changes every build, so TCC orphaned the prior grant on every `make install` / `brew upgrade` (and the two install paths got separate grants). `make install`/`make release` and the Homebrew formula now run `scripts/sign.sh`, which signs with a Developer ID Application identity + a fixed `com.mattwag05.pippin` identifier (guarded: ad-hoc fallback when no identity is present, so CI/other machines still build). `pippin doctor` gained a **Code signing** row reporting whether grants will persist. Notarization is not required for TCC (only for distributing downloaded binaries to other Macs; `PIPPIN_SIGN_HARDENED=1` enables it). Closes pippin-xzu.
 - [feat] New `pippin permissions` command + proactive permission priming during `pippin init`, so each app integration's macOS privacy permission is resolved once (interactively) instead of being deferred to "first use", which silently fails when first use is a background agent (e.g. an agent LaunchAgent) that can't show a TCC dialog. Run interactively, `pippin permissions` triggers each promptable prompt up front (EventKit Reminders/Calendar, Contacts, and the Mail/Notes Automation prompt), then reports the status of all seven integrations including the two Full Disk Access ones (Voice Memos, Messages) that have no prompt and must be granted manually. Priming is automatically skipped when nothing can answer a dialog (under MCP, `--format agent|json`, a non-TTY pipe, or `--status`) where it's a pure read-only report (`[{integration, mechanism, state, promptable, detail, remediation?}]`). Re-runnable any time (e.g. after a macOS upgrade or reinstall resets TCC). Closes pippin-uu3, pippin-dkf.
-- [build] The pippin binary now embeds an Info.plist (`__TEXT,__info_plist`) with the EventKit/Contacts/AppleEvents usage-description strings and a stable bundle identifier. Without these, `requestFullAccess*` is unreliable (or crashes) outside an interactive terminal: the root cause behind background launches hitting unexpected/silent permission failures. Closes pippin-1zv.
+- [build] The Pippin binary now embeds an Info.plist (`__TEXT,__info_plist`) with the EventKit/Contacts/AppleEvents usage-description strings and a stable bundle identifier. Without these, `requestFullAccess*` is unreliable (or crashes) outside an interactive terminal: the root cause behind background launches hitting unexpected/silent permission failures. Closes pippin-1zv.
 
 ### Fixed
 
 - [bug] `pippin doctor` now checks **Messages** (Full Disk Access) access, which was previously uncovered, and the Calendar/Reminders/Contacts "not determined" rows now point at `pippin permissions` (the interactive grant) with full remediation instead of the misleading "grant on first use", which is exactly the path that silently fails for background agents. Closes pippin-0jx.
 
 - [bug] The Reminders/Calendar/Contacts permission remediation fix above now also applies in **human (non-agent) CLI mode**, not just `--format agent`. The interactive error path resolved its hint via the code-only catalog lookup, so `pippin reminders create …` with denied access still printed the Voice Memos "Full Disk Access" guidance under the (correct) Reminders error header. Agent and human paths now share one `RemediationCatalog.resolve(for:)` resolver: a regression test asserts they can't diverge again. Closes pippin-oxy.
-- [bug] Foreign/bridged errors (`NSError`, `URLError`, `CocoaError`) that reach the agent-mode envelope no longer emit a junk `error.code`. The code was derived by snake-casing `String(describing: error)`, which for these turns the whole error *sentence* into a per-instance string like `error _domain=_n_s_u_r_l_error_domain _code=-1001 "…"` in a field agents/MCP clients branch on. Such errors now collapse to a stable, classifiable `unknown_error` (exit code 5), while the human-readable detail is preserved in `error.message`. Typed pippin error codes are unchanged. Closes pippin-2tg.
-- [bug] Permission-denied errors for **Reminders**, **Calendar**, and **Contacts** now return the correct fix-it guidance. All three (and Voice Memos) derive the same agent error code `access_denied`, and the structured `remediation.human_hint` was looked up purely by that code, so a Reminders/Calendar/Contacts permission failure (e.g. an MCP `reminders_create` call from a background agent) was told to "grant **Full Disk Access** for **Voice Memos**", the wrong System Settings pane and wrong permission entirely. Each error now carries its own permission-specific remediation pointing at the right pane (Privacy & Security > Reminders/Calendars/Contacts), explaining that the grant attaches to the launching app (terminal or MCP/agent client) rather than the pippin binary, and noting that a background agent that can't show the first-use prompt should run `pippin <area> list` once interactively. The `access_denied` code is unchanged, so exit-code classification and MCP branching are unaffected. The `doctor` Calendar/Reminders/Contacts hints were updated to match. Closes pippin-ci2.
+- [bug] Foreign/bridged errors (`NSError`, `URLError`, `CocoaError`) that reach the agent-mode envelope no longer emit a junk `error.code`. The code was derived by snake-casing `String(describing: error)`, which for these turns the whole error *sentence* into a per-instance string like `error _domain=_n_s_u_r_l_error_domain _code=-1001 "…"` in a field agents/MCP clients branch on. Such errors now collapse to a stable, classifiable `unknown_error` (exit code 5), while the human-readable detail is preserved in `error.message`. Typed Pippin error codes are unchanged. Closes pippin-2tg.
+- [bug] Permission-denied errors for **Reminders**, **Calendar**, and **Contacts** now return the correct fix-it guidance. All three (and Voice Memos) derive the same agent error code `access_denied`, and the structured `remediation.human_hint` was looked up purely by that code, so a Reminders/Calendar/Contacts permission failure (e.g. an MCP `reminders_create` call from a background agent) was told to "grant **Full Disk Access** for **Voice Memos**", the wrong System Settings pane and wrong permission entirely. Each error now carries its own permission-specific remediation pointing at the right pane (Privacy & Security > Reminders/Calendars/Contacts), explaining that the grant attaches to the launching app (terminal or MCP/agent client) rather than the Pippin binary, and noting that a background agent that can't show the first-use prompt should run `pippin <area> list` once interactively. The `access_denied` code is unchanged, so exit-code classification and MCP branching are unaffected. The `doctor` Calendar/Reminders/Contacts hints were updated to match. Closes pippin-ci2.
 
 ## [0.28.0] - 2026-06-03
 
@@ -494,7 +496,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - [refactor] `AudioBridge.STTEntry` now carries its mlx-audio argument contract as a typed `STTContract` (`.generate`/`.legacy`) enum, set once by `resolveSTTEntry` where the entry point is chosen. `buildSTTArgs`/`transcribe` branch on `entry.contract` instead of re-deriving it by string-matching the executable path and prefix args at each call site: removing the duplicated string-match and making a future third contract a compile-checked change. No behavior change. Closes pippin-dzf.
-- [build] `doctor`'s mlx-audio probe now validates the STT CLI's argument contract, not just that it's importable and responds to `--help`. It captures `mlx_audio.stt.generate --help` and asserts every flag pippin will actually pass (`--model`, `--audio`, `--output-path`, `--format`) is advertised, failing with a named-flag remediation when one is missing. Previously the probe only checked `--help` exit 0, so a version skew that renamed or dropped a required flag (the class of break behind pippin-8ik) reported all-green while `memos transcribe`/`summarize`/`capture` failed. The expected-flag list is derived from the same `buildSTTArgs` the real invocation uses, so the probe and the call path can't drift. Closes pippin-xua.
+- [build] `doctor`'s mlx-audio probe now validates the STT CLI's argument contract, not just that it's importable and responds to `--help`. It captures `mlx_audio.stt.generate --help` and asserts every flag Pippin will actually pass (`--model`, `--audio`, `--output-path`, `--format`) is advertised, failing with a named-flag remediation when one is missing. Previously the probe only checked `--help` exit 0, so a version skew that renamed or dropped a required flag (the class of break behind pippin-8ik) reported all-green while `memos transcribe`/`summarize`/`capture` failed. The expected-flag list is derived from the same `buildSTTArgs` the real invocation uses, so the probe and the call path can't drift. Closes pippin-xua.
 
 ### Fixed
 
@@ -512,7 +514,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- [bug] Voice Memos transcription now works with mlx-audio 0.4.2. `memos transcribe`, `memos summarize`, and `memos capture` previously failed with an opaque `mlx_audio.stt.generate` usage error: pippin passed the pre-0.4.2 CLI shape (positional audio file, `--format text`, short model alias) but 0.4.2 requires a named `--audio` flag, a `--output-path` (the transcript is written there, not to stdout), `--format json`, and a full Hugging Face model id. pippin now builds the correct 0.4.2 argument vector, maps the `parakeet` alias to `mlx-community/parakeet-tdt-0.6b-v2`, reads the transcript from the output file, and treats a missing/empty output file as failure (0.4.2 exits 0 even on error). The legacy `mlx_audio.stt` path is preserved for pre-0.4.2 installs. Closes pippin-8ik.
+- [bug] Voice Memos transcription now works with mlx-audio 0.4.2. `memos transcribe`, `memos summarize`, and `memos capture` previously failed with an opaque `mlx_audio.stt.generate` usage error: Pippin passed the pre-0.4.2 CLI shape (positional audio file, `--format text`, short model alias) but 0.4.2 requires a named `--audio` flag, a `--output-path` (the transcript is written there, not to stdout), `--format json`, and a full Hugging Face model id. Pippin now builds the correct 0.4.2 argument vector, maps the `parakeet` alias to `mlx-community/parakeet-tdt-0.6b-v2`, reads the transcript from the output file, and treats a missing/empty output file as failure (0.4.2 exits 0 even on error). The legacy `mlx_audio.stt` path is preserved for pre-0.4.2 installs. Closes pippin-8ik.
 
 ### Added
 
@@ -524,7 +526,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 - [feat] Local mail body cache. `mail show` and `mail index` now read message bodies through a SQLite cache (`~/.config/pippin/mail-cache.db`) keyed by compound id, so the expensive per-message `msg.content()` IMAP download happens once. Repeat reads are ~75× faster (≈1.3s → ≈17ms in local testing) and `mail index` re-runs skip already-fetched bodies. New `mail cache stats|clear|warm` subcommands (`warm` pre-fetches recent bodies; `clear --older-than-days N` prunes) and a `mail show --no-cache` escape hatch. Read/unread state is never cached: `mail list`/`search` stay live. Closes pippin-e6m. (The bulk `list --preview` / `search --body` timeout path fetches bodies inside the JXA loop and needs a separate restructure: tracked as a follow-up.)
 - [feat] `mail list` now accepts `--fields` (and the `mail_list` MCP tool a `fields` arg) to project the output to chosen JSON keys, trimming agent token usage. Closes pippin-1k0.
-- [feat] `pippin agent-info`: a capability-probe command for orchestrating agents. One call returns pippin's contract as structured data (envelope v1): version, `schema_version`, output `formats`, the typed `exit_codes` map, `global_flags`, experimental-gate status, MCP `tool_count` (sourced from the tool registry so it can't drift from `mcp-server --list-tools`), and the visible top-level `commands`. Complements `mcp-server --list-tools`. Closes pippin-zgs.
+- [feat] `pippin agent-info`: a capability-probe command for orchestrating agents. One call returns Pippin's contract as structured data (envelope v1): version, `schema_version`, output `formats`, the typed `exit_codes` map, `global_flags`, experimental-gate status, MCP `tool_count` (sourced from the tool registry so it can't drift from `mcp-server --list-tools`), and the visible top-level `commands`. Complements `mcp-server --list-tools`. Closes pippin-zgs.
 - [feat] Typed process exit codes. On failure `pippin` now sets a distinct exit code derived from the envelope's `error.code` so a calling shell or agent can branch on the failure *class* without parsing JSON: `3` not-found, `4` auth/permission/config, `5` tool/bridge failure (default), `7` timeout/rate-limit, `2` usage/bad-input. Argument-parsing failures keep ArgumentParser's `64`. Applies in `--format agent` mode and to catalogued errors in text/json mode; the MCP server passes the code through verbatim. Documented in SKILL.md and docs/mcp-server.md. Closes pippin-y7y.
 
 ### Fixed
@@ -615,7 +617,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 ### Documentation
 
 - [docs] `docs/ROADMAP.md` rewritten: every one of the previous file's 13 listed roadmap items had landed and closed. Restructured into Deferred (3 explicitly-deferred beads) and Shipped (v0.16 → v0.22) sections.
-- [docs] `docs/mcp-server.md`: tool count refreshed (33 → 44, added the messages_*, mail_activity, memos_capture_to_reminders, digest tools). Known-consumers section updated: the agent gateway now drives pippin natively over stdio MCP rather than shelling out.
+- [docs] `docs/mcp-server.md`: tool count refreshed (33 → 44, added the messages_*, mail_activity, memos_capture_to_reminders, digest tools). Known-consumers section updated: the agent gateway now drives Pippin natively over stdio MCP rather than shelling out.
 - [docs] `README.md`: install URL no longer pin-points v0.14.2 specifically; replaced with a generic vX.Y.Z placeholder pointing at the Releases page.
 - [docs] `docs/agent-prompts/{review-and-ship,autonomous-audit}.md`: retired the Forgejo PR-creation flow (Forgejo retired 2026-04-17 in favor of GitHub canonical); replaced with `gh pr create`. Test-count baseline 831 → ~1648. Audit checklist gained a Concurrency section and codified envelope v1 + outcome.timedOut surfacing as AX contracts.
 - [docs] `docs/gotchas/swift.md`, new "Cooperative-thread blocking, use `detachBlocking`" section covering where the blocking lives, the mechanical fix, and the two recurring traps (mutable struct self-capture, captured-var test counters).
@@ -748,7 +750,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- [feat] `pippin mcp-server`: expose pippin as a Model Context Protocol server over stdio so Claude Code, Claude Desktop, Cursor, and other MCP-compatible clients can attach directly instead of shelling out to the CLI. Ships with 26 tools covering mail, calendar, reminders, contacts, notes, status, and doctor. Each `tools/call` spawns `pippin <cmd> --format agent` as a child process so the MCP path has perfect parity with the existing CLI path. See `docs/mcp-server.md` for wiring details.
+- [feat] `pippin mcp-server`: expose Pippin as a Model Context Protocol server over stdio so Claude Code, Claude Desktop, Cursor, and other MCP-compatible clients can attach directly instead of shelling out to the CLI. Ships with 26 tools covering mail, calendar, reminders, contacts, notes, status, and doctor. Each `tools/call` spawns `pippin <cmd> --format agent` as a child process so the MCP path has perfect parity with the existing CLI path. See `docs/mcp-server.md` for wiring details.
 
 ---
 
@@ -920,7 +922,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - `printAgentJSON<T: Encodable>()` helper in `AgentOutput.swift`: uses `JSONEncoder` with no formatting options (compact by default)
 - Agent mode for action results (create/edit/delete/complete/send/move/mark): same as `json` (already compact)
 - Agent mode for `notes show` uses `NoteAgentView`: excludes large HTML body, includes `plainText`, reducing token usage
-- Claude Code plugin at `~/.claude/plugins/pippin/`: skill that teaches Claude to use pippin for Apple app automation
+- Claude Code plugin at `~/.claude/plugins/pippin/`: skill that teaches Claude to use Pippin for Apple app automation
 
 ---
 

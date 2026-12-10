@@ -1,12 +1,12 @@
 # Jobs and schedules
 
-`pippin job` runs pippin commands in the background and on a schedule. Each job is a detached process. Its record and logs live under `~/.cache/pippin/jobs/<id>/`: `status.json`, `stdout.log` and `stderr.log`. The logs can tail mail and note text, so they are written owner-only (mode 0600), and the status file is replaced by an atomic rename so an interrupted write never leaves a half-written record.
+`pippin job` runs Pippin commands in the background and on a schedule. Each job is a detached process. Its record and logs live under `~/.cache/pippin/jobs/<id>/`: `status.json`, `stdout.log` and `stderr.log`. The logs can tail mail and note text, so they are written owner-only (mode 0600), and the status file is replaced by an atomic rename so an interrupted write never leaves a half-written record.
 
 ## Commands
 
 | Command | What it does |
 | --- | --- |
-| `pippin job run -- <argv>` | Fork a detached pippin sub-command and return a job_id immediately. |
+| `pippin job run -- <argv>` | Fork a detached Pippin sub-command and return a job_id immediately. |
 | `pippin job run --wait -- <argv>` | Stay in the foreground until the job ends, then print its final record. |
 | `pippin job show <id> [--tail <bytes>]` | Status plus stdout and stderr tails (default 4096 bytes). The id resolves by unambiguous prefix. |
 | `pippin job list [--limit N] [--status <s>]` | Recent jobs, default 20, filtered by `running`, `done`, `error`, `killed` or `skipped`. |

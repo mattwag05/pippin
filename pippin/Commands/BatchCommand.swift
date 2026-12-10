@@ -9,7 +9,7 @@ import Foundation
 public struct BatchCommand: AgentCommand {
     public static let configuration = CommandConfiguration(
         commandName: "batch",
-        abstract: "Execute multiple pippin commands concurrently from a JSON array.",
+        abstract: "Execute multiple Pippin commands concurrently from a JSON array.",
         discussion: """
         Reads a JSON array of `{cmd, args}` entries from stdin (or from --entries / --input),
         runs each as a child `pippin` process with `--format agent`, and returns an array

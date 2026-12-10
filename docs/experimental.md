@@ -7,7 +7,7 @@ PIPPIN_EXPERIMENTAL=1 pippin audio speak --text "hello"
 PIPPIN_EXPERIMENTAL=1 pippin browser open --url https://example.com
 ```
 
-These commands are experiments. They have narrower test coverage than the rest of pippin and may change or be removed without a deprecation cycle. [cli-reference.md](cli-reference.md) lists only the public surface, so they are absent there too.
+These commands are experiments. They have narrower test coverage than the rest of Pippin and may change or be removed without a deprecation cycle. [cli-reference.md](cli-reference.md) lists only the public surface, so they are absent there too.
 
 ## audio
 

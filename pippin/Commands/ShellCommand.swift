@@ -223,7 +223,7 @@ public struct ShellCommand: AsyncParsableCommand {
             ("context", "Show session context"),
             ("history", "Show command history"),
             ("help", "Show this help"),
-            ("version", "Show pippin version"),
+            ("version", "Show Pippin version"),
             ("quit", "Exit the REPL (also: exit, Ctrl-D)"),
         ]
 

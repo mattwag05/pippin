@@ -1,4 +1,4 @@
-# The pippin contract
+# The Pippin contract
 
 What an agent or script may rely on, how it is versioned, and which test holds each statement. The tests named here live in `Tests/PippinTests/Contract/` unless a path says otherwise. A statement with no test is listed under "Not enforced by a test" at the end.
 
@@ -109,7 +109,7 @@ The first run rewrites the generated files, the second confirms they are stable.
 
 ## Semantic versioning
 
-pippin follows semver for everything under "What is covered".
+Pippin follows semver for everything under "What is covered".
 
 Breaking, so it needs a major release, and for the envelope a new `v` and schema directory:
 

@@ -26,8 +26,8 @@ The Messages exclude list applies in both worlds and predates the gate. `message
 - **An agent with a shell.** Anything that can run `pippin` directly, or `osascript`, bypasses every control here. These controls bound an agent whose only route to your data is the MCP server.
 - **A token is not human approval.** The agent that receives a confirm token can send it straight back. The token forces a two-step commit, bound to the exact arguments and preceded by a preview, and it gives the host application a defined point at which to ask a person. Whether a person is asked is up to the host.
 - **The policy file is not protected from the agent's user account.** It is a file in your home directory. A process running as you can edit it. The MCP server offers no tool that writes it.
-- **The log is not tamper proof.** It is opened append-only and is mode 0600, so pippin never rewrites a line and other users cannot read it. A process running as you can still edit or delete the file. Nothing signs or chains the lines.
-- **Prompt injection.** Results that hold other people's text are marked untrusted (section 7), and the server tells the client to treat it as data. The marker is a label. Whether the model obeys it is not something pippin can enforce.
+- **The log is not tamper proof.** It is opened append-only and is mode 0600, so Pippin never rewrites a line and other users cannot read it. A process running as you can still edit or delete the file. Nothing signs or chains the lines.
+- **Prompt injection.** Results that hold other people's text are marked untrusted (section 7), and the server tells the client to treat it as data. The marker is a label. Whether the model obeys it is not something Pippin can enforce.
 - **Rate limit races.** Two MCP servers acting in the same instant can each count one call and lose the other's. The limit is a brake, not an exact quota.
 
 ## 1. Policy file
@@ -144,7 +144,7 @@ The script tests are in `Tests/PippinTests/MailMessageScriptBehaviorTests.swift`
 - Before running the inverse, undo reads the target again and compares a hash of the fields the action set with their hash right after the action. If they differ it refuses with `undo_target_changed`. `UndoTests.testUndoRefusesWhenTheTargetChangedSinceTheAction`. For mail the inverse carries `--expect-message-id`, so the script that writes also checks the message's identity; the read state itself is not compared.
 - An action is undone at most once. `UndoTests.testUndoRemindersCompleteUncompletes`
 - Sends, deletes, creates and tools with no defined inverse are labeled `supported: false` with a reason, and undo returns `undo_not_supported`. `UndoTests.testIrreversibleActionsSayWhy`
-- Cases that are not undoable although the tool is: a call that changed nothing (`UndoTests.testCompletingAnAlreadyCompletedReminderIsNotUndoable`, `UndoTests.testAMarkThatChangedNothingIsNotUndoable`); a field that was empty and that pippin cannot clear, such as a due date or url (`UndoTests.testAFieldPippinCannotClearMakesTheEditNotUndoable`); a recurring event, or an edit that sets `span`, `occurrence`, `alert` or all-day (`UndoTests.testRecurringAndSeriesCalendarEditsAreNotUndoable`); a contact that had zero or several emails or phones, because `contacts edit` replaces them all with one (`UndoTests.testReplacingSeveralAddressesIsNotUndoable`); a message with no Message-ID (`UndoTests.testAMoveWithNoMessageIDIsNotUndoable`); a note body over 200,000 bytes (`UndoTests.testAVeryLargeNoteBodyIsNotUndoable`).
+- Cases that are not undoable although the tool is: a call that changed nothing (`UndoTests.testCompletingAnAlreadyCompletedReminderIsNotUndoable`, `UndoTests.testAMarkThatChangedNothingIsNotUndoable`); a field that was empty and that Pippin cannot clear, such as a due date or url (`UndoTests.testAFieldPippinCannotClearMakesTheEditNotUndoable`); a recurring event, or an edit that sets `span`, `occurrence`, `alert` or all-day (`UndoTests.testRecurringAndSeriesCalendarEditsAreNotUndoable`); a contact that had zero or several emails or phones, because `contacts edit` replaces them all with one (`UndoTests.testReplacingSeveralAddressesIsNotUndoable`); a message with no Message-ID (`UndoTests.testAMoveWithNoMessageIDIsNotUndoable`); a note body over 200,000 bytes (`UndoTests.testAVeryLargeNoteBodyIsNotUndoable`).
 - An unknown id is `action_not_found`. A failed inverse is `undo_failed` and leaves the action undoable. `UndoTests.testUnknownActionIdIsATypedError`, `UndoTests.testAFailedInverseIsReportedAndTheActionStaysUndoable`
 - An undo cannot itself be undone.
 
@@ -169,7 +169,7 @@ The stored result is the tool's full answer, so `idempotency.json` can hold what
 
 ## 7. Untrusted content
 
-A result that holds text pippin did not write carries two extra top-level fields in its envelope:
+A result that holds text Pippin did not write carries two extra top-level fields in its envelope:
 
 ```json
 {"v":4,"status":"ok","duration_ms":12,"data":[...],"content_trust":"untrusted","untrusted_fields":["data[].subject","data[].from","data[].body"]}

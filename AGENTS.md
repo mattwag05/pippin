@@ -1,6 +1,6 @@
 # Agent instructions
 
-pippin is a macOS command line tool that automates Apple's apps for AI agents: Mail, Calendar, Reminders, Contacts, Notes, Voice Memos and Messages. One CLI and one MCP server sit behind a strict JSON contract and a safety model that gates every write.
+Pippin is a macOS command line tool that automates Apple's apps for AI agents: Mail, Calendar, Reminders, Contacts, Notes, Voice Memos and Messages. One CLI and one MCP server sit behind a strict JSON contract and a safety model that gates every write.
 
 ## Read first
 
@@ -33,4 +33,4 @@ You need an arm64 Mac on macOS 15 or later and Xcode 16 or later. To iterate on 
 
 Work one item at a time: reproduce, fix, check, commit. Issues are tracked with Beads (`bd ready`, `bd create`); see "Issue tracking with Beads" in [CONTRIBUTING.md](CONTRIBUTING.md) and mention the bead id in the commit or CHANGELOG line.
 
-Agents calling pippin as an MCP client should read [docs/agent-integration.md](docs/agent-integration.md). Agents working on the code should also read [docs/agents/workflow-bindings.md](docs/agents/workflow-bindings.md).
+Agents calling Pippin as an MCP client should read [docs/agent-integration.md](docs/agent-integration.md). Agents working on the code should also read [docs/agents/workflow-bindings.md](docs/agents/workflow-bindings.md).

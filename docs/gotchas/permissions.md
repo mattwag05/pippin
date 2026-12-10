@@ -1,12 +1,12 @@
 # Gotchas: macOS permissions (TCC)
 
-Hard-won notes on how pippin obtains and keeps macOS privacy permissions. Load
+Hard-won notes on how Pippin obtains and keeps macOS privacy permissions. Load
 when touching `pippin/Permissions/`, the `init`/`permissions`/`doctor` commands,
 or any bridge's `ensureAccess()`.
 
 ## The mechanisms differ per integration
 
-| Integration | Mechanism | System Settings pane | Promptable by pippin? |
+| Integration | Mechanism | System Settings pane | Promptable by Pippin? |
 |-------------|-----------|----------------------|-----------------------|
 | Reminders | EventKit `.reminder` | Reminders | Yes: `requestFullAccessToReminders()` |
 | Calendar | EventKit `.event` | Calendars | Yes: `requestFullAccessToEvents()` |
@@ -41,7 +41,7 @@ shouldPrime` gates this to interactive TTY / not-MCP / not-structured-output ,
 so the request is unreliable (or crashes) outside an interactive terminal. We
 embed `pippin-entry/Info.plist` into the binary's `__TEXT,__info_plist` section
 via linker `-sectcreate` flags in `Package.swift` (`.unsafeFlags`: fine because
-pippin is never a versioned library dependency). Verify after a build:
+Pippin is never a versioned library dependency). Verify after a build:
 
 ```bash
 otool -s __TEXT __info_plist "$(swift build -c release --show-bin-path)/pippin"
@@ -112,10 +112,10 @@ across both install paths. `scripts/sign.sh` does this; `make install` /
 
 ### The responsible-process caveat applies to EventKit/Contacts too (pippin-0vr)
 
-**TCC associates consent with the *responsible (launching) process*, not pippin's
+**TCC associates consent with the *responsible (launching) process*, not Pippin's
 own binary**: for EventKit (Reminders/Calendar), Contacts, Full Disk Access, AND
-Apple Events. So a grant approved while pippin runs under **Terminal** does **not**
-transfer to pippin spawned by a **background agent / MCP gateway** (e.g. an agent gateway
+Apple Events. So a grant approved while Pippin runs under **Terminal** does **not**
+transfer to Pippin spawned by a **background agent / MCP gateway** (e.g. an agent gateway
 whose responsible process is its own LaunchAgent): that's a different
 launcher, so the call is denied. Observed 2026-06-08: `pippin permissions --status`
 on the Developer-ID-signed binary reports Reminders `not_determined` from a
@@ -124,26 +124,26 @@ non-Terminal launcher while Terminal has a working grant.
 What signing *does* buy: a stable code identity so TCC doesn't re-prompt when the
 binary's hash changes on rebuild/upgrade **under the same launcher** (and so the
 two install paths share a grant). It does **not** make one launcher's grant apply
-to another. (Earlier wording here claimed EventKit keys on pippin's own identity ,
-that was wrong; pippin's user-facing remediation, which says the grant attaches to
+to another. (Earlier wording here claimed EventKit keys on Pippin's own identity ,
+that was wrong; Pippin's user-facing remediation, which says the grant attaches to
 the launching app, is the accurate description.)
 
-**Resolution (pippin-0vr): pippin disclaims responsibility for itself.** As of
-v0.31.0 pippin re-execs itself at startup with
+**Resolution (pippin-0vr): Pippin disclaims responsibility for itself.** As of
+v0.31.0 Pippin re-execs itself at startup with
 `responsibility_spawnattrs_setdisclaim` (a private SPI resolved via `dlsym`;
 `CDisclaimSpawn` C target + `DisclaimRespawn` + the `becomeOwnResponsibleProcess()`
 call in `@main`). The re-exec'd process is its own responsible process, so TCC keys
-consent on pippin's own code identity (`com.mattwag05.pippin`) regardless of
-launcher. **Grant pippin once and it works under Terminal, Codex, an agent
+consent on Pippin's own code identity (`com.mattwag05.pippin`) regardless of
+launcher. **Grant Pippin once and it works under Terminal, Codex, an agent
 gateway, launchd: everywhere.** Notes:
 
 - One disclaim per process tree: the child sets `PIPPIN_DISCLAIMED=1`, so the MCP
-  server's per-tool-call children inherit pippin's responsibility (no per-call
+  server's per-tool-call children inherit Pippin's responsibility (no per-call
   re-exec). Opt out with `PIPPIN_NO_DISCLAIM=1`.
 - The re-exec inherits argv/stdio/environ and forwards termination signals, so it
   is transparent to terminals and the MCP JSON-RPC pipe. ~one extra process
   startup per *direct* CLI invocation (not per MCP tool call).
-- **One-time migration cost:** because consent now attaches to pippin's identity
+- **One-time migration cost:** because consent now attaches to Pippin's identity
   (not the launcher's), every permission must be re-granted once after upgrading ,
   run `pippin permissions` from a terminal and approve. Until then, EventKit
   commands fail fast (see below) and Mail/Notes **Automation** calls fail fast as
@@ -153,5 +153,5 @@ gateway, launchd: everywhere.** Notes:
 - Bridges only block on `requestFullAccess*` when a user can answer the dialog
   (`PermissionPriming.canRequestAccess()` = interactive TTY && not MCP); otherwise
   they throw `accessDenied` immediately instead of hanging on an un-showable prompt
- : now the common path, since a disclaimed pippin sees its own `.notDetermined`
+ : now the common path, since a disclaimed Pippin sees its own `.notDetermined`
   status under background launchers.

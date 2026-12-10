@@ -89,17 +89,17 @@ Not listed here: `audio` and `browser` (registered only with `PIPPIN_EXPERIMENTA
 | `pippin init` | Guided first-run setup for permissions and dependencies. |
 | `pippin permissions` | Grant (interactively) and report macOS permissions for each app integration. |
 | `pippin completions` | Generate shell completion scripts. |
-| `pippin agent-info` | Describe pippin's agent contract: version, formats, exit codes, tool count. |
+| `pippin agent-info` | Describe Pippin's agent contract: version, formats, exit codes, tool count. |
 | `pippin shell` | Start an interactive REPL session. |
-| `pippin mcp-server` | Run pippin as an MCP server over stdio. |
+| `pippin mcp-server` | Run Pippin as an MCP server over stdio. |
 | `pippin remote setup` | Start the HTTPS MCP server for cloud clients and print its URL. |
 | `pippin remote status` | Show the remote URL, whether the server runs, and how many clients are connected. |
 | `pippin remote list` | List remote clients you approved. |
 | `pippin remote revoke` | Disconnect a remote client; it must sign in and be approved again. |
 | `pippin remote disable` | Stop the server, turn off Funnel if setup turned it on, and disconnect every client. |
-| `pippin batch` | Execute multiple pippin commands concurrently from a JSON array. |
-| `pippin job run` | Fork a detached pippin sub-command; returns a job_id immediately. |
-| `pippin job schedule` | Run a pippin command on a recurring schedule (a LaunchAgent that starts `job run`). |
+| `pippin batch` | Execute multiple Pippin commands concurrently from a JSON array. |
+| `pippin job run` | Fork a detached Pippin sub-command; returns a job_id immediately. |
+| `pippin job schedule` | Run a Pippin command on a recurring schedule (a LaunchAgent that starts `job run`). |
 | `pippin job schedules` | List recurring schedules with the status of their last run. |
 | `pippin job unschedule` | Remove a recurring schedule (unloads and deletes its LaunchAgent). |
 | `pippin job show` | Show a job's status + stdout/stderr tails. |
@@ -107,7 +107,7 @@ Not listed here: `audio` and `browser` (registered only with `PIPPIN_EXPERIMENTA
 | `pippin job wait` | Block until a job reaches a terminal state, then print its status. |
 | `pippin job logs` | Print a job's stdout/stderr; --stream to tail until terminal. |
 | `pippin job gc` | Prune terminal jobs older than --older-than (default: 7d). |
-| `pippin do` | Plan and execute pippin tool calls for a natural-language intent. |
+| `pippin do` | Plan and execute Pippin tool calls for a natural-language intent. |
 | `pippin policy show` | Show the effective rule (allow, deny, confirm) and rate limit for every MCP tool. Read-only. |
 | `pippin log` | List actions the MCP server ran or refused, newest first. |
 | `pippin undo` | Reverse a logged action by its id (from `pippin log`), where it can be reversed. |

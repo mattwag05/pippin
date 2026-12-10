@@ -4,7 +4,7 @@
 
 Do not open a public issue with exploit details.
 
-Use the repository's private vulnerability report (the "Security" tab on GitHub, or the equivalent private report on the Forgejo instance that hosts the canonical repository). If the repository does not offer one, open a public issue that says only "I have a security report" and ask for a private channel. Include the pippin version (`pippin --version`), your macOS version, and the steps to reproduce.
+Use the repository's private vulnerability report (the "Security" tab on GitHub, or the equivalent private report on the Forgejo instance that hosts the canonical repository). If the repository does not offer one, open a public issue that says only "I have a security report" and ask for a private channel. Include the Pippin version (`pippin --version`), your macOS version, and the steps to reproduce.
 
 This project has no published security email address.
 
@@ -29,7 +29,7 @@ Pippin lets an AI agent read and change your Mail, Messages, Notes, Contacts, Ca
 | You, the human user | Trusted. You write the policy file and approve sends and deletes. |
 | The agent and the MCP client | Not trusted to act alone on writes. It may be confused, looping or manipulated. |
 | Text read from apps (a mail body, a note, a message, an event title) | Untrusted. Anyone can put text there. |
-| The local machine and your user account | Trusted. A process running as you can edit pippin's files. |
+| The local machine and your user account | Trusted. A process running as you can edit Pippin's files. |
 
 ### Threats and controls
 
@@ -50,7 +50,7 @@ Pippin lets an AI agent read and change your Mail, Messages, Notes, Contacts, Ca
 - **An agent with shell access.** Anything that can run `pippin` or `osascript` directly bypasses the MCP gate. The plain CLI has no policy file, no confirm tokens, no rate limits and no action log. It keeps only the gates it had before (`--confirm` on sends, `--force` on deletes, the Messages autonomous-send gate and the Messages audit log).
 - **A confirm token is not proof of human approval.** The agent that receives a token can send it straight back. This includes remote clients under `pippin remote setup --allow-writes`. The token forces a preview and a second call. Whether a person is asked is up to the MCP client.
 - **The action log is append-only by convention, not tamper-proof.** Nothing signs or chains its lines. A process running as you can edit or delete it, and can edit `policy.json`.
-- **Prompt injection itself.** The untrusted marker is a label. Whether a model obeys it is outside pippin's control.
+- **Prompt injection itself.** The untrusted marker is a label. Whether a model obeys it is outside Pippin's control.
 - **Rate limit races.** Two MCP servers acting at the same instant can each count one call and lose the other's.
 - **Undo limits.** Sends, deletes and creates cannot be undone. The seven edit inverses have only been run against fakes, not live apps (see "Not verified live" in the safety model).
 - **Someone who can see your browser and type into your unlocked Mac, or a compromised Claude account.** Either can get a remote token. `pippin remote list` shows approved clients and `pippin remote revoke` removes them.
@@ -58,9 +58,9 @@ Pippin lets an AI agent read and change your Mail, Messages, Notes, Contacts, Ca
 
 ## Data handling
 
-Everything runs on your machine. Pippin has no hosted service and no account. `pippin remote setup` (off by default) publishes an OAuth-protected MCP endpoint on this Mac through a tunnel you choose; see [remote-access.md](docs/remote-access.md). The only network code in the Swift source is the AI provider and embedding clients (`pippin/AIProvider/`, `pippin/MailAIBridge/EmbeddingProvider.swift`), the `doctor` checks that probe the configured provider, and the experimental `browser fetch` command. Helper processes pippin starts are separate programs with their own behavior: `mlx-audio` may download model weights on first use, and the experimental browser runs Playwright.
+Everything runs on your machine. Pippin has no hosted service and no account. `pippin remote setup` (off by default) publishes an OAuth-protected MCP endpoint on this Mac through a tunnel you choose; see [remote-access.md](docs/remote-access.md). The only network code in the Swift source is the AI provider and embedding clients (`pippin/AIProvider/`, `pippin/MailAIBridge/EmbeddingProvider.swift`), the `doctor` checks that probe the configured provider, and the experimental `browser fetch` command. Helper processes Pippin starts are separate programs with their own behavior: `mlx-audio` may download model weights on first use, and the experimental browser runs Playwright.
 
-### Files pippin writes
+### Files Pippin writes
 
 Paths are verified in the source; the file named in each row defines the location.
 

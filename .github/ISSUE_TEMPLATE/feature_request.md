@@ -1,6 +1,6 @@
 ---
 name: Feature request
-about: Suggest a capability for agents using pippin
+about: Suggest a capability for agents using Pippin
 labels: enhancement
 ---
 

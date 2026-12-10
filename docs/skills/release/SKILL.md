@@ -1,6 +1,6 @@
 ---
 name: pippin-release
-description: Cut a new pippin release: bump version, tag, push, build and notarize the tarball, publish releases with the .mcpb asset, update the Homebrew tap, verify both installs. Use when the user says "release vX.Y.Z", "ship pippin", "cut a release", or "bump pippin".
+description: Cut a new Pippin release: bump version, tag, push, build and notarize the tarball, publish releases with the .mcpb asset, update the Homebrew tap, verify both installs. Use when the user says "release vX.Y.Z", "ship Pippin", "cut a release", or "bump Pippin".
 ---
 
 # Pippin Release
@@ -9,7 +9,7 @@ Prescriptive end-to-end release procedure. Every step matters; skipping the tap 
 
 ## When to invoke
 
-User says: "release pippin", "ship vX.Y.Z", "cut a release", "bump pippin to X.Y.Z", or anything equivalent. Confirm the target version with the user before starting if not specified.
+User says: "release Pippin", "ship vX.Y.Z", "cut a release", "bump Pippin to X.Y.Z", or anything equivalent. Confirm the target version with the user before starting if not specified.
 
 ## Preconditions
 
@@ -158,7 +158,7 @@ The claude-plugins `pippin` plugin's `.mcp.json` uses bare `pippin`, so the shad
 - **GitHub release missing after a tag push**: there is no GitHub `release.yml` workflow (disabled pippin-6qi, then deleted), so a tag push never auto-creates the GitHub release. This is expected: publishing it locally is **step 6**, not a recovery action. If you skipped it, run the `make tarball` + `gh release create` recipe in step 6.
 - **Tap push rejected**: someone else updated the tap. `cd /opt/homebrew/Library/Taps/mattwag05/homebrew-tap && git pull --rebase && git push`.
 - **`brew upgrade` says "already up to date"**: `brew update` first, then retry.
-- **`brew upgrade`/`reinstall` fails `build.rb ... exited with 1` (Homebrew 6.0.x tap-trust)**: Homebrew 6.0 added a global tap-trust gate whose in-sandbox check fails the build (with no log) when *any* tap is untrusted, and on 6.0.1 it **still fails even after `brew trust`ing every tap** (verified 2026-06-12: trusting cleared the *warning* but not the build error). Do **NOT** waste time on `brew trust mattwag05/tap/pippin`: pippin's tap is already trusted; that's never the culprit. The reliable workaround is the env-var bypass: `HOMEBREW_NO_REQUIRE_TAP_TRUST=1 brew upgrade pippin` (or set it in your shell rc until Homebrew fixes the gate). The release artifacts are unaffected: the checksum verifies and the binary installs fine under the bypass. Since agents run `~/.local/bin/pippin` (step 10's `make install`), a brew-path hiccup doesn't block the release.
+- **`brew upgrade`/`reinstall` fails `build.rb ... exited with 1` (Homebrew 6.0.x tap-trust)**: Homebrew 6.0 added a global tap-trust gate whose in-sandbox check fails the build (with no log) when *any* tap is untrusted, and on 6.0.1 it **still fails even after `brew trust`ing every tap** (verified 2026-06-12: trusting cleared the *warning* but not the build error). Do **NOT** waste time on `brew trust mattwag05/tap/pippin`: Pippin's tap is already trusted; that's never the culprit. The reliable workaround is the env-var bypass: `HOMEBREW_NO_REQUIRE_TAP_TRUST=1 brew upgrade pippin` (or set it in your shell rc until Homebrew fixes the gate). The release artifacts are unaffected: the checksum verifies and the binary installs fine under the bypass. Since agents run `~/.local/bin/pippin` (step 10's `make install`), a brew-path hiccup doesn't block the release.
 - **`pippin --version` still shows old version**: see step 10: almost always the dual-install shadow.
 
 ## After release

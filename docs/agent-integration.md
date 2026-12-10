@@ -1,6 +1,6 @@
 # Agent integration guide
 
-How to wire pippin into an agent and how the agent should read what comes back. This page links to the reference docs instead of repeating them: [contract.md](contract.md) (what you may rely on), [safety-model.md](safety-model.md) (every control, with its test), [mcp-server.md](mcp-server.md) (the tool list and client setup) and the schemas in [schemas/v4/](schemas/v4).
+How to wire Pippin into an agent and how the agent should read what comes back. This page links to the reference docs instead of repeating them: [contract.md](contract.md) (what you may rely on), [safety-model.md](safety-model.md) (every control, with its test), [mcp-server.md](mcp-server.md) (the tool list and client setup) and the schemas in [schemas/v4/](schemas/v4).
 
 ## 60-second setup
 
@@ -19,7 +19,7 @@ pippin permissions   # grants the macOS prompts (Automation, Contacts, Calendars
 
 macOS cannot show a prompt to a server started by an MCP client, so grant permissions in a terminal first. A bridge that cannot ask fails at once with `access_denied` and a `next_step.human_action` ([architecture.md](architecture.md#permissions)). MCP clients cache `tools/list`, so reconnect the server after you install a new binary.
 
-Claude Desktop can install pippin as an extension instead ([mcp-server.md](mcp-server.md#claude-desktop-extension)). Clients that run in the cloud (Claude Duet, cloud Cowork sessions, claude.ai) cannot start a local server: use `pippin remote setup` and a custom connector ([remote-access.md](remote-access.md)).
+Claude Desktop can install Pippin as an extension instead ([mcp-server.md](mcp-server.md#claude-desktop-extension)). Clients that run in the cloud (Claude Duet, cloud Cowork sessions, claude.ai) cannot start a local server: use `pippin remote setup` and a custom connector ([remote-access.md](remote-access.md)).
 
 ## Choose a tool subset
 
