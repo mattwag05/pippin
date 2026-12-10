@@ -130,6 +130,23 @@ make mcpb    # .build/release-artifacts/pippin-X.Y.Z.mcpb, validated
 
 Attach `pippin-X.Y.Z.mcpb` to the GitHub release (`gh release upload vX.Y.Z <file> -R mattwag05/pippin`) and to the Forgejo release. Requires explicit approval, like any release upload.
 
+### 9c. Update the installed Claude Desktop extension and the claude-plugins pippin plugin
+
+Steps 9b and 10 build and refresh the artifacts, but nothing installs them. Two installed copies go stale on their own; on 2026-12-08, after the 2.0.0 release, Claude Desktop was still running the 1.1.0 extension binary.
+
+**Claude Desktop extension.** Compare the installed extension against the release:
+
+```bash
+PIPPIN_EXT="$HOME/Library/Application Support/Claude/Claude Extensions/local.mcpb.matthew-wagner.pippin/server/pippin"
+"$PIPPIN_EXT" --version 2>/dev/null || echo "extension not installed"
+```
+
+- If the release changed the bundle and the printed version is older, ask Matt to install the new `pippin-X.Y.Z.mcpb` in Claude Desktop (double-click the .mcpb from step 9b); it needs his hand.
+- If the claude-plugins `pippin` plugin already provides the server, recommend removing the extension instead: installed together they duplicate every tool.
+- The extension binary is its own path and needs its own Full Disk Access grant (grants are keyed per binary path, see pippin-dbz9). Without a grant the extension copy cannot read chat.db even when `~/.local/bin/pippin` can.
+
+**claude-plugins `pippin` plugin** (mw-plugins repo, `plugins/pippin/`). When the release changes anything the plugin carries, bump `version` in its `plugin.json` to the release version and sync its `skills/` and `mcp.json` from this repo's `docs/` and `mcpb/manifest.json` where they changed. Then push the mw-plugins change per that repo's own rules.
+
 ### 10. Resolve dual-install shadow
 
 If this machine has both `/opt/homebrew/bin/pippin` and `~/.local/bin/pippin` (from `make install`), `~/.local/bin` sits earlier on PATH and shadows brew. `brew upgrade pippin` alone leaves `which pippin` pointing at the stale local copy.
@@ -152,6 +169,8 @@ stat -f %i ~/.local/bin/pippin   # each inode above should equal this
 `kickstart -k` restarts only the Hermes gateway. Other hosts keep their own `pippin mcp-server` children on the old inode until they restart: Hermes Desktop (its `hermes serve` backend), the Claude desktop app, and every Claude Code session it hosts. Quit and reopen those apps, then rerun the inode loop above (2026-10-18: six servers across these four hosts, all moved only after the restarts).
 
 The claude-plugins `pippin` plugin's `.mcp.json` uses bare `pippin`, so the shadowed version is what Claude Code actually spawns as the MCP server: both must be current. If more than one launchd-managed service spawns `pippin mcp-server` children, restart all of them or the stragglers stay on the stale binary inode.
+
+Step 10's verification also covers the step 9c installs: the extension binary from `$PIPPIN_EXT` runs the released X.Y.Z (or the extension has been removed), and the claude-plugins `pippin` plugin's `plugin.json` version matches the release when the release changed it.
 
 ## Failure recovery
 

@@ -15,6 +15,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 - [docs] Product name is written Pippin in prose; lowercase pippin stays for commands, paths and identifiers.
 
+- [docs] Release skill step 9c updates the installed Claude Desktop extension and the claude-plugins pippin plugin after a release; step 10 verifies both.
+
 ## [2.0.0] - 2026-12-07
 
 ### Added
