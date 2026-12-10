@@ -378,6 +378,12 @@
         "dueToday" : {
           "items" : {
             "properties" : {
+              "alerts" : {
+                "items" : {
+                  "type" : "string"
+                },
+                "type" : "array"
+              },
               "completionDate" : {
                 "type" : "string"
               },
@@ -402,11 +408,44 @@
               "listTitle" : {
                 "type" : "string"
               },
+              "location" : {
+                "properties" : {
+                  "latitude" : {
+                    "type" : "number"
+                  },
+                  "longitude" : {
+                    "type" : "number"
+                  },
+                  "on" : {
+                    "type" : "string"
+                  },
+                  "radius" : {
+                    "type" : "number"
+                  },
+                  "title" : {
+                    "type" : "string"
+                  }
+                },
+                "required" : [
+                  "latitude",
+                  "longitude",
+                  "on",
+                  "radius",
+                  "title"
+                ],
+                "type" : "object"
+              },
               "notes" : {
                 "type" : "string"
               },
               "priority" : {
                 "type" : "integer"
+              },
+              "recurrence" : {
+                "type" : "string"
+              },
+              "timeZone" : {
+                "type" : "string"
               },
               "title" : {
                 "type" : "string"
@@ -430,6 +469,12 @@
         "overdue" : {
           "items" : {
             "properties" : {
+              "alerts" : {
+                "items" : {
+                  "type" : "string"
+                },
+                "type" : "array"
+              },
               "completionDate" : {
                 "type" : "string"
               },
@@ -454,11 +499,44 @@
               "listTitle" : {
                 "type" : "string"
               },
+              "location" : {
+                "properties" : {
+                  "latitude" : {
+                    "type" : "number"
+                  },
+                  "longitude" : {
+                    "type" : "number"
+                  },
+                  "on" : {
+                    "type" : "string"
+                  },
+                  "radius" : {
+                    "type" : "number"
+                  },
+                  "title" : {
+                    "type" : "string"
+                  }
+                },
+                "required" : [
+                  "latitude",
+                  "longitude",
+                  "on",
+                  "radius",
+                  "title"
+                ],
+                "type" : "object"
+              },
               "notes" : {
                 "type" : "string"
               },
               "priority" : {
                 "type" : "integer"
+              },
+              "recurrence" : {
+                "type" : "string"
+              },
+              "timeZone" : {
+                "type" : "string"
               },
               "title" : {
                 "type" : "string"

@@ -197,7 +197,7 @@ public struct RemindersCommand: AsyncParsableCommand {
         @Option(name: .long, help: "Reminder list ID (default: default list); a unique list name also resolves.")
         public var list: String?
 
-        @Option(name: .long, help: "Due date: YYYY-MM-DD or ISO 8601.")
+        @Option(name: .long, help: "Due date: YYYY-MM-DD (all day) or ISO 8601 date and time.")
         public var due: String?
 
         @Option(name: .long, help: "Priority: high, medium, low, none (default: none).")
@@ -206,8 +206,10 @@ public struct RemindersCommand: AsyncParsableCommand {
         @Option(name: .long, help: "Reminder notes.")
         public var notes: String?
 
-        @Option(name: .long, help: "Reminder URL.")
+        @Option(name: .long, help: "Reminder URL. Also added to the notes, because the Reminders app does not show this field.")
         public var url: String?
+
+        @OptionGroup public var schedule: ReminderScheduleOptions
 
         @OptionGroup public var output: OutputOptions
 
@@ -224,13 +226,14 @@ public struct RemindersCommand: AsyncParsableCommand {
 
         public mutating func execute() async throws -> AgentResult {
             let bridge = RemindersBridge()
+            var extras = try schedule.extras(due: due)
+            extras.url = url
             let result = try await bridge.createReminder(
                 title: title,
                 listId: list,
-                dueDate: due.flatMap { parseCalendarDate($0) },
                 priority: priority.flatMap { parseReminderPriority($0) } ?? 0,
                 notes: notes,
-                url: url
+                extras: extras
             )
             return AgentResult(result)
         }
@@ -250,7 +253,7 @@ public struct RemindersCommand: AsyncParsableCommand {
         @Option(name: .long, help: "New title.")
         public var title: String?
 
-        @Option(name: .long, help: "New due date: YYYY-MM-DD or ISO 8601.")
+        @Option(name: .long, help: "New due date: YYYY-MM-DD (all day) or ISO 8601 date and time; none clears it.")
         public var due: String?
 
         @Option(name: .long, help: "New priority: high, medium, low, none.")
@@ -259,18 +262,26 @@ public struct RemindersCommand: AsyncParsableCommand {
         @Option(name: .long, help: "New notes.")
         public var notes: String?
 
-        @Option(name: .long, help: "New URL.")
+        @Option(name: .long, help: "Text to add on a new line after the existing notes.")
+        public var appendNotes: String?
+
+        @Option(name: .long, help: "New URL, also added to the notes; none clears it.")
         public var url: String?
 
         @Option(name: .long, help: "Move to list ID; a unique list name also resolves.")
         public var list: String?
+
+        @OptionGroup public var schedule: ReminderScheduleOptions
 
         @OptionGroup public var output: OutputOptions
 
         public init() {}
 
         public mutating func validate() throws {
-            if let due, parseCalendarDate(due) == nil {
+            if notes != nil, appendNotes != nil {
+                throw ValidationError("--notes and --append-notes cannot be combined.")
+            }
+            if let due, !ReminderFields.clears(due), parseCalendarDate(due) == nil {
                 throw ValidationError("--due must be in YYYY-MM-DD or ISO 8601 format.")
             }
             if let priority, parseReminderPriority(priority) == nil {
@@ -280,14 +291,16 @@ public struct RemindersCommand: AsyncParsableCommand {
 
         public mutating func execute() async throws -> AgentResult {
             let bridge = RemindersBridge()
+            var extras = try schedule.extras(due: due)
+            extras.url = url
             let result = try await bridge.updateReminder(
                 id: id,
                 title: title,
-                dueDate: due.flatMap { parseCalendarDate($0) },
                 priority: priority.flatMap { parseReminderPriority($0) },
                 notes: notes,
+                appendNotes: appendNotes,
                 listId: list,
-                url: url
+                extras: extras
             )
             return AgentResult(result)
         }
@@ -474,14 +487,82 @@ public struct RemindersCommand: AsyncParsableCommand {
             let result = try await bridge.createReminder(
                 title: parsed.title,
                 listId: resolvedListId,
-                dueDate: parsed.dueDate.flatMap { parseCalendarDate($0) },
                 priority: parsed.priority ?? 0,
                 notes: parsed.notes,
-                url: nil
+                extras: ReminderExtras(due: parsed.dueDate.flatMap { parseCalendarDate($0) == nil ? nil : $0 })
             )
 
             return AgentResult(result)
         }
+    }
+}
+
+// MARK: - Schedule options (create and edit)
+
+public struct ReminderScheduleOptions: ParsableArguments {
+    @Option(name: .long, help: "Alert: 15m, 2h or 1d before the due date (0m = when due), or a date and time. Repeatable; replaces existing alerts; none clears them. The Reminders app shows an alert time as the reminder date; its Early Reminder setting cannot be set.")
+    public var alert: [String] = []
+
+    @Option(name: .customLong("repeat"), help: "daily, weekly, biweekly, monthly, yearly, weekdays, weekends or 'every N days|weeks|months|years'; weekly takes 'on mon,thu'; append 'until YYYY-MM-DD'; none clears it. Needs a due date.")
+    public var repeatRule: String?
+
+    @Option(name: .long, help: "IANA time zone for the due time, e.g. America/New_York.")
+    public var timezone: String?
+
+    @Option(name: .long, help: "Place name for a location alert (needs --latitude and --longitude); none clears it.")
+    public var location: String?
+
+    @Option(name: .long, parsing: .unconditional, help: "Latitude of --location.")
+    public var latitude: Double?
+
+    @Option(name: .long, parsing: .unconditional, help: "Longitude of --location.")
+    public var longitude: Double?
+
+    @Option(name: .long, help: "Radius of --location in meters (default: 100).")
+    public var radius: Double?
+
+    @Option(name: .customLong("on"), help: "Alert on arrive (default) or leave.")
+    public var proximity: String?
+
+    public init() {}
+
+    public mutating func validate() throws {
+        for value in alert where !ReminderFields.clears(value) && ReminderFields.alarm(value) == nil {
+            throw ValidationError("--alert must be like 15m, 2h, 1d, a date and time, or none.")
+        }
+        if let repeatRule, !ReminderFields.clears(repeatRule), ReminderFields.recurrence(repeatRule) == nil {
+            throw ValidationError("--repeat '\(repeatRule)' is not supported; see --help for the forms.")
+        }
+        if let timezone, TimeZone(identifier: timezone) == nil {
+            throw ValidationError("--timezone must be an IANA name such as America/New_York.")
+        }
+        if let proximity, !["arrive", "leave"].contains(proximity) {
+            throw ValidationError("--on must be arrive or leave.")
+        }
+        if let latitude, abs(latitude) > 90 { throw ValidationError("--latitude must be from -90 to 90.") }
+        if let longitude, abs(longitude) > 180 { throw ValidationError("--longitude must be from -180 to 180.") }
+    }
+
+    /// The pairing rules live here, not in `validate()`, so each option still
+    /// parses on its own.
+    func extras(due: String?) throws -> ReminderExtras {
+        if location.map({ !ReminderFields.clears($0) }) ?? false {
+            guard latitude != nil, longitude != nil else {
+                throw ValidationError("--location needs --latitude and --longitude.")
+            }
+        } else if latitude != nil || longitude != nil || radius != nil || proximity != nil {
+            throw ValidationError("--latitude, --longitude, --radius and --on need --location with a place name.")
+        }
+        var extras = ReminderExtras(due: due)
+        extras.alerts = alert
+        extras.repeatRule = repeatRule
+        extras.timeZone = timezone
+        extras.location = location
+        extras.latitude = latitude
+        extras.longitude = longitude
+        extras.radius = radius
+        extras.proximity = proximity
+        return extras
     }
 }
 

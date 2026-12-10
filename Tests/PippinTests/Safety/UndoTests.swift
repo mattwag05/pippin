@@ -148,10 +148,10 @@ final class UndoTests: XCTestCase {
     }
 
     func testAFieldPippinCannotClearMakesTheEditNotUndoable() async throws {
-        let item = FakeItem(["id": .string("REMINDER-FULL-ID"), "title": .string("T"), "dueDate": .null], flags: Self.reminderFlags)
-        let entry = try await act("reminders_edit", .object(["id": .string("REMINDER-FULL-ID"), "due": .string("2026-12-01")]), runner: item.runner)
+        let item = FakeItem(["id": .string("REMINDER-FULL-ID"), "title": .string("T"), "priority": .null], flags: Self.reminderFlags)
+        let entry = try await act("reminders_edit", .object(["id": .string("REMINDER-FULL-ID"), "priority": .string("1")]), runner: item.runner)
         XCTAssertFalse(entry.undo.supported)
-        XCTAssertTrue(entry.undo.reason?.contains("due") == true, entry.undo.reason ?? "")
+        XCTAssertTrue(entry.undo.reason?.contains("priority") == true, entry.undo.reason ?? "")
     }
 
     func testUndoRefusesWhenTheTargetChangedSinceTheAction() async throws {

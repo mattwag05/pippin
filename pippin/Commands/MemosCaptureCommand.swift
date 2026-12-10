@@ -66,8 +66,8 @@ public struct MemosCaptureCommand: AgentCommand, AIFlagged {
                 let result = try await bridge.createReminder(
                     title: item.title,
                     listId: resolvedListId,
-                    dueDate: item.dueHint.flatMap { parseCalendarDate($0) },
-                    notes: item.notes
+                    notes: item.notes,
+                    extras: ReminderExtras(due: item.dueHint.flatMap { parseCalendarDate($0) == nil ? nil : $0 })
                 )
                 let reminderId = result.details["id"]
                 created.append(CapturedItem(

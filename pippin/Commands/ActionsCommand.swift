@@ -183,15 +183,13 @@ public struct ActionsCommand: AsyncParsableCommand {
             }
             var results: [BridgeActionResult] = []
             for action in actions {
-                let dueDate = action.proposedDueDate.flatMap { parseCalendarDate($0) }
                 let notes = "Extracted from \(action.source.rawValue) \"\(action.sourceTitle ?? action.sourceId)\":\n\n\(action.snippet)"
                 let result = try await bridge.createReminder(
                     title: action.proposedTitle,
                     listId: resolvedListId,
-                    dueDate: dueDate,
                     priority: action.proposedPriority ?? 0,
                     notes: notes,
-                    url: nil
+                    extras: ReminderExtras(due: action.proposedDueDate.flatMap { parseCalendarDate($0) == nil ? nil : $0 })
                 )
                 results.append(result)
             }

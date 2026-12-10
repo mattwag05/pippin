@@ -139,25 +139,16 @@ public final class RemindersBridge: @unchecked Sendable {
     public func createReminder(
         title: String,
         listId: String? = nil,
-        dueDate: Date? = nil,
         priority: Int = 0,
         notes: String? = nil,
-        url: String? = nil
+        extras: ReminderExtras = ReminderExtras()
     ) async throws -> BridgeActionResult {
         try await ensureAccess()
         let reminder = EKReminder(eventStore: store)
         reminder.title = title
         reminder.notes = notes
         reminder.priority = priority
-        if let urlStr = url, let parsed = URL(string: urlStr) {
-            reminder.url = parsed
-        }
-        if let dueDate {
-            reminder.dueDateComponents = Calendar.current.dateComponents(
-                [.year, .month, .day, .hour, .minute, .second],
-                from: dueDate
-            )
-        }
+        try ReminderFields.apply(extras, to: reminder)
         if let listId {
             reminder.calendar = try resolveList(listId)
         } else {
@@ -183,26 +174,22 @@ public final class RemindersBridge: @unchecked Sendable {
     public func updateReminder(
         id: String,
         title: String? = nil,
-        dueDate: Date? = nil,
         priority: Int? = nil,
         notes: String? = nil,
+        appendNotes: String? = nil,
         listId: String? = nil,
-        url: String? = nil
+        extras: ReminderExtras = ReminderExtras()
     ) async throws -> BridgeActionResult {
         try await ensureAccess()
         let reminder = try findReminder(id: id, minimumPrefixLength: IDPrefix.minimumMutatingLength)
         if let title { reminder.title = title }
         if let notes { reminder.notes = notes }
         if let priority { reminder.priority = priority }
-        if let urlStr = url, let parsed = URL(string: urlStr) {
-            reminder.url = parsed
+        if let appendNotes {
+            reminder.notes = [reminder.notes, appendNotes].compactMap { $0?.isEmpty == false ? $0 : nil }
+                .joined(separator: "\n")
         }
-        if let dueDate {
-            reminder.dueDateComponents = Calendar.current.dateComponents(
-                [.year, .month, .day, .hour, .minute, .second],
-                from: dueDate
-            )
-        }
+        try ReminderFields.apply(extras, to: reminder)
         if let listId {
             reminder.calendar = try resolveList(listId)
         }
@@ -408,6 +395,21 @@ public final class RemindersBridge: @unchecked Sendable {
         }
     }
 
+    private func mapLocation(_ alarm: EKAlarm) -> ReminderLocation? {
+        guard let place = alarm.structuredLocation else { return nil }
+        return ReminderLocation(
+            title: place.title ?? "",
+            latitude: place.geoLocation?.coordinate.latitude,
+            longitude: place.geoLocation?.coordinate.longitude,
+            radius: place.radius,
+            on: alarm.proximity == .leave ? "leave" : "arrive"
+        )
+    }
+
+    private func nonEmpty(_ values: [String]?) -> [String]? {
+        values?.isEmpty == false ? values : nil
+    }
+
     private func mapReminder(_ r: EKReminder) -> ReminderItem {
         let dueDate: String? = r.dueDateComponents.flatMap { Self.formatDueDate($0) }
         let completionDate: String? = r.completionDate.map { formatEventDate($0) }
@@ -426,7 +428,11 @@ public final class RemindersBridge: @unchecked Sendable {
             dueDate: dueDate,
             priority: r.priority,
             creationDate: creationDate,
-            lastModifiedDate: lastModifiedDate
+            lastModifiedDate: lastModifiedDate,
+            alerts: nonEmpty(r.alarms?.filter { $0.structuredLocation == nil }.map(ReminderFields.formatAlarm)),
+            recurrence: r.recurrenceRules?.first.map(ReminderFields.formatRecurrence),
+            timeZone: r.timeZone?.identifier,
+            location: r.alarms?.lazy.compactMap(mapLocation).first
         )
     }
 }
