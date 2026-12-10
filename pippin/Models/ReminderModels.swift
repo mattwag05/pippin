@@ -97,7 +97,7 @@ public struct ReminderList: Codable, Sendable {
 }
 
 extension ReminderItem: EssentialRow {
-    public static let essentialFields = ["id", "title", "dueDate", "isCompleted", "priority", "listTitle"]
+    public static let essentialFields = ["id", "title", "dueDate", "isCompleted", "priority", "listTitle", "recurrence"]
 }
 
 public struct ReminderItem: Codable, Sendable {
@@ -113,6 +113,10 @@ public struct ReminderItem: Codable, Sendable {
     public let priority: Int
     public let creationDate: String?
     public let lastModifiedDate: String?
+    public let alerts: [String]?
+    public let recurrence: String?
+    public let timeZone: String?
+    public let location: ReminderLocation?
 
     public init(
         id: String,
@@ -126,7 +130,11 @@ public struct ReminderItem: Codable, Sendable {
         dueDate: String? = nil,
         priority: Int = 0,
         creationDate: String? = nil,
-        lastModifiedDate: String? = nil
+        lastModifiedDate: String? = nil,
+        alerts: [String]? = nil,
+        recurrence: String? = nil,
+        timeZone: String? = nil,
+        location: ReminderLocation? = nil
     ) {
         self.id = id
         self.listId = listId
@@ -140,5 +148,18 @@ public struct ReminderItem: Codable, Sendable {
         self.priority = priority
         self.creationDate = creationDate
         self.lastModifiedDate = lastModifiedDate
+        self.alerts = alerts
+        self.recurrence = recurrence
+        self.timeZone = timeZone
+        self.location = location
     }
+}
+
+/// The place of a location alert.
+public struct ReminderLocation: Codable, Sendable {
+    public let title: String
+    public let latitude: Double?
+    public let longitude: Double?
+    public let radius: Double
+    public let on: String
 }

@@ -256,7 +256,15 @@ pippin reminders list --list <list-id> --due-before 2026-04-15 --priority high
 pippin reminders create "Submit report" --list <list-id> --due "2026-04-10" --priority high
 pippin reminders complete <id>
 pippin reminders search "report"
+pippin reminders create "Pay rent" --due 2027-01-01 --repeat monthly            # date only = all day
+pippin reminders create "Call" --due 2027-01-04T09:00 --timezone Asia/Tokyo --alert 1d
+pippin reminders create "Return book" --location "Library" --latitude 39.33 --longitude -82.10 --on arrive
+pippin reminders edit <id> --append-notes "bring the form" --url https://example.com
+pippin reminders edit <id> --due none --repeat none                             # none clears
+pippin batch --entries '[{"cmd":"reminders","args":["create","One"]},{"cmd":"reminders","args":["create","Two"]}]'
 ```
+
+`--url` is also added to the notes, because the Reminders app does not show EventKit's URL field. The app shows an alert's time as the reminder's date; its Early Reminder setting cannot be set. Flag, tags, subtasks, sections, images, When Messaging, Urgent and assignment have no public EventKit API, so Pippin neither reads nor writes them.
 
 ### Notes
 

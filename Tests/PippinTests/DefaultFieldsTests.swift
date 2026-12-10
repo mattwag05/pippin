@@ -28,7 +28,7 @@ final class DefaultFieldsTests: XCTestCase {
             id: "1", calendarId: "c", calendarTitle: "C", title: "t", startDate: "s", endDate: "e",
             isAllDay: false, location: "l", isRecurring: true, occurrenceDate: "s"
         )
-        let reminder = ReminderItem(id: "1", listId: "l", listTitle: "L", title: "t", dueDate: "d", priority: 1)
+        let reminder = ReminderItem(id: "1", listId: "l", listTitle: "L", title: "t", dueDate: "d", priority: 1, recurrence: "daily")
         let note = NoteInfo(
             id: "1", title: "t", plainText: "p", folder: "f", folderId: "i",
             creationDate: "c", modificationDate: "m"

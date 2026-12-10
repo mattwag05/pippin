@@ -1,6 +1,12 @@
 {
   "$schema" : "https://json-schema.org/draft/2020-12/schema",
   "properties" : {
+    "alerts" : {
+      "items" : {
+        "type" : "string"
+      },
+      "type" : "array"
+    },
     "completionDate" : {
       "type" : "string"
     },
@@ -25,11 +31,42 @@
     "listTitle" : {
       "type" : "string"
     },
+    "location" : {
+      "properties" : {
+        "latitude" : {
+          "type" : "number"
+        },
+        "longitude" : {
+          "type" : "number"
+        },
+        "on" : {
+          "type" : "string"
+        },
+        "radius" : {
+          "type" : "number"
+        },
+        "title" : {
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "on",
+        "radius",
+        "title"
+      ],
+      "type" : "object"
+    },
     "notes" : {
       "type" : "string"
     },
     "priority" : {
       "type" : "integer"
+    },
+    "recurrence" : {
+      "type" : "string"
+    },
+    "timeZone" : {
+      "type" : "string"
     },
     "title" : {
       "type" : "string"

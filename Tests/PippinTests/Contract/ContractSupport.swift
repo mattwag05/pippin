@@ -147,6 +147,9 @@ enum ContractProbe {
         "span": (.string("this"), .string("all")),
         "priority": (.string("high"), .string("low")),
         "alert": (.string("15m"), .string("1h")),
+        "repeat": (.string("daily"), .string("weekly")),
+        "timezone": (.string("Asia/Tokyo"), .string("America/New_York")),
+        "on": (.string("arrive"), .string("leave")),
         "sidecarFormat": (.string("txt"), .string("srt")),
         "job_run.argv": (.array([.string("status")]), .array([.string("doctor")])),
         "batch.entries": (

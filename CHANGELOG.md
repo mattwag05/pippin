@@ -9,7 +9,15 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- [feat] `pippin reminders create/edit` support recurrence (`--repeat`: daily, weekly, biweekly, monthly, yearly, weekdays, weekends, every N days|weeks|months|years, optional until date; needs a due date; `none` clears), alarms (`--alert`: 15m, 2h or 1d before the due date, or a date and time; repeatable and replacing existing alerts; `none` clears), time zones (`--timezone`, IANA name for the due time), and location alerts (`--location` with `--latitude`, `--longitude`, `--radius`, `--on`). The Reminders app shows an alarm's time as the reminder's date; its Early Reminder setting cannot be set. `pippin reminders edit` also gains `--append-notes`, and reminders list, show, search and the digest expose the new fields (recurrence, alerts, timeZone, location). Closes pippin-fchv, pippin-inhj, pippin-84xs, pippin-dqz8, pippin-mh5s.
+
 ### Fixed
+
+- [fix] A date-only `--due` (YYYY-MM-DD) creates an all-day reminder instead of a timed one at 12:00 AM. Closes pippin-dfrx.
+
+- [fix] `--url` is also written into the notes, because the Reminders app never shows EventKit's URL field; and `pippin reminders edit` clears a due date, URL, recurrence or location with `none`. Closes pippin-ve97, pippin-o5r9.
 
 - [fix] Full Disk Access remediation now names the resolved path of the running pippin binary (with the System Settings Cmd-Shift-G steps) instead of telling the user to grant "your terminal": since pippin re-execs as its own responsible process (pippin-0vr), the FDA grant for a bare binary is keyed on that path, so a grant to the Homebrew Cellar binary does not cover `~/.local/bin/pippin` or an `.mcpb` copy. Applies to the Messages and Voice Memos error hints, `next_step` text, the `access_denied` catalog entry, the Mail Envelope Index doctor detail, and docs/gotchas/permissions.md. Closes pippin-dbz9.
 

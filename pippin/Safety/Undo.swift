@@ -75,11 +75,21 @@ enum Undo {
     }
 
     private static let reminderFields = [
-        Field(arg: "title", key: "title", flag: "--title"), Field(arg: "due", key: "dueDate", flag: "--due"),
+        Field(arg: "title", key: "title", flag: "--title"),
+        Field(arg: "due", key: "dueDate", flag: "--due", clearable: true),
         Field(arg: "priority", key: "priority", flag: "--priority"),
         Field(arg: "notes", key: "notes", flag: "--notes", clearable: true),
-        Field(arg: "url", key: "url", flag: "--url"), Field(arg: "list", key: "listId", flag: "--list"),
+        Field(arg: "url", key: "url", flag: "--url", clearable: true),
+        Field(arg: "list", key: "listId", flag: "--list"),
+        Field(arg: "repeat", key: "recurrence", flag: "--repeat", clearable: true),
     ]
+    /// `appendNotes` and `url` also rewrite the notes.
+    private static func reminderArgs(_ args: JSONValue) -> JSONValue {
+        guard case var .object(object) = args, object["appendNotes"] != nil || object["url"] != nil else { return args }
+        object["notes"] = .bool(true)
+        return .object(object)
+    }
+
     private static let eventFields = [
         Field(arg: "title", key: "title", flag: "--title"), Field(arg: "start", key: "startDate", flag: "--start"),
         Field(arg: "end", key: "endDate", flag: "--end"), Field(arg: "calendar", key: "calendarId", flag: "--calendar"),
@@ -123,10 +133,13 @@ enum Undo {
         ),
         "reminders_edit": Plan(
             show: { args in args["id"]?.stringValue.map { ["reminders", "show", $0] + agent } },
-            fields: { args in setFields(reminderFields, args).map(\.key) },
+            fields: { args in setFields(reminderFields, reminderArgs(args)).map(\.key) },
             inverse: { args, before, _ in
-                try ["reminders", "edit", id(args, before)]
-                    + restore(reminderFields, args: args, before: before, what: "reminder") + agent
+                for key in ["alert", "timezone", "location"] where args[key] != nil {
+                    throw Unsupported("an edit that sets \(key) is not undoable")
+                }
+                return try ["reminders", "edit", id(args, before)]
+                    + restore(reminderFields, args: reminderArgs(args), before: before, what: "reminder") + agent
             }
         ),
         "calendar_edit": Plan(

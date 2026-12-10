@@ -856,17 +856,41 @@
     },
     {
       "arguments" : {
+        "alert" : [
+          "--alert"
+        ],
         "due" : [
           "--due"
+        ],
+        "latitude" : [
+          "--latitude"
         ],
         "list" : [
           "--list"
         ],
+        "location" : [
+          "--location"
+        ],
+        "longitude" : [
+          "--longitude"
+        ],
         "notes" : [
           "--notes"
         ],
+        "on" : [
+          "--on"
+        ],
         "priority" : [
           "--priority"
+        ],
+        "radius" : [
+          "--radius"
+        ],
+        "repeat" : [
+          "--repeat"
+        ],
+        "timezone" : [
+          "--timezone"
         ],
         "title" : [
           "<0>"
@@ -897,20 +921,47 @@
     },
     {
       "arguments" : {
+        "alert" : [
+          "--alert"
+        ],
+        "appendNotes" : [
+          "--append-notes"
+        ],
         "due" : [
           "--due"
         ],
         "id" : [
           "<0>"
         ],
+        "latitude" : [
+          "--latitude"
+        ],
         "list" : [
           "--list"
+        ],
+        "location" : [
+          "--location"
+        ],
+        "longitude" : [
+          "--longitude"
         ],
         "notes" : [
           "--notes"
         ],
+        "on" : [
+          "--on"
+        ],
         "priority" : [
           "--priority"
+        ],
+        "radius" : [
+          "--radius"
+        ],
+        "repeat" : [
+          "--repeat"
+        ],
+        "timezone" : [
+          "--timezone"
         ],
         "title" : [
           "--title"

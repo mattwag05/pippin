@@ -3,6 +3,13 @@
   "additionalProperties" : false,
   "description" : "Create a new reminder.",
   "properties" : {
+    "alert" : {
+      "description" : "Alert: 15m, 2h or 1d before the due date (0m = when due), or a date and time. Repeatable; replaces existing alerts; none clears them. The Reminders app shows an alert time as the reminder date; its Early Reminder setting cannot be set.",
+      "items" : {
+        "type" : "string"
+      },
+      "type" : "array"
+    },
     "confirmToken" : {
       "description" : "The confirmToken from a confirmation_required error, sent with the same arguments.",
       "type" : "string"
@@ -13,23 +20,51 @@
       "type" : "boolean"
     },
     "due" : {
-      "description" : "Due date/time (YYYY-MM-DD or ISO 8601).",
+      "description" : "Due date (YYYY-MM-DD, all day) or date and time (ISO 8601).",
       "type" : "string"
     },
     "idempotencyKey" : {
       "description" : "A repeat of this key and arguments within 24 hours replays the first result.",
       "type" : "string"
     },
+    "latitude" : {
+      "description" : "Latitude of --location.",
+      "type" : "number"
+    },
     "list" : {
       "description" : "Target list ID (default: default list).",
       "type" : "string"
+    },
+    "location" : {
+      "description" : "Place name for a location alert (needs --latitude and --longitude); none clears it.",
+      "type" : "string"
+    },
+    "longitude" : {
+      "description" : "Longitude of --location.",
+      "type" : "number"
     },
     "notes" : {
       "description" : "Reminder notes.",
       "type" : "string"
     },
+    "on" : {
+      "description" : "Alert on arrive (default) or leave.",
+      "type" : "string"
+    },
     "priority" : {
       "description" : "Priority: high, medium, low, none.",
+      "type" : "string"
+    },
+    "radius" : {
+      "description" : "Radius of --location in meters (default: 100).",
+      "type" : "number"
+    },
+    "repeat" : {
+      "description" : "daily, weekly, biweekly, monthly, yearly, weekdays, weekends or 'every N days|weeks|months|years'; weekly takes 'on mon,thu'; append 'until YYYY-MM-DD'; none clears it. Needs a due date.",
+      "type" : "string"
+    },
+    "timezone" : {
+      "description" : "IANA time zone for the due time, e.g. America/New_York.",
       "type" : "string"
     },
     "title" : {
@@ -37,7 +72,7 @@
       "type" : "string"
     },
     "url" : {
-      "description" : "Reminder URL.",
+      "description" : "Reminder URL. Also added to the notes, because the Reminders app does not show this field.",
       "type" : "string"
     }
   },
