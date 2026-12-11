@@ -22,7 +22,14 @@
 
 ---
 
-## What's new in 2.1
+## What's new in 2.2
+
+- **The plugin folder**: `plugin/` carries the `pippin-cli` skill, the MCP launcher and per-harness manifests, so one folder installs Pippin into the nine supported harnesses (Claude Code and Cowork, Hermes, Codex and ChatGPT desktop, Gemini CLI, Antigravity, OpenClaw, OpenCode, Pi, T3 Code). See [docs/plugin.md](docs/plugin.md).
+- **Self-hosted marketplaces**: `.claude-plugin/marketplace.json` and `.agents/plugins/marketplace.json` make the repo a marketplace, so `claude plugin marketplace add mattwag05/pippin` and the Codex equivalent work without any directory.
+- **Plugin archives**: `scripts/build-plugin.sh` packs `pippin-plugin-X.Y.Z.tar.gz` and `.zip` for the release.
+- **Release guard**: `make ci` runs the version-sync harness check, so a release cannot update one harness and skip the others.
+
+Also new in 2.1:
 
 - **Richer reminders**: `pippin reminders create/edit` take `--repeat` (recurrence), `--alert` (alarms), `--timezone` and more; a date-only `--due` makes an all-day reminder. See the [CHANGELOG](CHANGELOG.md) for the full flag list.
 - **Easier for small models**: the skill, `docs/agent-integration.md` and `--help` now spell out the fallback order, common mistakes and worked examples.

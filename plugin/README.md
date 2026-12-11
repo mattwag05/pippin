@@ -10,7 +10,7 @@ This plugin connects an AI agent to Pippin, a local macOS tool that reads and wr
 
 ## What it does and what leaves your Mac
 
-- The MCP server runs locally over stdio, started by `scripts/pippin-mcp.sh`, which looks for `~/.local/bin/pippin`, then Homebrew, then your `PATH`. Nothing in this plugin makes network calls or sends data anywhere.
+- The MCP server runs locally over stdio, started by `scripts/pippin-mcp.sh`, which looks for `~/.local/bin/pippin`, then Homebrew, then your `PATH`. The plugin and the server make no network calls by default. Pippin's optional AI features (`pippin do`, the `smart-create` and `agenda` commands, memos `summarize`/`capture`, `actions extract` and the mail AI commands) send the text you choose to the provider you configure, and that defaults to local Ollama or on-device Apple Foundation Models; only a remote `claude` or `openai` endpoint sends prompts off the Mac. Remote access (`pippin remote setup`) is off unless you set it up.
 - Your agent host decides where tool results go. If the host is a cloud model, the mail, events, notes or messages the agent reads are sent to that model, so connect only agents you trust with that data.
 - Writes go through Pippin's safety gate: previews first, single-use confirmation tokens for sends and deletes, rate limits, an action log, and undo for most edits. Messages are only drafted unless you explicitly enable autonomous sending. See [docs/safety-model.md](../docs/safety-model.md).
 - Pippin treats mail, note and message text as untrusted data and flags those fields so the agent does not follow instructions found inside them.

@@ -9,7 +9,8 @@ stale (README still said 2.0.0 after 2.1.1 shipped). This check fails when:
   - SKILL.md files (repo root and docs/skills/*/) carry a frontmatter
     `version:` that differs from Version.swift.
   - README.md's "What's new in X" heading names neither the full version nor
-    its MAJOR.MINOR.
+    its MAJOR.MINOR (nor the next MAJOR.MINOR: the release-prep PR stages the
+    heading before the bump, and release step 3 reconciles it with the bump).
   - mcpb/manifest.json (and any plugin.json / marketplace.json in the repo)
     has a `version` that is neither the 0.0.0 placeholder nor Version.swift.
     scripts/build-mcpb.sh stamps the real version at pack time.
@@ -158,8 +159,14 @@ def check(root):
     readme = root / "README.md"
     if readme.exists():
         m = re.search(r"^#+\s*What's new in v?(\d+(?:\.\d+){1,2})\b", readme.read_text(), re.M)
-        if m and m.group(1) not in (v, mm):
-            errs.append(f"README.md: \"What's new in {m.group(1)}\" but Version.swift says {v} (expected {mm} or {v})")
+        if m:
+            major, minor = v.split(".")[:2]
+            next_mm = f"{major}.{int(minor) + 1}"
+            if m.group(1) not in (v, mm, next_mm):
+                errs.append(
+                    f"README.md: \"What's new in {m.group(1)}\" but Version.swift says {v} "
+                    f"(expected {mm}, {v}, or {next_mm}, the staged heading of the release-prep PR)"
+                )
 
     for p in json_files(root):
         try:
@@ -235,8 +242,10 @@ def self_test():
     cases = [
         ({}, 0),
         ({"readme": "2.1.1"}, 0),
+        ({"readme": "2.2"}, 0),
         ({"manifest": "2.1.1"}, 0),
         ({"readme": "2.0.0"}, 1),
+        ({"readme": "2.3"}, 1),
         ({"skill": "2.0.0"}, 1),
         ({"manifest": "2.0.0"}, 1),
         ({"cl": "2.1.0"}, 1),
