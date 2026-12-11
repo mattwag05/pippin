@@ -13,6 +13,14 @@ stale (README still said 2.0.0 after 2.1.1 shipped). This check fails when:
   - mcpb/manifest.json (and any plugin.json / marketplace.json in the repo)
     has a `version` that is neither the 0.0.0 placeholder nor Version.swift.
     scripts/build-mcpb.sh stamps the real version at pack time.
+  - plugin/ (the cross-harness plugin) is self-consistent: its manifests
+    (`.claude-plugin/plugin.json`, `plugin.json`,
+    `gemini-extension.json`, `package.json`) carry Version.swift's version, every MCP config points at
+    `scripts/pippin-mcp.sh`, the launcher exists, the skill and README exist,
+    and nothing in it is a symlink.
+  - Every supported agent harness (the HARNESSES table in this file) has its
+    files and is named in README.md, docs/plugin.md, plugin/README.md and the
+    release skill, so adding or updating a harness cannot be half done.
   - CHANGELOG.md's newest `## [X.Y.Z]` section or its `[Unreleased]` compare
     link base is not Version.swift.
 
@@ -29,6 +37,23 @@ import tempfile
 from pathlib import Path
 
 PLACEHOLDER = "0.0.0"
+
+# Every agent harness Pippin supports first-class. Adding a harness means
+# adding a row here, its files under plugin/, and a mention in each doc below;
+# the check then keeps all of that from being forgotten on later releases.
+# name -> (regex that must appear in the docs, files that must exist)
+HARNESSES = {
+    "Claude Code": (r"Claude Code", ["plugin/.claude-plugin/plugin.json", "plugin/.mcp.json", ".claude-plugin/marketplace.json"]),
+    "Codex": (r"Codex", ["plugin/plugin.json", "plugin/mcp.json", ".agents/plugins/marketplace.json"]),
+    "Gemini CLI": (r"Gemini CLI", ["plugin/gemini-extension.json", "plugin/GEMINI.md"]),
+    "Antigravity": (r"Antigravity", ["plugin/plugin.json", "plugin/mcp_config.json"]),
+    "OpenClaw": (r"OpenClaw", ["plugin/plugin.json", "plugin/mcp.json"]),
+    "Hermes": (r"Hermes", ["plugin/plugin.json", "plugin/mcp.json"]),
+    "OpenCode": (r"OpenCode", []),
+    "Pi": (r"\bPi\b", ["plugin/package.json"]),
+    "T3 Code": (r"T3 Code", []),
+}
+HARNESS_DOCS = ["README.md", "docs/plugin.md", "plugin/README.md", "docs/skills/release/SKILL.md"]
 SKIP_DIRS = {".git", ".build", "graphify-out", "archive", "node_modules", ".claude", ".review"}
 
 
@@ -50,8 +75,62 @@ def frontmatter_version(path):
     return m.group(1) if m else None
 
 
+def metadata_version(path):
+    """Version under a `metadata:` block (the open Agent Skills layout)."""
+    text = path.read_text()
+    if not text.startswith("---"):
+        return None
+    end = text.find("\n---", 3)
+    block = text[3:end] if end != -1 else ""
+    m = re.search(r"^metadata:\s*\n(?:[ \t]+.*\n)*?[ \t]+version:\s*['\"]?([^'\"\s]+)", block + "\n", re.M)
+    return m.group(1) if m else None
+
+
+def check_plugin(root, v):
+    """Consistency of plugin/, the cross-harness plugin folder."""
+    plugin = root / "plugin"
+    if not plugin.is_dir():
+        return []
+    errs = []
+    for need in ("README.md", "LICENSE", "scripts/pippin-mcp.sh", "skills/pippin-cli/SKILL.md"):
+        if not (plugin / need).is_file():
+            errs.append(f"plugin/{need}: missing")
+    readme = plugin / "README.md"
+    if readme.is_file():
+        words = len(re.sub(r"```.*?```", "", readme.read_text(), flags=re.S).split())
+        if words < 40:
+            errs.append(f"plugin/README.md: {words} words outside code blocks, the Claude directory needs 40 or more")
+    for p in plugin.rglob("*"):
+        if p.is_symlink():
+            errs.append(f"{p.relative_to(root)}: symlink (directories reject symlinks in plugins)")
+    for name in (".claude-plugin/plugin.json", "plugin.json", "gemini-extension.json", "package.json"):
+        f = plugin / name
+        if not f.is_file():
+            errs.append(f"plugin/{name}: missing")
+            continue
+        # Versions are compared by the generic JSON scan below.
+    for name in (".mcp.json", "mcp.json", "mcp_config.json", "gemini-extension.json"):
+        f = plugin / name
+        if f.is_file():
+            if "scripts/pippin-mcp.sh" not in f.read_text():
+                errs.append(f"plugin/{name}: MCP server does not run scripts/pippin-mcp.sh")
+        else:
+            errs.append(f"plugin/{name}: missing")
+    for name, (pattern, files) in HARNESSES.items():
+        for rel in files:
+            if not (root / rel).exists():
+                errs.append(f"harness {name}: {rel} is missing")
+        for doc in HARNESS_DOCS:
+            f = root / doc
+            if f.is_file() and not re.search(pattern, f.read_text()):
+                errs.append(f"{doc}: does not mention {name} (supported harness list in scripts/check-version-sync.py)")
+    return errs
+
+
 def json_files(root):
     found = [root / "mcpb" / "manifest.json"]
+    for rel in ("plugin/gemini-extension.json", "plugin/package.json"):
+        found.append(root / rel)
     for p in root.rglob("*.json"):
         if p.name in ("plugin.json", "marketplace.json") and not SKIP_DIRS & set(p.relative_to(root).parts):
             found.append(p)
@@ -64,11 +143,15 @@ def check(root):
     mm = ".".join(v.split(".")[:2])
     errs = []
 
-    skills = [root / "SKILL.md"] + sorted((root / "docs" / "skills").glob("*/SKILL.md"))
+    skills = (
+        [root / "SKILL.md"]
+        + sorted((root / "docs" / "skills").glob("*/SKILL.md"))
+        + sorted((root / "plugin" / "skills").glob("*/SKILL.md"))
+    )
     for p in skills:
         if not p.exists():
             continue
-        fv = frontmatter_version(p)
+        fv = frontmatter_version(p) or metadata_version(p)
         if fv is not None and fv != v:
             errs.append(f"{p.relative_to(root)}: frontmatter version {fv}, Version.swift says {v}")
 
@@ -89,6 +172,8 @@ def check(root):
             jv = d.get("version")
             if jv is not None and jv not in (v, PLACEHOLDER):
                 errs.append(f"{p.relative_to(root)}: version {jv}, Version.swift says {v}")
+
+    errs.extend(check_plugin(root, v))
 
     cl = root / "CHANGELOG.md"
     if cl.exists():
@@ -115,6 +200,38 @@ def self_test():
             f"## [Unreleased]\n\n## [{cl}] - 2026-01-01\n\n[Unreleased]: https://x/compare/v{link}...HEAD\n"
         )
 
+    def build_plugin(base, plugin_version="2.1.1", launcher="scripts/pippin-mcp.sh", drop_doc_name=None):
+        pl = base / "plugin"
+        for d in (".claude-plugin", "scripts", "skills/pippin-cli"):
+            (pl / d).mkdir(parents=True)
+        (pl / "README.md").write_text("word " * 50)
+        (pl / "LICENSE").write_text("x")
+        (pl / "scripts" / "pippin-mcp.sh").write_text("#!/bin/sh\n")
+        (pl / "skills" / "pippin-cli" / "SKILL.md").write_text("---\nname: s\nmetadata:\n  version: \"2.1.1\"\n---\n")
+        for n in (".claude-plugin/plugin.json", "plugin.json", "gemini-extension.json", "package.json"):
+            (pl / n).write_text(json.dumps({"version": plugin_version}))
+        for n in (".mcp.json", "mcp.json", "mcp_config.json"):
+            (pl / n).write_text(json.dumps({"args": [launcher]}))
+        (pl / "GEMINI.md").write_text("x")
+        for rel in (".claude-plugin/marketplace.json", ".agents/plugins/marketplace.json"):
+            (base / rel).parent.mkdir(parents=True, exist_ok=True)
+            (base / rel).write_text("{}")
+        names = " ".join(n for n in ("Claude Code", "Codex", "Gemini CLI", "Antigravity", "OpenClaw", "Hermes", "OpenCode", "Pi", "T3 Code"))
+        for doc in HARNESS_DOCS:
+            if doc == "plugin/README.md":
+                (base / doc).write_text("word " * 50 + names)
+            else:
+                (base / doc).parent.mkdir(parents=True, exist_ok=True)
+                (base / doc).write_text(names)
+        gem = json.loads((pl / "gemini-extension.json").read_text())
+        gem["args"] = [launcher]
+        (pl / "gemini-extension.json").write_text(json.dumps(gem))
+        if drop_doc_name:
+            for doc in HARNESS_DOCS:
+                f = base / doc
+                f.write_text(f.read_text().replace(drop_doc_name, ""))
+
+    plugin_cases = [({}, 0), ({"plugin_version": "2.0.0"}, 4), ({"launcher": "run.sh"}, 4), ({"drop_doc_name": "Hermes"}, 4)]
     cases = [
         ({}, 0),
         ({"readme": "2.1.1"}, 0),
@@ -134,9 +251,17 @@ def self_test():
             if len(errs) != want:
                 bad += 1
                 print(f"self-test FAIL {kwargs}: wanted {want} errors, got {errs}")
+    for kwargs, want in plugin_cases:
+        with tempfile.TemporaryDirectory() as d:
+            build(Path(d))
+            build_plugin(Path(d), **kwargs)
+            _, errs = check(d)
+            if len(errs) != want:
+                bad += 1
+                print(f"self-test FAIL plugin {kwargs}: wanted {want} errors, got {errs}")
     if bad:
         sys.exit(1)
-    print(f"check-version-sync self-test: {len(cases)} cases ok")
+    print(f"check-version-sync self-test: {len(cases) + len(plugin_cases)} cases ok")
 
 
 def main(argv):

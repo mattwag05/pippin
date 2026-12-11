@@ -46,7 +46,7 @@ python3 scripts/check-version-sync.py --self-test
 python3 scripts/check-version-sync.py
 ```
 
-`lint-detach-blocking.py` fails when an `async` function makes a blocking call (waiting on a process, a semaphore, a synchronous request) outside `detachBlocking { }`. `lint-paginated-emit.py` fails when a command hands a `Page` to `AgentResult(...)` or `.emit` instead of `.page` or `.emitPage`. `check-version-sync.py` fails when the root SKILL.md `version:`, the README's "What's new in X" heading, a plugin or `.mcpb` manifest version, or the newest CHANGELOG section disagrees with `pippin/Version.swift`.
+`lint-detach-blocking.py` fails when an `async` function makes a blocking call (waiting on a process, a semaphore, a synchronous request) outside `detachBlocking { }`. `lint-paginated-emit.py` fails when a command hands a `Page` to `AgentResult(...)` or `.emit` instead of `.page` or `.emitPage`. `check-version-sync.py` fails when the root SKILL.md `version:`, the README's "What's new in X" heading, a plugin or `.mcpb` manifest version, or the newest CHANGELOG section disagrees with `pippin/Version.swift`. It also checks `plugin/`: the manifests, the launcher, and that every supported agent harness (the `HARNESSES` table in the script) has its files and is named in the README, `docs/plugin.md`, `plugin/README.md` and the release skill. To add a harness, add a row to that table, its files under `plugin/`, and a mention in each of those docs.
 
 ### Commit-time formatting (optional)
 
