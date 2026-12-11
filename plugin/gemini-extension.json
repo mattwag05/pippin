@@ -1,0 +1,12 @@
+{
+  "name": "pippin",
+  "version": "2.1.1",
+  "description": "Mail, Calendar, Reminders, Contacts, Notes, Messages and Voice Memos on macOS through one local binary, with a safety gate on every write.",
+  "contextFileName": "GEMINI.md",
+  "mcpServers": {
+    "pippin": {
+      "command": "/bin/sh",
+      "args": ["${extensionPath}/scripts/pippin-mcp.sh"]
+    }
+  }
+}

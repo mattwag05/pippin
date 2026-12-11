@@ -1,0 +1,36 @@
+# Pippin plugin
+
+This plugin connects an AI agent to Pippin, a local macOS tool that reads and writes Apple Mail, Calendar, Reminders, Contacts, Notes, Messages and Voice Memos. It bundles one skill, `pippin-cli`, that teaches the agent how to call Pippin safely, and an MCP server entry that starts `pippin mcp-server` on your Mac.
+
+## Requirements
+
+- A Mac on macOS 15 or later with Apple Silicon.
+- The `pippin` binary, installed first: `brew install mattwag05/tap/pippin` (or `make install` from a checkout). This plugin does not contain the binary.
+- macOS privacy permissions for the apps you want to use. Run `pippin doctor` to see what is missing and `pippin permissions` to grant it. Voice Memos and Messages need Full Disk Access for the `pippin` binary.
+
+## What it does and what leaves your Mac
+
+- The MCP server runs locally over stdio, started by `scripts/pippin-mcp.sh`, which looks for `~/.local/bin/pippin`, then Homebrew, then your `PATH`. Nothing in this plugin makes network calls or sends data anywhere.
+- Your agent host decides where tool results go. If the host is a cloud model, the mail, events, notes or messages the agent reads are sent to that model, so connect only agents you trust with that data.
+- Writes go through Pippin's safety gate: previews first, single-use confirmation tokens for sends and deletes, rate limits, an action log, and undo for most edits. Messages are only drafted unless you explicitly enable autonomous sending. See [docs/safety-model.md](../docs/safety-model.md).
+- Pippin treats mail, note and message text as untrusted data and flags those fields so the agent does not follow instructions found inside them.
+
+## Install
+
+Claude Code: `claude plugin marketplace add mattwag05/pippin` then `claude plugin install pippin@pippin`.
+Hermes: copy this folder to `~/.hermes/plugins/pippin` and run `hermes plugins enable pippin`.
+Other harnesses (Codex, Gemini CLI, Antigravity, OpenClaw, OpenCode, Pi): see [docs/plugin.md](../docs/plugin.md). T3 Code needs nothing extra: it uses the plugin of the agent it drives.
+
+## Layout
+
+| Path | Used by |
+|---|---|
+| `.claude-plugin/plugin.json`, `.mcp.json` | Claude Code, Cowork, the Claude directory |
+| `plugin.json`, `mcp.json` | Agent Plugins format: Codex, ChatGPT desktop, OpenClaw, Antigravity, Hermes |
+| `mcp_config.json` | Antigravity |
+| `gemini-extension.json`, `GEMINI.md` | Gemini CLI |
+| `package.json` | Pi (`pi-package`) |
+| `skills/pippin-cli/` | every harness (open `SKILL.md` format) |
+| `scripts/pippin-mcp.sh` | every harness: finds the binary and starts the server |
+
+Licensed under Apache-2.0, like Pippin.
