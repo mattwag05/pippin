@@ -108,7 +108,7 @@ ditto -c -k --keepParent pippin-X.Y.Z-arm64-macos pippin-X.Y.Z.zip
 xcrun notarytool submit pippin-X.Y.Z.zip --keychain-profile pippin-notary --wait
 ```
 
-It must end with `status: Accepted`; on `Invalid`, read `xcrun notarytool log <id> --keychain-profile pippin-notary` and fix before uploading. A bare Mach-O cannot be stapled, so Gatekeeper checks the ticket online. The `pippin-notary` profile is an App Store Connect team API key (Developer role) in the login keychain, stored once with `xcrun notarytool store-credentials pippin-notary`; it is not on the Forgejo runner, so this step stays local.
+It must end with `status: Accepted`; on `Invalid`, read `xcrun notarytool log <id> --keychain-profile pippin-notary` and fix before uploading. A bare Mach-O cannot be stapled, so Gatekeeper checks the ticket online. The `pippin-notary` profile is an App Store Connect team API key (Developer role) in the login keychain, stored once with `xcrun notarytool store-credentials pippin-notary`; it is not on the Forgejo runner, so this step stays local. If the profile is lost, rebuild it from the maintainer's vault backup, which holds the `.p8`, Key ID and Issuer ID. Write the `.p8` to a mode-600 temp file ending in a newline, pass it with `--key`, `--key-id` and `--issuer`, then delete it.
 
 This reproduces exactly what the old `release.yml` produced (title, changelog body, arm64 asset, not a pre-release). Verify with `gh release view vX.Y.Z`.
 
