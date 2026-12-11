@@ -151,7 +151,7 @@ Expected: prints the new version.
 make mcpb    # .build/release-artifacts/pippin-X.Y.Z.mcpb, validated
 ```
 
-Also build the plugin archives (`scripts/build-plugin.sh X.Y.Z .build/release-artifacts`, produces `pippin-plugin-X.Y.Z.tar.gz` and `.zip`). Attach `pippin-X.Y.Z.mcpb` and both plugin archives to the GitHub release (`gh release upload vX.Y.Z <files> -R mattwag05/pippin`) and to the Forgejo release. Requires explicit approval, like any release upload.
+Also build the plugin archives (`scripts/build-plugin.sh X.Y.Z .build/release-artifacts`, produces `pippin-plugin-X.Y.Z.tar.gz` and `.zip`). Also build the MCP Registry manifest: `scripts/build-server-json.sh X.Y.Z .build/release-artifacts` writes `server.json` with the `.mcpb`'s sha256 (it is a build artifact, not committed). Attach `pippin-X.Y.Z.mcpb`, both plugin archives and `server.json` to the GitHub release (`gh release upload vX.Y.Z <files> -R mattwag05/pippin`) and to the Forgejo release. Requires explicit approval, like any release upload.
 
 ### 9c. Update the installed Claude Desktop extension and check the plugin listings
 
