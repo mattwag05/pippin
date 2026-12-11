@@ -1,0 +1,12 @@
+{
+  "name": "pippin",
+  "interface": { "displayName": "Pippin" },
+  "plugins": [
+    {
+      "name": "pippin",
+      "source": { "source": "local", "path": "./plugin" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_USE" },
+      "category": "Productivity"
+    }
+  ]
+}

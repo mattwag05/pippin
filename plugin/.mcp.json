@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "pippin": {
+      "command": "/bin/sh",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/pippin-mcp.sh"]
+    }
+  }
+}

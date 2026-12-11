@@ -76,6 +76,16 @@ git clone https://github.com/mattwag05/pippin.git && cd pippin
 make install
 ```
 
+## Use Pippin from your agent harness
+
+The [`plugin/`](plugin/) folder is a ready-made plugin: the `pippin-cli` skill plus an MCP server entry that starts `pippin mcp-server`. Install the `pippin` binary first; the plugin does not include it. Supported harnesses, with install steps for each in [docs/plugin.md](docs/plugin.md):
+
+- **Claude Code** and Cowork: `claude plugin marketplace add mattwag05/pippin`, then `claude plugin install pippin@pippin`.
+- **Hermes**: copy `plugin/` to `~/.hermes/plugins/pippin` and run `hermes plugins enable pippin`.
+- **Codex** and ChatGPT desktop: `codex plugin marketplace add mattwag05/pippin`.
+- **Gemini CLI**, **Antigravity**, **OpenClaw**, **OpenCode** and **Pi**: see the guide.
+- **T3 Code** uses the plugin of whichever agent it drives.
+
 ## How it compares
 
 A head-to-head against the most-used open-source Apple automation tools and MCP servers, run in a disposable VM against a seeded fixture, with the method committed before any result ([results](docs/competitive/results.md), [method](docs/competitive/methodology.md)):

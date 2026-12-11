@@ -1,7 +1,7 @@
 INSTALL_DIR := $(HOME)/.local/bin
 VERSION := $(shell grep 'static let version' pippin/Version.swift | sed 's/.*"\(.*\)"/\1/')
 
-.PHONY: build test lint e2e ci ci-vm install sign completions version release tarball mcpb clean link-skills
+.PHONY: build test lint e2e ci ci-vm install sign completions version release tarball mcpb plugin clean link-skills
 
 build:
 	xcrun --sdk macosx swift build -c release
@@ -101,6 +101,9 @@ tarball: release
 
 mcpb: release
 	scripts/build-mcpb.sh "$(VERSION)" ".build/release-artifacts/pippin-$(VERSION)-arm64-macos" .build/release-artifacts
+
+plugin:
+	scripts/build-plugin.sh "$(VERSION)" .build/release-artifacts
 
 clean:
 	swift package clean

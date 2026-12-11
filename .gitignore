@@ -24,6 +24,8 @@ archive/**/.build/
 
 # MCP client config (machine-local; created per-user to attach clients to pippin mcp-server)
 .mcp.json
+# The plugin's Claude Code manifest is a source file, not a client config; track it.
+!plugin/.mcp.json
 
 # Dolt database files (added by bd init)
 .dolt/

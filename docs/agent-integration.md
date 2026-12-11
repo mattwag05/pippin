@@ -4,6 +4,8 @@ How to wire Pippin into an agent and how the agent should read what comes back. 
 
 ## 60-second setup
 
+Using Claude Code, Hermes, Codex, Gemini CLI, Antigravity, OpenClaw, OpenCode or Pi? The [plugin](plugin.md) installs the skill and MCP server for you.
+
 Add the server to your MCP client:
 
 ```json
