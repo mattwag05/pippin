@@ -404,7 +404,7 @@ final class NotesTests: XCTestCase {
             "Expected raw HTML body untouched, got: \(script)"
         )
         XCTAssertFalse(
-            script.contains("&lt;"),
+            script.contains("&lt;h1"),
             "Raw HTML must not be entity-escaped, got: \(script)"
         )
     }

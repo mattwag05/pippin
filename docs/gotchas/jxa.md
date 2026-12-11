@@ -99,6 +99,10 @@ Progress goes to stderr. Stdout carries only the envelope, so a stray `print()` 
 
 Multiple `bridge.listEvents(from:to:)` calls in the same command can run concurrently via `async let` (see `DigestCommand.swift` for today/upcoming pattern). Same applies anywhere you need a day-scoped + range-scoped read together.
 
+## A note's title is its first line
+
+Notes derives `note.name` from the first line of the body at every body write. Assigning `note.name` leaves the first line alone, so the next body write (an `--append`) restores the old title, and a body replace drops a title set in the same script (checked live 2026-12-11, pippin-4phd). To retitle, change the first line of the HTML: `NotesBridge.jsWithTitle`. A table counts in `note.attachments`, and `body()` gives no sign that a `<ul>` is a checklist, so a title-only edit leaves such bodies alone.
+
 ## Soft timeout inside long-running JXA loops (mail + notes search/list/folders)
 
 Any JXA loop that walks an unbounded collection (mailboxes, messages, notes, folders) must self-bound: the MCP `runChild` 60s hard cap will SIGKILL the child otherwise, leaving the user with no partial results.

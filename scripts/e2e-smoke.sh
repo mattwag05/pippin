@@ -626,6 +626,10 @@ if [[ $RW -eq 1 ]]; then
   NOTE_ID="$(printf '%s' "$CREATED" | python3 -c "import json,sys; d=json.load(sys.stdin); print(((d.get('data') or {}).get('details') or {}).get('id',''))")"
   if [[ -n "$NOTE_ID" ]]; then
     run "notes #26 newlines survive round-trip" "'line2' in d['data'].get('plainText','') and '\n' in d['data'].get('plainText','')" -- notes show "$NOTE_ID"
+    # pippin-4phd: Notes takes the title from the first line, so a title-only edit must survive an append.
+    run "notes edit --title updates the title line (pippin-4phd)" "d['data']['titleLineUpdated'] is True" -- notes edit "$NOTE_ID" --title "$TITLE-renamed"
+    "$BIN" notes edit "$NOTE_ID" --append --body tail --format agent >/dev/null 2>&1
+    run "notes title survives an append (pippin-4phd)" "d['data']['title'] == '$TITLE-renamed' and d['data']['plainText'].split() == ['$TITLE-renamed', 'line1', 'line2', 'tail']" -- notes show "$NOTE_ID"
     "$BIN" notes delete "$NOTE_ID" --force --format agent >/dev/null 2>&1
     # pippin-cxd: a soft-deleted note must disappear from show AND list (Notes
     # `delete` only moves it to Recently Deleted, which we now filter out).

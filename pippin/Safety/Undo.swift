@@ -179,12 +179,14 @@ enum Undo {
         ),
         "notes_edit": Plan(
             show: { args in args["id"]?.stringValue.map { ["notes", "show", "--html"] + agent + ["--", $0] } },
-            fields: { args in (args["title"] != nil ? ["title"] : []) + (args["body"] != nil ? ["body"] : []) },
-            inverse: { args, before, _ in
+            fields: { args in (args["title"] != nil ? ["title"] : []) + ["body"] },
+            inverse: { args, before, result in
                 guard let before else { throw Unsupported("the note's prior state could not be read") }
                 var argv = ["notes", "edit"]
-                if args["title"] != nil, let title = before["title"]?.stringValue { argv.append("--title=\(title)") }
-                if args["body"] != nil {
+                // The prior body starts with the prior title, so restoring it restores both.
+                let bodyChanged = args["body"] != nil || result?["titleLineUpdated"]?.boolValue == true
+                if !bodyChanged, args["title"] != nil, let title = before["title"]?.stringValue { argv.append("--title=\(title)") }
+                if bodyChanged {
                     guard let body = before["body"]?.stringValue else { throw Unsupported("the note's prior body could not be read") }
                     guard body.utf8.count <= maxNoteBodyBytes else {
                         throw Unsupported("the note's prior body is too large to restore through pippin")

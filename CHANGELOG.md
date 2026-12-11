@@ -9,6 +9,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- [fix] `notes edit --title` (and MCP `notes_edit`) now changes the note's first line, which is where Notes takes the title from. Before, the old title came back at the next `--append`, and a title passed together with `--body` was lost at once. A note with attachments, a table or a bulleted list or checklist gets only its name changed, with a warning, because rewriting its body could lose content. The result reports `titleLineUpdated`, undo restores the old title line, and an empty `--title` is refused. Closes pippin-4phd.
+
 ## [2.2.0] - 2026-12-10
 
 ### Added

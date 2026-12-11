@@ -560,14 +560,44 @@ enum NotesBridge {
             .components(separatedBy: "\n")
             .map { line in
                 guard !line.isEmpty else { return "<div><br></div>" }
-                let escaped = line
-                    .replacingOccurrences(of: "&", with: "&amp;")
-                    .replacingOccurrences(of: "<", with: "&lt;")
-                    .replacingOccurrences(of: ">", with: "&gt;")
-                return "<div>\(escaped)</div>"
+                return "<div>\(htmlEscape(line))</div>"
             }
             .joined()
     }
+
+    private static func htmlEscape(_ text: String) -> String {
+        text.replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
+    }
+
+    /// JS `_withTitle(html, oldTitle, title, titleHTML)`: `html` with `title` as
+    /// its first line. Notes names a note after that line, so a title written
+    /// only to `note.name` is lost at the next body write (pippin-4phd). The
+    /// first line is replaced only when it is exactly the old title; any other
+    /// first line (a long one Notes cut short for the name, a table) is content,
+    /// so the title goes above it.
+    static let jsWithTitle = """
+    function _norm(s) { return s.replace(/[\\s\\u00a0]+/g, ' ').trim(); }
+    function _withTitle(html, oldTitle, title, titleHTML) {
+        var m = /^\\s*<(div|p|h[1-6])\\b[^>]*>([\\s\\S]*?)<\\/\\1>/i.exec(html);
+        if (m && !/<(div|table|object|img)\\b/i.test(m[2])) {
+            var raw = m[2].replace(/<[^>]*>/g, '');
+            // Notes writes entities back without the semicolon.
+            var text = _norm(raw.replace(/&nbsp;?/g, ' ').replace(/&lt;?/g, '<').replace(/&gt;?/g, '>')
+                .replace(/&quot;?/g, '"').replace(/&amp;?/g, '&'));
+            if (text === _norm(title)) { return html; }
+            if (text !== '' && text === _norm(oldTitle)) {
+                // One run of text: swap it in place, which keeps the line's formatting.
+                var at = m[0].indexOf('>' + raw + '<');
+                var line = at === -1 ? '<div>' + titleHTML + '</div>'
+                    : m[0].slice(0, at + 1) + titleHTML + m[0].slice(at + 1 + raw.length);
+                return line + html.slice(m[0].length);
+            }
+        }
+        return '<div>' + titleHTML + '</div>' + html;
+    }
+    """
 
     static func buildCreateScript(title: String, body: String?, folder: String?, html: Bool = false) -> String {
         let safeTitle = jsEscape(title)
@@ -611,7 +641,9 @@ enum NotesBridge {
         // Append concatenates two HTML fragments, which is fine — the appended
         // fragment gets the same plain-text→HTML conversion as a replacement.
         let safeBody = jsEscapeOptional(html ? body : body.map(textToNotesHTML))
+        let safeTitleHTML = jsEscapeOptional(title.map(htmlEscape))
         return """
+        \(jsWithTitle)
         var app = Application('Notes');
         app.includeStandardAdditions = true;
         var matches = app.notes.whose({id: '\(safeId)'})();
@@ -627,11 +659,19 @@ enum NotesBridge {
         // became the appended fragment (RC-04).
         var existing = note.body();
         if (typeof existing !== 'string') { throw new Error('Could not read the current note body; nothing was written.'); }
-        var finalBody = newBody === null ? existing : (isAppend ? existing + newBody : newBody);
-        var finalTitle = newTitle !== null ? newTitle : note.name();
+        var replaces = newBody !== null && !isAppend;
+        var finalBody = replaces ? newBody : existing;
+        var oldTitle = note.name();
+        var titleLineUpdated;
+        if (newTitle !== null) {
+            // Rewriting a body drops attachments, and a checklist reads back as a
+            // plain <ul>. A title alone is not worth that: set only the name.
+            titleLineUpdated = newBody !== null || (note.attachments.length === 0 && !/<ul\\b/i.test(existing));
+            if (titleLineUpdated) { finalBody = _withTitle(finalBody, oldTitle, newTitle, \(safeTitleHTML)); }
+        }
+        if (newBody !== null && isAppend) { finalBody += newBody; }
         if (!dryRun) {
-            if (newTitle !== null) { note.name = newTitle; }
-            if (newBody !== null) { note.body = finalBody; }
+            if (newBody !== null || titleLineUpdated) { note.body = finalBody; } else if (newTitle !== null) { note.name = newTitle; }
         }
         JSON.stringify({
             success: true,
@@ -639,10 +679,11 @@ enum NotesBridge {
             details: {
                 id: '\(safeId)'
             },
-            title: finalTitle,
+            title: newTitle !== null ? newTitle : oldTitle,
             previousBodyLength: existing.length,
             newBodyLength: finalBody.length,
-            dryRun: dryRun
+            dryRun: dryRun,
+            titleLineUpdated: titleLineUpdated
         });
         """
     }

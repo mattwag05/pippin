@@ -143,6 +143,9 @@ public struct NoteEditResult: Codable, Sendable {
     public let previousBodyLength: Int
     public let newBodyLength: Int
     public let dryRun: Bool
+    /// Nil when no title was passed. False when only the note's name changed: its
+    /// first line keeps the old title, because rewriting the body could lose content.
+    public let titleLineUpdated: Bool?
 }
 
 public struct NoteFolder: Codable, Sendable {

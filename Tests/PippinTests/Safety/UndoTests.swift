@@ -252,6 +252,21 @@ final class UndoTests: XCTestCase {
         assertRealCommands(runner.calls)
     }
 
+    func testUndoOfATitleEditRestoresTheBodyItRewrote() throws {
+        let plan = try XCTUnwrap(Undo.plans["notes_edit"])
+        let args = JSONValue.object(["id": .string("n1"), "title": .string("New")])
+        let before = JSONValue.object(["id": .string("n1"), "title": .string("Old"), "body": .string("<div>Old</div>")])
+        let rewrote = try plan.inverse(args, before, .object(["titleLineUpdated": .bool(true)]))
+        // The old title is the body's first line; passing --title too could add a second one.
+        XCTAssertTrue(rewrote.contains("--body=<div>Old</div>") && rewrote.contains("--html"), "\(rewrote)")
+        XCTAssertFalse(rewrote.contains("--title=Old"), "\(rewrote)")
+        let nameOnly = try plan.inverse(args, before, .object(["titleLineUpdated": .bool(false)]))
+        XCTAssertTrue(nameOnly.contains("--title=Old"), "\(nameOnly)")
+        XCTAssertFalse(nameOnly.contains("--html"), "a name-only edit must not be undone by a body rewrite")
+        XCTAssertEqual(plan.fields(args), ["title", "body"], "a later body change must block the undo")
+        assertRealCommands([rewrote, nameOnly])
+    }
+
     func testAVeryLargeNoteBodyIsNotUndoable() async throws {
         let item = FakeItem(["id": .string("n1"), "title": .string("Big"), "body": .string(String(repeating: "x", count: Undo.maxNoteBodyBytes + 1))], flags: Self.noteFlags)
         let entry = try await act("notes_edit", .object(["id": .string("n1"), "body": .string("small")]), runner: item.runner)

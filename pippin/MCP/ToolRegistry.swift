@@ -627,7 +627,7 @@ enum MCPToolRegistry {
         ]),
         MCPToolSpec("notes_edit", .mutating(verifyWith: "notes_list"), "Edit an existing note's title or body. body REPLACES the whole note body unless append=true; pass dryRun=true first to see the current and resulting body length without writing.", properties: [
             .arg("id", .trailing, "Note ID from notes_list."),
-            .arg("title", "--title", "New title."),
+            .arg("title", "--title", "New title. Becomes the note's first line, also when body is given."),
             .arg("body", "--body", "New body. Plain text; newlines become formatted HTML unless html=true."),
             .arg("append", "--append", "Append body instead of replacing."),
             .arg("html", "--html", "Treat body as raw HTML (skip plain-text-to-HTML conversion)."),

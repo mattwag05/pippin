@@ -35,7 +35,7 @@
       "type" : "string"
     },
     "title" : {
-      "description" : "New title.",
+      "description" : "New title. Becomes the note's first line, also when body is given.",
       "type" : "string"
     }
   },

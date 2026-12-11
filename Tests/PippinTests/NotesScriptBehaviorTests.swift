@@ -49,6 +49,7 @@ final class NotesScriptBehaviorTests: XCTestCase {
             },
             set: function(v) { __writes.push({op: 'body', id: row.id, value: v}); row.body = v; }
         });
+        note.attachments = {length: row.attachments || 0};
         return note;
     }
     function __notesSpec(rowsOf) {
@@ -246,15 +247,81 @@ final class NotesScriptBehaviorTests: XCTestCase {
         XCTAssertTrue(result.dryRun)
         XCTAssertEqual(result.title, "Renamed")
         XCTAssertEqual(result.previousBodyLength, "<div>Title 1</div><div>body text 1</div>".count)
-        XCTAssertEqual(result.newBodyLength, "<div>x</div>".count)
+        XCTAssertEqual(result.newBodyLength, "<div>Renamed</div><div>x</div>".count)
         XCTAssertEqual(result.details["id"], Self.noteId(1))
     }
 
-    func testTitleOnlyEditLeavesTheBodyAlone() throws {
+    // Notes names a note after its first line, so a title has to land there: a
+    // name-only write is undone by the next body write (pippin-4phd).
+
+    private func bodyAfterEdit(
+        title: String, body: String? = nil, append: Bool = false, html: Bool = false, name: String = "Title 1", existing: String
+    ) throws -> String? {
         let context = try makeContext()
-        let result = try edit(1, title: "Renamed", in: context)
-        XCTAssertEqual(try writes(context), [["op": "name", "id": Self.noteId(1), "value": "Renamed"]])
-        XCTAssertEqual(result.previousBodyLength, result.newBodyLength)
+        context.setObject(existing, forKeyedSubscript: "__body" as NSString)
+        context.setObject(name, forKeyedSubscript: "__name" as NSString)
+        context.evaluateScript("__rows[0].body = __body; __rows[0].name = __name;")
+        let script = NotesBridge.buildEditScript(id: Self.noteId(1), title: title, body: body, append: append, html: html)
+        let result = try NotesBridge.decode(NoteEditResult.self, from: run(script, in: context))
+        let writes = try writes(context)
+        XCTAssertEqual(writes.map { $0["op"] }, ["body"], "one write, so the edit cannot half-apply")
+        XCTAssertEqual(result.titleLineUpdated, true)
+        XCTAssertEqual(result.newBodyLength, writes.first?["value"]?.utf16.count)
+        return writes.first?["value"]
+    }
+
+    func testTitleOnlyEditReplacesTheTitleLineAndNothingElse() throws {
+        XCTAssertEqual(
+            try bodyAfterEdit(title: "A & <b> $& new", existing: "<div>Title 1</div>\n<div>Title 1 again</div>"),
+            "<div>A &amp; &lt;b&gt; $&amp; new</div>\n<div>Title 1 again</div>"
+        )
+    }
+
+    func testTitleEditKeepsTheTitleLineFormatting() throws {
+        XCTAssertEqual(
+            try bodyAfterEdit(title: "New", name: "b", existing: "<div><b><span style=\"font-size: 24px\">b</span></b></div><div>x</div>"),
+            "<div><b><span style=\"font-size: 24px\">New</span></b></div><div>x</div>"
+        )
+        XCTAssertEqual(
+            try bodyAfterEdit(title: "New", name: "R&D plan", existing: "<div>R&amp;D <b>plan</b><br></div><div>x</div>"),
+            "<div>New</div><div>x</div>"
+        )
+        // Notes writes entities back without the semicolon.
+        XCTAssertEqual(
+            try bodyAfterEdit(title: "New", name: "R&D <t> &lt", existing: "<div>R&ampD &ltt&gt &amplt</div><div>x</div>"),
+            "<div>New</div><div>x</div>"
+        )
+    }
+
+    func testTitleEditNeverDropsAFirstLineThatIsNotTheTitle() throws {
+        // A long first line is the note's content; Notes shows it cut short.
+        let long = "<div>A long opening sentence that goes on</div><div>x</div>"
+        XCTAssertEqual(try bodyAfterEdit(title: "New", name: "A long opening\u{2026}", existing: long), "<div>New</div>" + long)
+        let table = "<div><object><table><tr><td><div>Title 1</div></td></tr></table></object><br></div>"
+        XCTAssertEqual(try bodyAfterEdit(title: "New", existing: table), "<div>New</div>" + table)
+    }
+
+    func testTitleWithABodyKeepsBoth() throws {
+        let old = "<div>Title 1</div><div>old</div>"
+        XCTAssertEqual(try bodyAfterEdit(title: "New", body: "a\nb", existing: old), "<div>New</div><div>a</div><div>b</div>")
+        XCTAssertEqual(try bodyAfterEdit(title: "New", body: "more", append: true, existing: old), "<div>New</div><div>old</div><div>more</div>")
+        // A caller that already puts the title first does not get it twice.
+        XCTAssertEqual(try bodyAfterEdit(title: "New", body: "New\na", existing: old), "<div>New</div><div>a</div>")
+        XCTAssertEqual(try bodyAfterEdit(title: "New", body: "<h1>New</h1><p>a</p>", html: true, existing: old), "<h1>New</h1><p>a</p>")
+    }
+
+    func testTitleOnlyEditDoesNotRewriteABodyThatCouldLoseContent() throws {
+        for setup in ["__rows[0].attachments = 1;", "__rows[0].body = '<div>Title 1</div><ul><li>a</li></ul>';"] {
+            let context = try makeContext(setup: setup)
+            let result = try edit(1, title: "Renamed", in: context)
+            XCTAssertEqual(try writes(context), [["op": "name", "id": Self.noteId(1), "value": "Renamed"]])
+            XCTAssertEqual(result.titleLineUpdated, false)
+            XCTAssertEqual(result.previousBodyLength, result.newBodyLength)
+        }
+    }
+
+    func testEditRefusesAnEmptyTitle() {
+        XCTAssertThrowsError(try NotesCommand.Edit.parse([Self.noteId(1), "--title", " "]))
     }
 
     func testFailedBodyReadAlsoStopsTheTitleWrite() throws {

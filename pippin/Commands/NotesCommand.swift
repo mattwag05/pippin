@@ -216,7 +216,7 @@ public struct NotesCommand: ParsableCommand {
         @Argument(help: "Note ID (from `pippin notes list`).")
         public var id: String
 
-        @Option(name: .long, help: "New title for the note.")
+        @Option(name: .long, help: "New title. Becomes the note's first line, also when --body is given.")
         public var title: String?
 
         @Option(name: .long, help: "New body content (replaces existing, or appends if --append). Plain text; newlines are converted to formatted HTML unless --html is passed.")
@@ -239,13 +239,19 @@ public struct NotesCommand: ParsableCommand {
             if title == nil, body == nil {
                 throw ValidationError("At least one of --title or --body must be provided.")
             }
+            if let title, title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                throw ValidationError("--title must not be empty.")
+            }
         }
 
         public mutating func execute() async throws -> AgentResult {
             let result = try await detachBlocking { [id, title, body, append, html, dryRun] in
                 try NotesBridge.editNote(id: id, title: title, body: body, append: append, html: html, dryRun: dryRun)
             }
-            return AgentResult(result)
+            let warnings = result.titleLineUpdated == false
+                ? ["Only the note's name changes; its first line keeps the old title. The note has attachments or a list, and rewriting its body could lose them. Change the first line in Notes, or a later body edit brings the old title back."]
+                : nil
+            return AgentResult(result, warnings: warnings)
         }
     }
 
