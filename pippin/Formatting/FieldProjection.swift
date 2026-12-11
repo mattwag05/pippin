@@ -68,9 +68,10 @@ public enum FieldProjection {
     }
 
     /// The key holding the rows when a payload wraps them next to metadata
-    /// (`items` for pages, `matches` for `messages search`).
+    /// (`items` for pages, `matches` for `messages search`, `messages` for
+    /// `messages show`).
     private static func rowsKey(in dict: [String: Any]) -> String? {
-        ["items", "matches"].first { dict[$0] is [Any] }
+        ["items", "matches", "messages"].first { dict[$0] is [Any] }
     }
 
     private static func projectElement(_ element: Any, fields: [String]) -> Any {
