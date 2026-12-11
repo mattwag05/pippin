@@ -9,16 +9,28 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-10
+
 ### Added
 
 - [plugin] `plugin/` is a cross-harness plugin folder: the `pippin-cli` skill (moved here from the mw-plugins repo), a launcher that finds the installed `pippin` binary, and manifests for Claude Code, Cowork, Codex and ChatGPT desktop, Antigravity, Gemini CLI, OpenClaw, Hermes and Pi. Root `.claude-plugin/marketplace.json` and `.agents/plugins/marketplace.json` make the repo a self-hosted marketplace. `scripts/build-plugin.sh` packs release archives. See docs/plugin.md.
+- [chore] `scripts/build-server-json.sh` builds the MCP Registry `server.json` artifact from the packed `.mcpb` sha256 (release step 9b), so the registry install points at the per-release server.json asset.
 
 ### Changed
 
 - [chore] `scripts/check-version-sync.py` also checks `plugin/`: manifest versions, MCP configs pointing at the launcher, required files, no symlinks, and that every supported agent harness (Claude Code, Hermes, Codex, Gemini CLI, Antigravity, OpenClaw, OpenCode, Pi, T3 Code) has its files and is named in the README, docs/plugin.md, plugin/README.md and the release skill. The release skill gains a per-harness checklist (step 3b).
 
-- [chore] `scripts/check-version-sync.py` runs in `make ci`, `make ci-vm` and the Forgejo CI and fails when the README's "What's new in" heading, a SKILL.md `version:`, a plugin or `.mcpb` manifest version, or the newest CHANGELOG section no longer matches `pippin/Version.swift`. The README was still on 2.0.0 after 2.1.1 shipped; release skill step 3 now covers every version reference.
-- [docs] README "What's new" now covers 2.1 (reminders recurrence, alarms, time zones and the small-model docs pass) alongside 2.0.
+- [chore] `scripts/check-version-sync.py` runs in `make ci`, `make ci-vm` and the Forgejo CI and fails when the README's "What's new in" heading, a SKILL.md `version:`, a plugin or `.mcpb` manifest version, or the newest CHANGELOG section no longer matches `pippin/Version.swift`. The README was still on 2.0.0 after 2.1.1 shipped; release skill step 3 now covers every version reference. It also accepts the next MAJOR.MINOR "What's new" heading before the bump: the release-prep PR stages it, then release step 3 reconciles it against `pippin/Version.swift`.
+
+- [docs] README "What's new" now covers 2.1 (reminders recurrence, alarms, time zones and the small-model docs pass) alongside 2.0, and gains a 2.2 section: the plugin folder and the nine supported agent harnesses, self-hosted marketplaces from the repo, release archives, and the version-sync harness guard in `make ci`.
+
+- [docs] `plugin/README.md`'s privacy wording now matches the code: no network calls by default, optional AI features go to the provider you configure (local Ollama or Apple Foundation Models by default), and remote access is off unless set up.
+
+- [docs] The release skill's step 9b builds and attaches the registry `server.json` asset.
+
+### Fixed
+
+- [fix] `plugin/.mcp.json` (Claude Code's project-scope MCP config) is tracked. The `.gitignore` `*.mcp.json`/`*.mcp.yaml` patterns for user-local files had been hiding it, so clones and archives were missing it.
 
 ## [2.1.1] - 2026-12-10
 
@@ -1208,7 +1220,8 @@ Initial beta release. Single arm64 binary, human-readable text output, guided se
      so this is a stable end state, not a backlog item. Don't "fix" it by
      inventing links: check `git tag -l` for both endpoints first. -->
 
-[Unreleased]: https://github.com/mattwag05/pippin/compare/v2.1.1...HEAD
+[Unreleased]: https://github.com/mattwag05/pippin/compare/v2.2.0...HEAD
+[2.2.0]: https://github.com/mattwag05/pippin/compare/v2.1.1...v2.2.0
 [2.1.1]: https://github.com/mattwag05/pippin/compare/v2.1.0...v2.1.1
 [2.1.0]: https://github.com/mattwag05/pippin/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/mattwag05/pippin/compare/v1.1.0...v2.0.0

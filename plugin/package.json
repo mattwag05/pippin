@@ -1,6 +1,6 @@
 {
   "name": "pippin-skills",
-  "version": "2.1.1",
+  "version": "2.2.0",
   "description": "Pippin skill for the Pi coding agent: Mail, Calendar, Reminders, Contacts, Notes, Messages and Voice Memos on macOS via the pippin CLI.",
   "keywords": ["pi-package", "pippin", "macos", "skills"],
   "license": "Apache-2.0",

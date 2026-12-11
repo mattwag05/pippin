@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "pippin",
-  "version": "2.1.1",
+  "version": "2.2.0",
   "description": "Mail, Calendar, Reminders, Contacts, Notes, Messages and Voice Memos on macOS through one local binary, with a safety gate on every write.",
   "author": { "name": "Matthew Wagner" },
   "homepage": "https://github.com/mattwag05/pippin",
