@@ -9,7 +9,13 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- [plugin] `plugin/` is a cross-harness plugin folder: the `pippin-cli` skill (moved here from the mw-plugins repo), a launcher that finds the installed `pippin` binary, and manifests for Claude Code, Cowork, Codex and ChatGPT desktop, Antigravity, Gemini CLI, OpenClaw, Hermes and Pi. Root `.claude-plugin/marketplace.json` and `.agents/plugins/marketplace.json` make the repo a self-hosted marketplace. `scripts/build-plugin.sh` packs release archives. See docs/plugin.md.
+
 ### Changed
+
+- [chore] `scripts/check-version-sync.py` also checks `plugin/`: manifest versions, MCP configs pointing at the launcher, required files, no symlinks, and that every supported agent harness (Claude Code, Hermes, Codex, Gemini CLI, Antigravity, OpenClaw, OpenCode, Pi, T3 Code) has its files and is named in the README, docs/plugin.md, plugin/README.md and the release skill. The release skill gains a per-harness checklist (step 3b).
 
 - [chore] `scripts/check-version-sync.py` runs in `make ci`, `make ci-vm` and the Forgejo CI and fails when the README's "What's new in" heading, a SKILL.md `version:`, a plugin or `.mcpb` manifest version, or the newest CHANGELOG section no longer matches `pippin/Version.swift`. The README was still on 2.0.0 after 2.1.1 shipped; release skill step 3 now covers every version reference.
 - [docs] README "What's new" now covers 2.1 (reminders recurrence, alarms, time zones and the small-model docs pass) alongside 2.0.

@@ -38,9 +38,26 @@ Edit `pippin/Version.swift`: bump the version constant. Semantic versioning: pat
 
 - README.md: change the "What's new in X.Y" heading and bullets to the release being cut (a patch release can keep the MAJOR.MINOR heading), and add any new commands or subcommands to the command table or examples.
 - Root `SKILL.md`: set the frontmatter `version:` to the new version (and update the body if the CLI surface changed).
-- Any `plugin.json` or `marketplace.json` in the repo, and `mcpb/manifest.json`, must be the new version or, for the manifest, the `0.0.0` placeholder (`scripts/build-mcpb.sh` stamps the real version at pack time).
+- Every manifest under `plugin/` (`.claude-plugin/plugin.json`, `plugin.json`, `gemini-extension.json`, `package.json`) must be the new version, and `plugin/skills/pippin-cli/SKILL.md`'s `metadata.version` too. `mcpb/manifest.json` must be the new version or the `0.0.0` placeholder (`scripts/build-mcpb.sh` stamps the real version at pack time). Update the plugin skill body if the CLI or MCP surface changed.
 - Run `python3 scripts/check-version-sync.py`. It must print ✅ before you commit; `make ci` and the Forgejo CI run it too, so a stale reference fails the build. It checks only current references: leave old versions in CHANGELOG sections, archive docs and "since vX" prose alone.
-- Outside this repo (step 9c), the claude-plugins pippin plugin and its skill copy carry their own version references; update them in the same release.
+
+### 3b. Walk the harness checklist
+
+Pippin supports these agent harnesses first-class. `check-version-sync.py` enforces the files and doc mentions, but it cannot tell you a manifest still works, so confirm each row for any release that touched the CLI or MCP surface, the skill, or the launcher. The source of truth for the list is the `HARNESSES` table in `scripts/check-version-sync.py`; add a row there, its files under `plugin/`, and a mention in README.md, docs/plugin.md, plugin/README.md and this skill when a new harness is added. Never ship a release that updates one harness and skips the others.
+
+| Harness | Files | Check after a release |
+|---|---|---|
+| Claude Code, Cowork | `plugin/.claude-plugin/plugin.json`, `plugin/.mcp.json`, root `.claude-plugin/marketplace.json` | `claude plugin validate ./plugin` passes. If listed in the Claude directory, the Versions tab shows the new version and it is published. |
+| Hermes | `plugin/plugin.json` (the Agent Plugins manifest), `plugin/mcp.json`, skill frontmatter (`platforms`, `metadata`) | `hermes plugins validate ./plugin --install-deps` and `hermes plugins doctor ./plugin --ci` pass. If listed in the Plugin Catalog, a PR bumps the pinned SHA. |
+| Codex, ChatGPT desktop | `plugin/plugin.json`, `plugin/mcp.json`, root `.agents/plugins/marketplace.json` | `codex plugin marketplace upgrade` picks up the new version. |
+| Gemini CLI | `plugin/gemini-extension.json`, `plugin/GEMINI.md`, `pippin-plugin-X.Y.Z.tar.gz` release asset | The archive is attached to the release (step 9b) and its manifest version matches the tag. |
+| Antigravity | `plugin/plugin.json`, `plugin/mcp_config.json` | `agy plugin validate ./plugin` passes. |
+| OpenClaw | `plugin/plugin.json`, `plugin/mcp.json`, `plugin/skills/` | If published on ClawHub, `clawhub package validate` then publish the new version. |
+| OpenCode | docs only (MCP snippet in docs/plugin.md) | The snippet still matches `plugin/scripts/pippin-mcp.sh`. |
+| Pi | `plugin/package.json` | If published to npm, publish the new version (Matthew approves). |
+| T3 Code | none (uses the driven agent's plugin) | Nothing to do unless docs/plugin.md's claim changed. |
+
+Public listings (directories, registries, npm) are never submitted or updated without Matt's explicit approval; this step only prepares them.
 
 ### 4. Run tests
 
@@ -53,7 +70,7 @@ Must pass with 0 failures. If anything red, stop and fix before continuing.
 ### 5. Commit and tag
 
 ```bash
-git add pippin/Version.swift CHANGELOG.md README.md SKILL.md
+git add pippin/Version.swift CHANGELOG.md README.md SKILL.md plugin/ docs/plugin.md
 git commit -m "chore: bump to vX.Y.Z"
 git tag -a vX.Y.Z -m "vX.Y.Z"
 ```
@@ -134,11 +151,11 @@ Expected: prints the new version.
 make mcpb    # .build/release-artifacts/pippin-X.Y.Z.mcpb, validated
 ```
 
-Attach `pippin-X.Y.Z.mcpb` to the GitHub release (`gh release upload vX.Y.Z <file> -R mattwag05/pippin`) and to the Forgejo release. Requires explicit approval, like any release upload.
+Also build the plugin archives (`scripts/build-plugin.sh X.Y.Z .build/release-artifacts`, produces `pippin-plugin-X.Y.Z.tar.gz` and `.zip`). Attach `pippin-X.Y.Z.mcpb` and both plugin archives to the GitHub release (`gh release upload vX.Y.Z <files> -R mattwag05/pippin`) and to the Forgejo release. Requires explicit approval, like any release upload.
 
-### 9c. Update the installed Claude Desktop extension and the claude-plugins pippin plugin
+### 9c. Update the installed Claude Desktop extension and check the plugin listings
 
-Steps 9b and 10 build and refresh the artifacts, but nothing installs them. Two installed copies go stale on their own; on 2026-12-08, after the 2.0.0 release, Claude Desktop was still running the 1.1.0 extension binary.
+Steps 9b and 10 build and refresh the artifacts, but nothing installs them. The installed extension goes stale on its own; on 2026-12-08, after the 2.0.0 release, Claude Desktop was still running the 1.1.0 extension binary.
 
 **Claude Desktop extension.** Compare the installed extension against the release:
 
@@ -148,10 +165,10 @@ PIPPIN_EXT="$HOME/Library/Application Support/Claude/Claude Extensions/local.mcp
 ```
 
 - If the release changed the bundle and the printed version is older, ask Matt to install the new `pippin-X.Y.Z.mcpb` in Claude Desktop (double-click the .mcpb from step 9b); it needs his hand.
-- If the claude-plugins `pippin` plugin already provides the server, recommend removing the extension instead: installed together they duplicate every tool.
+- If the Pippin plugin (`plugin/`) already provides the server, recommend removing the extension instead: installed together they duplicate every tool.
 - The extension binary is its own path and needs its own Full Disk Access grant (grants are keyed per binary path, see pippin-dbz9). Without a grant the extension copy cannot read chat.db even when `~/.local/bin/pippin` can.
 
-**claude-plugins `pippin` plugin** (mw-plugins repo, `plugins/pippin/`). When the release changes anything the plugin carries, bump `version` in its `plugin.json` to the release version and sync its `skills/` and `mcp.json` from this repo's `docs/` and `mcpb/manifest.json` where they changed. Then push the mw-plugins change per that repo's own rules.
+**Plugin and directory listings.** The plugin now lives in this repo (`plugin/`), so step 3 already bumped it. Directories that track a branch or tag (the Claude directory, the Gemini gallery) pick up the release by themselves once listed: check the portal's Versions tab after the push, and publish the new version if the listing is set to manual publish. Listings that pin a commit (Hermes Plugin Catalog) need a follow-up PR with the new SHA. Also tell the mw-plugins repo to drop or redirect its `plugins/pippin` copy if it has not yet.
 
 ### 10. Resolve dual-install shadow
 
@@ -174,9 +191,9 @@ stat -f %i ~/.local/bin/pippin   # each inode above should equal this
 
 `kickstart -k` restarts only the Hermes gateway. Other hosts keep their own `pippin mcp-server` children on the old inode until they restart: Hermes Desktop (its `hermes serve` backend), the Claude desktop app, and every Claude Code session it hosts. Quit and reopen those apps, then rerun the inode loop above (2026-10-18: six servers across these four hosts, all moved only after the restarts).
 
-The claude-plugins `pippin` plugin's `.mcp.json` uses bare `pippin`, so the shadowed version is what Claude Code actually spawns as the MCP server: both must be current. If more than one launchd-managed service spawns `pippin mcp-server` children, restart all of them or the stragglers stay on the stale binary inode.
+The plugin's launcher (`plugin/scripts/pippin-mcp.sh`) prefers `~/.local/bin/pippin`, then Homebrew, so the shadowed version is what an agent actually spawns as the MCP server: both must be current. If more than one launchd-managed service spawns `pippin mcp-server` children, restart all of them or the stragglers stay on the stale binary inode.
 
-Step 10's verification also covers the step 9c installs: the extension binary from `$PIPPIN_EXT` runs the released X.Y.Z (or the extension has been removed), and the claude-plugins `pippin` plugin's `plugin.json` version matches the release when the release changed it.
+Step 10's verification also covers the step 9c installs: the extension binary from `$PIPPIN_EXT` runs the released X.Y.Z (or the extension has been removed), and `python3 scripts/check-version-sync.py` still passes.
 
 ## Failure recovery
 
