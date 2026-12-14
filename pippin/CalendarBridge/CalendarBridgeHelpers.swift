@@ -123,6 +123,26 @@ func formatAlertOffset(_ seconds: TimeInterval) -> String {
     }
 }
 
+/// True for an alert value that asks to remove every alert: `none` or empty.
+func clearsAlerts(_ s: String) -> Bool {
+    let trimmed = s.trimmingCharacters(in: .whitespaces).lowercased()
+    return trimmed == "none" || trimmed.isEmpty
+}
+
+/// Turn repeated `--alert` values into alarm offsets.
+///
+/// - `nil` means no `--alert` was given: leave the event's alerts alone.
+/// - `[]` means the caller asked to clear them (`--alert none`).
+/// - Otherwise each value is seconds before the event, in the order given
+///   (`0m` fires at the event time).
+///
+/// An invalid value parses to nil and is dropped; `validate()` rejects it
+/// before this runs, so the drop only affects programmatic callers.
+func parseAlertOffsets(_ values: [String]) -> [TimeInterval]? {
+    guard !values.isEmpty else { return nil }
+    return values.filter { !clearsAlerts($0) }.compactMap(parseAlertDuration)
+}
+
 // MARK: - Date range shorthands
 
 /// Parse a date range shorthand into (start: Date, end: Date).

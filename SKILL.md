@@ -132,6 +132,7 @@ pippin calendar events --from 2026-04-15 --to 2026-04-20
 pippin calendar show <event-id>               # full event details
 pippin calendar create --title "Meeting" --calendar <calendar-id> --start "2026-04-15 14:00" --end "2026-04-15 15:00"  # --calendar is an ID from `calendar list`
 pippin calendar edit <event-id> --title "Updated"
+pippin calendar edit <event-id> --alert 1d --alert 2h  # repeatable; replaces every alert, `--alert none` clears them
 pippin calendar delete <event-id>
 pippin calendar search "standup" --from 2026-04-01 --to 2026-04-30
 pippin calendar smart-create "Lunch with Sarah tomorrow at noon"   # AI natural-language create

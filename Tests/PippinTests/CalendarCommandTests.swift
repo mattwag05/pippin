@@ -315,6 +315,30 @@ final class CalendarCommandTests: XCTestCase {
         ]))
     }
 
+    // MARK: - Create: --alert is repeatable (pippin-v8xx)
+
+    func testCreateAlertRepeatedParsesEveryValue() throws {
+        let cmd = try CalendarCommand.Create.parse([
+            "--title", "Meeting", "--start", "2026-03-07",
+            "--alert", "15m", "--alert", "1d",
+        ])
+        XCTAssertEqual(cmd.alert, ["15m", "1d"])
+    }
+
+    func testCreateAlertNonePasses() throws {
+        let cmd = try CalendarCommand.Create.parse([
+            "--title", "Meeting", "--start", "2026-03-07", "--alert", "none",
+        ])
+        XCTAssertEqual(cmd.alert, ["none"])
+    }
+
+    func testCreateAlertOneInvalidAmongRepeatsFails() {
+        XCTAssertThrowsError(try CalendarCommand.Create.parse([
+            "--title", "Meeting", "--start", "2026-03-07",
+            "--alert", "15m", "--alert", "15x",
+        ]))
+    }
+
     // MARK: - Edit: --alert flag
 
     func testEditAlertValidPasses() {
@@ -323,6 +347,18 @@ final class CalendarCommandTests: XCTestCase {
 
     func testEditAlertInvalidFails() {
         XCTAssertThrowsError(try CalendarCommand.Edit.parse(["event-id", "--alert", "bad"]))
+    }
+
+    func testEditAlertRepeatedParsesEveryValue() throws {
+        let cmd = try CalendarCommand.Edit.parse([
+            "event-id", "--alert", "15m", "--alert", "90m", "--alert", "1d",
+        ])
+        XCTAssertEqual(cmd.alert, ["15m", "90m", "1d"])
+    }
+
+    func testEditAlertNonePasses() throws {
+        let cmd = try CalendarCommand.Edit.parse(["event-id", "--alert", "none"])
+        XCTAssertEqual(cmd.alert, ["none"])
     }
 
     // MARK: - Edit: --all-day / --no-all-day

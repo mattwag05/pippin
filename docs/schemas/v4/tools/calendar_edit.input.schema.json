@@ -4,8 +4,11 @@
   "description" : "Edit an existing calendar event. Only the fields you pass are changed.",
   "properties" : {
     "alert" : {
-      "description" : "New alert offset.",
-      "type" : "string"
+      "description" : "New alerts, one per entry. Replaces every existing alert; 'none' clears them.",
+      "items" : {
+        "type" : "string"
+      },
+      "type" : "array"
     },
     "allDay" : {
       "default" : false,

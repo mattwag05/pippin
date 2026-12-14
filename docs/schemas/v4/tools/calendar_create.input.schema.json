@@ -4,8 +4,11 @@
   "description" : "Create a new calendar event.",
   "properties" : {
     "alert" : {
-      "description" : "Alert before event (e.g. '15m', '1h', '2d').",
-      "type" : "string"
+      "description" : "Alerts before the event, one per entry (e.g. '15m', '1h', '2d'). 'none' sets none.",
+      "items" : {
+        "type" : "string"
+      },
+      "type" : "array"
     },
     "allDay" : {
       "default" : false,

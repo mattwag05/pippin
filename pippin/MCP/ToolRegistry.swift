@@ -444,7 +444,7 @@ enum MCPToolRegistry {
             .arg("notes", "--notes"),
             .arg("url", "--url"),
             .arg("allDay", "--all-day", "Create as all-day event."),
-            .arg("alert", "--alert", "Alert before event (e.g. '15m', '1h', '2d')."),
+            .arg("alert", "--alert", "Alerts before the event, one per entry (e.g. '15m', '1h', '2d'). 'none' sets none."),
         ]),
         MCPToolSpec("calendar_show", .readOnly, "Show full details for a single event by ID (from calendar_events / calendar_search).", properties: [
             .arg("id", .positional, "Event ID."),
@@ -459,7 +459,7 @@ enum MCPToolRegistry {
             .arg("location", "--location"),
             .arg("notes", "--notes"),
             .arg("url", "--url"),
-            .arg("alert", "--alert", "New alert offset."),
+            .arg("alert", "--alert", "New alerts, one per entry. Replaces every existing alert; 'none' clears them."),
             .arg("span", "--span", "For a recurring event: 'this' occurrence (default), this and 'future' ones (both need occurrence), or 'all' for the whole series."),
             .arg("occurrence", "--occurrence", "For a recurring event: which occurrence, as the occurrenceDate from calendar_events (every occurrence shares one id). Required to edit or delete one unless span is 'all'."),
             .arg("allDay", "--all-day", "Convert to an all-day event."),

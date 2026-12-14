@@ -419,6 +419,30 @@ final class CalendarBridgeTests: XCTestCase {
         XCTAssertNil(parseAlertDuration("h1"))
     }
 
+    // MARK: - parseAlertOffsets helper (pippin-v8xx)
+
+    func testParseAlertOffsetsNilWhenNotGiven() {
+        XCTAssertNil(parseAlertOffsets([]))
+    }
+
+    func testParseAlertOffsetsEmptyWhenCleared() {
+        XCTAssertEqual(parseAlertOffsets(["none"]), [])
+        XCTAssertEqual(parseAlertOffsets([""]), [])
+        XCTAssertEqual(parseAlertOffsets(["none", "none"]), [])
+    }
+
+    func testParseAlertOffsetsKeepsOrder() {
+        XCTAssertEqual(parseAlertOffsets(["15m", "90m", "1d"]), [900, 5400, 86400])
+    }
+
+    func testParseAlertOffsetsAtEventTime() {
+        XCTAssertEqual(parseAlertOffsets(["0m"]), [0])
+    }
+
+    func testParseAlertOffsetsDropsClearAmongValues() {
+        XCTAssertEqual(parseAlertOffsets(["15m", "none"]), [900])
+    }
+
     // MARK: - formatAlertOffset helper
 
     func testFormatAlertOffsetMinutes() {

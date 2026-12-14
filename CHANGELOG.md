@@ -9,6 +9,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- [breaking] `calendar create --alert` and `calendar edit --alert` are repeatable, and `--alert none` clears every alert: `--alert 15m --alert 1d` sets two alarms and an edit replaces the whole set. Before, a second `--alert` silently overwrote the first, and `calendar edit --alert 1d` deleted the event's other alerts. MCP clients must pass `alert` as an array of strings (`["15m", "1d"]`) on `calendar_create` and `calendar_edit`; retyping an argument is a breaking contract change per docs/contract.md, so it belongs in a major release. Read-back still shows one line per relative alarm; absolute-date and location alarms are not reported yet (pippin-0atj). Closes pippin-v8xx.
+
 ### Fixed
 
 - [fix] `notes edit --title` (and MCP `notes_edit`) now changes the note's first line, which is where Notes takes the title from. Before, the old title came back at the next `--append`, and a title passed together with `--body` was lost at once. A note with attachments, a table or a bulleted list or checklist gets only its name changed, with a warning, because rewriting its body could lose content. The result reports `titleLineUpdated`, undo restores the old title line, and an empty `--title` is refused. Closes pippin-4phd.

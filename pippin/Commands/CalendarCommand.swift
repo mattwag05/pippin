@@ -233,8 +233,8 @@ public struct CalendarCommand: AsyncParsableCommand {
         @Option(name: .long, help: "Event URL.")
         public var url: String?
 
-        @Option(name: .long, help: "Alert before event, e.g. '15m', '1h', '2d'.")
-        public var alert: String?
+        @Option(name: .long, help: "Alert before event, e.g. '15m', '1h', '2d'. Repeatable; 'none' clears every alert.")
+        public var alert: [String] = []
 
         @OptionGroup public var output: OutputOptions
 
@@ -247,8 +247,8 @@ public struct CalendarCommand: AsyncParsableCommand {
             if let end, parseCalendarDate(end) == nil {
                 throw ValidationError("--end must be in YYYY-MM-DD or ISO 8601 format.")
             }
-            if let alert, parseAlertDuration(alert) == nil {
-                throw ValidationError("--alert must be in format like '15m', '1h', '2d'.")
+            for value in alert where parseAlertDuration(value) == nil && !clearsAlerts(value) {
+                throw ValidationError("--alert must be like '15m', '2d', or 'none'.")
             }
         }
 
@@ -273,7 +273,7 @@ public struct CalendarCommand: AsyncParsableCommand {
                 notes: notes,
                 url: url,
                 isAllDay: allDay,
-                alertOffset: alert.flatMap { parseAlertDuration($0) }
+                alertOffsets: parseAlertOffsets(alert)
             )
 
             return AgentResult(result)
@@ -312,8 +312,8 @@ public struct CalendarCommand: AsyncParsableCommand {
         @Option(name: .long, help: "New URL.")
         public var url: String?
 
-        @Option(name: .long, help: "Alert before event, e.g. '15m', '1h', '2d'.")
-        public var alert: String?
+        @Option(name: .long, help: "Alert before event, e.g. '15m', '1h', '2d'. Repeatable; replaces every alert; 'none' clears them.")
+        public var alert: [String] = []
 
         @Option(name: .long, help: "Span for recurring events: 'this' occurrence (default), this and 'future' ones (both need --occurrence), or 'all' for the whole series.")
         public var span: String = "this"
@@ -347,8 +347,8 @@ public struct CalendarCommand: AsyncParsableCommand {
             if let occurrence, OccurrenceSpec(argument: occurrence) == nil {
                 throw ValidationError("--occurrence must be in YYYY-MM-DD or ISO 8601 format.")
             }
-            if let alert, parseAlertDuration(alert) == nil {
-                throw ValidationError("--alert must be in format like '15m', '1h', '2d'.")
+            for value in alert where parseAlertDuration(value) == nil && !clearsAlerts(value) {
+                throw ValidationError("--alert must be like '15m', '2d', or 'none'.")
             }
             if allDay, noAllDay {
                 throw ValidationError("--all-day and --no-all-day cannot both be set.")
@@ -369,7 +369,7 @@ public struct CalendarCommand: AsyncParsableCommand {
                 notes: notes,
                 url: url,
                 isAllDay: isAllDay,
-                alertOffset: alert.flatMap { parseAlertDuration($0) },
+                alertOffsets: parseAlertOffsets(alert),
                 span: eventSpan,
                 occurrence: occurrence.flatMap { OccurrenceSpec(argument: $0) }
             )

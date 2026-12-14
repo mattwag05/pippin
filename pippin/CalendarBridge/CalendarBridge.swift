@@ -273,7 +273,7 @@ public final class CalendarBridge: @unchecked Sendable {
         notes: String? = nil,
         url: String? = nil,
         isAllDay: Bool = false,
-        alertOffset: TimeInterval? = nil
+        alertOffsets: [TimeInterval]? = nil
     ) async throws -> BridgeActionResult {
         try await ensureAccess()
         let event = EKEvent(eventStore: store)
@@ -291,8 +291,8 @@ public final class CalendarBridge: @unchecked Sendable {
         } else {
             event.calendar = store.defaultCalendarForNewEvents
         }
-        if let alertOffset {
-            event.addAlarm(EKAlarm(relativeOffset: -alertOffset))
+        for offset in alertOffsets ?? [] {
+            event.addAlarm(EKAlarm(relativeOffset: -offset))
         }
         do {
             try store.save(event, span: .thisEvent)
@@ -316,7 +316,7 @@ public final class CalendarBridge: @unchecked Sendable {
         notes: String? = nil,
         url: String? = nil,
         isAllDay: Bool? = nil,
-        alertOffset: TimeInterval? = nil,
+        alertOffsets: [TimeInterval]? = nil,
         span: EventSpan = .this,
         occurrence: OccurrenceSpec? = nil
     ) async throws -> BridgeActionResult {
@@ -335,9 +335,13 @@ public final class CalendarBridge: @unchecked Sendable {
         if let calendarId {
             event.calendar = try resolveEventCalendar(calendarId)
         }
-        if let alertOffset {
+        if let alertOffsets {
+            // Alerts are all-or-nothing: the caller's list replaces every
+            // existing alarm, and an empty list clears them all.
             event.alarms?.forEach { event.removeAlarm($0) }
-            event.addAlarm(EKAlarm(relativeOffset: -alertOffset))
+            for offset in alertOffsets {
+                event.addAlarm(EKAlarm(relativeOffset: -offset))
+            }
         }
         do {
             try store.save(event, span: span.ekSpan)
