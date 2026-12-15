@@ -24,6 +24,12 @@
 
 ## What's new in 2.2
 
+New in 2.2.2:
+
+- **Edits keep what you didn't name**: `pippin contacts edit --add-phone/--remove-phone` (and the email pair) changes one entry and keeps the rest. `pippin notes edit --body` refuses to delete a note's images or files unless you pass `--force`.
+- **Forwards carry attachments**: `pippin mail forward` sends the original's attachments, and `--attach` works again on macOS 27.
+- **Previews leave no drafts**: previewing a send, reply or forward no longer saves a copy in Drafts.
+
 New in 2.2.1:
 
 - **Several calendar alerts**: `pippin calendar create/edit --alert` can be repeated, and `--alert none` clears them. An edit replaces the whole set, so pass every alert you want to keep.

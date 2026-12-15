@@ -9,6 +9,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.2.2] - 2026-12-14
+
 ### Fixed
 
 - [fix] `contacts edit` can change one phone or email without losing the others: `--add-phone`, `--remove-phone`, `--add-email` and `--remove-email` (MCP `addPhone`, `removePhone`, `addEmail`, `removeEmail`), all repeatable. `--phone` and `--email` still replace the whole list, and now warn when that drops entries, take several values, and clear the list with `none`. Values can carry a label (`home:555-010-0199`), also on `contacts create`; before, every phone was saved as mobile and every email as work. Undo restores the whole prior list with its labels. MCP `phone` and `email` are arrays now; a single string is still accepted. Closes pippin-2ze4.
@@ -1239,7 +1241,8 @@ Initial beta release. Single arm64 binary, human-readable text output, guided se
      so this is a stable end state, not a backlog item. Don't "fix" it by
      inventing links: check `git tag -l` for both endpoints first. -->
 
-[Unreleased]: https://github.com/mattwag05/pippin/compare/v2.2.1...HEAD
+[Unreleased]: https://github.com/mattwag05/pippin/compare/v2.2.2...HEAD
+[2.2.2]: https://github.com/mattwag05/pippin/compare/v2.2.1...v2.2.2
 [2.2.1]: https://github.com/mattwag05/pippin/compare/v2.2.0...v2.2.1
 [2.2.0]: https://github.com/mattwag05/pippin/compare/v2.1.1...v2.2.0
 [2.1.1]: https://github.com/mattwag05/pippin/compare/v2.1.0...v2.1.1
