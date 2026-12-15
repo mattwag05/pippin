@@ -59,7 +59,7 @@ Key invariants:
 
 ## Count an outgoing message's attachments with `attachments.length`
 
-`msg.attachments()` on an `OutgoingMessage` fails with -10000 on macOS 27.3, also when the attachments are there; `msg.attachments.length` works (checked 2026-12-14). `msg.delete()` on one does not throw but does not remove it either: it stays in `mail.outgoingMessages` until Mail quits.
+`msg.attachments()` on an `OutgoingMessage` fails with -10000 on macOS 27.3, also when the attachments are there; `msg.attachments.length` works (checked 2026-12-14). `msg.delete()` on one does not throw but does not remove it either: it stays in `mail.outgoingMessages` until Mail quits. Mail also saves it to Drafts within minutes. So check whatever can be refused first, and never make one for a preview (pippin-dbr6).
 
 ## Per-attachment try/catch required in *read* scripts too
 

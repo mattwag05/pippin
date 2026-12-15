@@ -773,15 +773,39 @@ extension MailBridge {
         \(jsMailReadyPoll(maxAttempts: 20, errorMessage: "MAILBRIDGE_ERR_NOT_READY"))
         var isDryRun = \(dryRun ? "true" : "false");
 
-        var msg = mail.OutgoingMessage({
-            subject: '\(safeSubject)',
-            content: '\(safeBody)',
-            visible: false
-        });
-        mail.outgoingMessages.push(msg);
+        var toAddrs = \(safeTo);
 
-        try {
-            var toAddrs = \(safeTo);
+        // Everything that can be refused is checked before the message exists:
+        // Mail autosaves an outgoing message to Drafts, and delete() does not
+        // remove it. So a preview never makes one.
+        var sender = null;
+        var fromAcct = \(safeFrom);
+        if (fromAcct !== null) {
+            var accounts = mail.accounts();
+            var acctFound = false;
+            for (var a = 0; a < accounts.length; a++) {
+                if (accounts[a].name() === fromAcct) {
+                    acctFound = true;
+                    var emails = [];
+                    try { emails = accounts[a].emailAddresses(); } catch(e) {}
+                    if (!Array.isArray(emails) || emails.length === 0) {
+                        throw new Error('MAILBRIDGE_ERR_ACCT_NO_EMAIL');
+                    }
+                    sender = emails[0];
+                    break;
+                }
+            }
+            if (!acctFound) { throw new Error('MAILBRIDGE_ERR_ACCT_NOT_FOUND'); }
+        }
+
+        if (!isDryRun) {
+            var msg = mail.OutgoingMessage({
+                subject: '\(safeSubject)',
+                content: '\(safeBody)',
+                visible: false
+            });
+            mail.outgoingMessages.push(msg);
+
             for (var ti = 0; ti < toAddrs.length; ti++) {
                 msg.toRecipients.push(mail.Recipient({address: toAddrs[ti]}));
             }
@@ -796,25 +820,7 @@ extension MailBridge {
                 msg.bccRecipients.push(mail.BccRecipient({address: bccAddrs[bi]}));
             }
 
-            var fromAcct = \(safeFrom);
-            if (fromAcct !== null) {
-                var acctFound = false;
-                var accounts = mail.accounts();
-                for (var a = 0; a < accounts.length; a++) {
-                    if (accounts[a].name() === fromAcct) {
-                        acctFound = true;
-                        var emails = [];
-                        try { emails = accounts[a].emailAddresses(); } catch(e) {}
-                        if (Array.isArray(emails) && emails.length > 0) {
-                            msg.sender = emails[0];
-                        } else {
-                            throw new Error('MAILBRIDGE_ERR_ACCT_NO_EMAIL');
-                        }
-                        break;
-                    }
-                }
-                if (!acctFound) { throw new Error('MAILBRIDGE_ERR_ACCT_NOT_FOUND'); }
-            }
+            if (sender !== null) { msg.sender = sender; }
 
             var attachPaths = \(safeAttachPaths);
             for (var ai = 0; ai < attachPaths.length; ai++) {
@@ -827,17 +833,8 @@ extension MailBridge {
                 throw new Error('MAILBRIDGE_ERR_ATTACH_FAILED');
             }
 
-            if (!isDryRun) {
-                // msg.send() throws on SMTP rejection; success means accepted for delivery.
-                msg.send();
-            } else {
-                // Dry-run: delete by object reference to avoid deleting wrong draft
-                try { msg.delete(); } catch(e) {}
-            }
-        } catch(err) {
-            // Cleanup: remove orphaned OutgoingMessage on any failure path
-            try { msg.delete(); } catch(e) {}
-            throw err;
+            // msg.send() throws on SMTP rejection; success means accepted for delivery.
+            msg.send();
         }
 
         JSON.stringify({

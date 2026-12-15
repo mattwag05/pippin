@@ -8,12 +8,15 @@ final class MailSendScriptBehaviorTests: XCTestCase {
     /// specifier's `length` and fails a call that reads them (-10000).
     private static let fakeMail = """
     var __sent = [];
+    var __outgoing = [];
     function delay() {}
     function Path(p) { return p; }
     function Application() {
         return {
-            accounts: function() { return [{}]; },
-            outgoingMessages: [],
+            accounts: function() {
+                return [{name: function() { return 'Work'; }, emailAddresses: function() { return ['me@example.com']; }}];
+            },
+            outgoingMessages: __outgoing,
             OutgoingMessage: function(props) {
                 var files = [];
                 var attachments = function() { throw new Error('AppleEvent handler failed. (-10000)'); };
@@ -30,15 +33,15 @@ final class MailSendScriptBehaviorTests: XCTestCase {
     }
     """
 
-    private func send(_ paths: [String], refuse: Bool = false, dryRun: Bool = false) throws -> (sent: String?, error: String?) {
+    private func send(_ paths: [String], refuse: Bool = false, dryRun: Bool = false, from: String? = nil) throws -> (sent: String?, made: Int32?, error: String?) {
         let context = try XCTUnwrap(JSContext())
         context.evaluateScript("var __refuse = \(refuse);" + Self.fakeMail)
         context.evaluateScript(MailBridge.buildSendScript(
-            to: ["a@example.com"], subject: "s", body: "b", attachmentPaths: paths, dryRun: dryRun
+            to: ["a@example.com"], subject: "s", body: "b", from: from, attachmentPaths: paths, dryRun: dryRun
         ))
         let error = context.exception?.toString()
         context.exception = nil
-        return (context.evaluateScript("JSON.stringify(__sent)")?.toString(), error)
+        return (context.evaluateScript("JSON.stringify(__sent)")?.toString(), context.evaluateScript("__outgoing.length")?.toInt32(), error)
     }
 
     func testAttachmentsAreSentWithTheMessage() throws {
@@ -53,9 +56,19 @@ final class MailSendScriptBehaviorTests: XCTestCase {
         XCTAssertEqual(result.sent, "[]")
     }
 
-    func testADryRunSendsNothing() throws {
-        let result = try send(["/tmp/a.pdf"], dryRun: true)
+    /// Mail keeps every outgoing message made and saves it to Drafts (pippin-dbr6).
+    func testADryRunSendsNothingAndMakesNoMessage() throws {
+        let result = try send(["/tmp/a.pdf"], dryRun: true, from: "Work")
         XCTAssertNil(result.error)
         XCTAssertEqual(result.sent, "[]")
+        XCTAssertEqual(result.made, 0)
+    }
+
+    func testAnUnknownAccountIsRefusedBeforeAMessageIsMade() throws {
+        for dryRun in [true, false] {
+            let result = try send([], dryRun: dryRun, from: "Nope")
+            XCTAssertTrue(result.error?.contains("MAILBRIDGE_ERR_ACCT_NOT_FOUND") == true, result.error ?? "no error")
+            XCTAssertEqual(result.made, 0)
+        }
     }
 }
