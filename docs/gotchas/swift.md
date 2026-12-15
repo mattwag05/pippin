@@ -86,6 +86,10 @@ public mutating func run() async throws {
 
 When a struct is stored in a `static let`, Swift 6 requires it to be `Sendable`. Auto-synthesis works only if all stored properties are `Sendable`: **including closure types, which need the `@Sendable` attribute explicitly**. Error surfaces as "static property 'X' is not concurrency-safe" pointing at the `static let`, not at the offending closure field. Fix at the field (`let buildArgs: @Sendable (JSONValue?) throws -> [String]`), not the struct declaration: SwiftFormat will then strip the redundant `: Sendable` conformance line, which is fine because auto-synthesis is in effect.
 
+## EventKit: splitting a series while changing its rule
+
+Saving with `.futureEvents` after setting `recurrenceRules` to nil or to a counted rule drops occurrences: later ones vanish, and with nil the named one can go too. Open-ended and `until` rules split correctly (macOS 26.6). `CalendarBridge.updateEvent` therefore splits with an open-ended rule first (`commit: false`), then saves the real rule.
+
 ## GRDB `SQL` type inference trap
 
 In files that import GRDB, `SQL` is `ExpressibleByStringInterpolation`: string interpolation inside closures near array builders causes wrong type inference. Fix: use explicit `let x: String = ...` type annotations.

@@ -447,6 +447,7 @@ enum MCPToolRegistry {
             .arg("url", "--url"),
             .arg("allDay", "--all-day", "Create as all-day event."),
             .arg("alert", "--alert", "Alerts before the event, one per entry (e.g. '15m', '1h', '2d'). 'none' sets none."),
+            .arg("repeat", "--repeat"),
         ]),
         MCPToolSpec("calendar_show", .readOnly, "Show full details for a single event by ID (from calendar_events / calendar_search).", properties: [
             .arg("id", .positional, "Event ID."),
@@ -462,6 +463,7 @@ enum MCPToolRegistry {
             .arg("notes", "--notes"),
             .arg("url", "--url"),
             .arg("alert", "--alert", "New alerts, one per entry. Replaces every existing alert; 'none' clears them."),
+            .arg("repeat", "--repeat"),
             .arg("span", "--span", "For a recurring event: 'this' occurrence (default), this and 'future' ones (both need occurrence), or 'all' for the whole series."),
             .arg("occurrence", "--occurrence", "For a recurring event: which occurrence, as the occurrenceDate from calendar_events (every occurrence shares one id). Required to edit or delete one unless span is 'all'."),
             .arg("allDay", "--all-day", "Convert to an all-day event."),
@@ -495,6 +497,10 @@ enum MCPToolRegistry {
         // MARK: Reminders
 
         MCPToolSpec("reminders_lists", .readOnly, "List all Apple Reminders lists.", inProcess: MCPInProcessTools.execute),
+        MCPToolSpec("reminders_lists_create", .mutating(verifyWith: "reminders_lists"), "Create a reminder list. If one already has this name, returns it with created=false.", properties: [
+            .arg("name", .trailing),
+            .arg("dryRun", "--dry-run"),
+        ]),
         MCPToolSpec("reminders_list", .readOnly, "List reminders, defaulting to incomplete items.", inProcess: MCPInProcessTools.execute, properties: [
             .arg("list", "--list", "Reminder list ID from reminders_lists."),
             .arg("completed", "--completed", "Include completed reminders."),
@@ -621,6 +627,11 @@ enum MCPToolRegistry {
             .arg("id", .positional, "Note ID from notes_list."),
         ]),
         MCPToolSpec("notes_folders", .readOnly, "List all Apple Notes folders.", inProcess: MCPInProcessTools.execute),
+        MCPToolSpec("notes_folders_create", .mutating(verifyWith: "notes_folders"), "Create an Apple Notes folder. If one already has this name, returns it with created=false.", properties: [
+            .arg("name", .trailing),
+            .arg("folder", "--folder"),
+            .arg("dryRun", "--dry-run"),
+        ]),
         MCPToolSpec("notes_create", .mutating(verifyWith: "notes_list"), "Create a new Apple Note.", properties: [
             .arg("title", .trailing),
             .arg("body", "--body", "Note body. Plain text; newlines become formatted HTML unless html=true."),

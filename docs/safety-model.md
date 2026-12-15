@@ -135,7 +135,7 @@ Every outcome line says `undo: {"supported": true}` or `{"supported": false, "re
 | `mail_mark` | Restore the previous read state | `UndoTests.testUndoMailMarkRestoresThePreviousReadState`, `MailMessageScriptBehaviorTests.testMarkReportsThePreviousReadStateAndTheMessageID` |
 | `reminders_complete` | Mark not completed (`reminders complete --incomplete`) | `UndoTests.testUndoRemindersCompleteUncompletes` |
 | `reminders_edit` | Write back the prior value of each field the call set | `UndoTests.testUndoRemindersEditRestoresPriorFields` |
-| `calendar_edit` | Write back prior title, start, end, calendar, location, notes, url | `UndoTests.testUndoCalendarEditRestoresPriorFields` |
+| `calendar_edit` | Write back prior title, start, end, calendar, location, notes, url. An edit that sets `repeat` is not undoable | `UndoTests.testUndoCalendarEditRestoresPriorFields` |
 | `notes_edit` | Write back the prior HTML body, whose first line is the prior title; only the name when the edit changed only the name | `UndoTests.testUndoNotesEditRestoresThePriorBodyFromA0600Sidecar` |
 | `contacts_edit` | Write back prior names, organization, job title, and a single email or phone | `UndoTests.testUndoContactsEditRestoresPriorFields` |
 

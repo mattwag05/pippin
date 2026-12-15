@@ -71,8 +71,9 @@ enum ReminderFields {
 
     /// `daily|weekly|biweekly|monthly|yearly|weekdays|weekends` or
     /// `every N days|weeks|months|years`; weekly forms take `on mon,thu`; any
-    /// form takes `until YYYY-MM-DD`. Returns nil rather than drop any part.
-    static func recurrence(_ s: String) -> EKRecurrenceRule? {
+    /// form takes `until YYYY-MM-DD`. Calendar events also take `for N times`
+    /// (`allowsCount`). Returns nil rather than drop any part.
+    static func recurrence(_ s: String, allowsCount: Bool = false) -> EKRecurrenceRule? {
         var text = s.lowercased().trimmingCharacters(in: .whitespaces)
         var end: EKRecurrenceEnd?
         if let match = text.firstMatch(of: /\ until (\d{4}-\d{2}-\d{2})$/) {
@@ -80,6 +81,10 @@ enum ReminderFields {
                   let last = Calendar.current.date(bySettingHour: 23, minute: 59, second: 59, of: day)
             else { return nil }
             end = EKRecurrenceEnd(end: last)
+            text.removeSubrange(match.range)
+        } else if allowsCount, let match = text.firstMatch(of: /\ for (\d+) times?$/) {
+            guard let count = Int(match.output.1), count > 0 else { return nil }
+            end = EKRecurrenceEnd(occurrenceCount: count)
             text.removeSubrange(match.range)
         }
         var days: [Int] = []
@@ -123,7 +128,7 @@ enum ReminderFields {
         ]
         let days = rule.daysOfTheWeek ?? []
         let occurrences = rule.recurrenceEnd?.occurrenceCount ?? 0
-        guard selectors.allSatisfy({ ($0 ?? []).isEmpty }), days.allSatisfy({ $0.weekNumber == 0 }), occurrences == 0,
+        guard selectors.allSatisfy({ ($0 ?? []).isEmpty }), days.allSatisfy({ $0.weekNumber == 0 }),
               days.isEmpty || rule.frequency == .weekly
         else { return "custom (\(unit), interval \(rule.interval))" }
         var text = rule.interval == 1 ? (unit == "day" ? "daily" : "\(unit)ly") : "every \(rule.interval) \(unit)s"
@@ -131,6 +136,7 @@ enum ReminderFields {
             text += " on " + days.map(\.dayOfTheWeek.rawValue).sorted().map { dayNames[$0 - 1] }.joined(separator: ",")
         }
         if let date = rule.recurrenceEnd?.endDate { text += " until \(formatEventDay(date))" }
+        if occurrences > 0 { text += " for \(occurrences) time\(occurrences == 1 ? "" : "s")" }
         return text
     }
 

@@ -12,6 +12,10 @@ final class CLIReferenceTests: XCTestCase {
         let abstract: String?
         let shouldDisplay: Bool?
         let subcommands: [Command]?
+        let arguments: [CLIArgument]?
+
+        /// A command that runs on its own, also when it has subcommands (`reminders lists`).
+        var runs: Bool { (arguments ?? []).contains { $0.longNames.contains("--format") } }
     }
 
     private struct Dump: Decodable {
@@ -29,7 +33,7 @@ final class CLIReferenceTests: XCTestCase {
         func walk(_ command: Command, _ path: [String]) {
             guard command.shouldDisplay ?? true else { return }
             let children = (command.subcommands ?? []).filter { $0.commandName != "help" }
-            if children.isEmpty, !path.isEmpty {
+            if children.isEmpty || command.runs, !path.isEmpty {
                 let about = (command.abstract ?? "").replacingOccurrences(of: "|", with: "\\|")
                 rows.append("| `pippin \(path.joined(separator: " "))` | \(about) |")
             }

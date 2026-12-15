@@ -108,14 +108,19 @@ public enum BuiltInTemplates {
         - location: string or null — event location (null if not mentioned)
         - isAllDay: boolean — true only if explicitly described as an all-day event
         - notes: string or null — any additional context (null if none)
+        - repeat: string or null — only if the event repeats: daily, weekly, biweekly, monthly, yearly, weekdays, weekends or "every N days|weeks|months|years"; weekly forms may add " on mon,wed"; any form may end with " until YYYY-MM-DD" or " for N times" (null if it happens once)
 
         Rules:
+        - For a repeating event, start is the first occurrence.
         - Resolve relative dates ("tomorrow", "next Monday", "in 2 days") against today's date.
         - Use 24-hour time in the ISO 8601 output.
         - Output ONLY the raw JSON object — no markdown code blocks, no explanation.
 
         Example input: "coffee with Alice tomorrow at 3pm"
-        Example output: {"title":"Coffee with Alice","start":"2026-03-08T15:00:00","end":"2026-03-08T16:00:00","location":null,"isAllDay":false,"notes":null}
+        Example output: {"title":"Coffee with Alice","start":"2026-03-08T15:00:00","end":"2026-03-08T16:00:00","location":null,"isAllDay":false,"notes":null,"repeat":null}
+
+        Example input: "standup every Monday and Wednesday at 9am until the end of June"
+        Example output: {"title":"Standup","start":"2026-03-09T09:00:00","end":"2026-03-09T09:30:00","location":null,"isAllDay":false,"notes":null,"repeat":"weekly on mon,wed until 2026-06-30"}
         """
     )
 

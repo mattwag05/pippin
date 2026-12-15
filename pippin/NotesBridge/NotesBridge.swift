@@ -84,6 +84,12 @@ enum NotesBridge {
         return try decode(BridgeActionResult.self, from: json)
     }
 
+    static func createFolder(name: String, parent: String? = nil, dryRun: Bool = false) throws -> BridgeActionResult {
+        let script = buildCreateFolderScript(name: name, parent: parent, dryRun: dryRun)
+        let json = try withWriteLock { try runScript(script, timeoutSeconds: 20) }
+        return try decode(BridgeActionResult.self, from: json)
+    }
+
     static func editNote(
         id: String, title: String? = nil, body: String? = nil, append: Bool = false, html: Bool = false,
         dryRun: Bool = false
@@ -630,6 +636,34 @@ enum NotesBridge {
                 title: note.name()
             }
         });
+        """
+    }
+
+    /// `app.folders` holds every folder, nested ones too, which is also how
+    /// `notes create --folder` finds one; a folder's own `folders` holds only
+    /// its direct children.
+    static func buildCreateFolderScript(name: String, parent: String?, dryRun: Bool = false) -> String {
+        """
+        var app = Application('Notes');
+        app.includeStandardAdditions = true;
+        var folderName = '\(jsEscape(name))';
+        var parentName = \(jsEscapeOptional(parent));
+        var dryRun = \(dryRun);
+        var parent = null;
+        if (parentName !== null) {
+            var parents = app.folders.whose({name: parentName})();
+            if (parents.length === 0) { throw new Error('NOTESBRIDGE_ERR_FOLDER_NOT_FOUND: ' + parentName); }
+            parent = parents[0];
+        }
+        var matches = (parent || app).folders.whose({name: folderName})();
+        var folder = matches.length > 0 ? matches[0] : null;
+        var created = folder === null && !dryRun;
+        if (created) {
+            folder = app.make({new: 'folder', withProperties: {name: folderName}, at: parent || app.defaultAccount()});
+        }
+        var details = {name: folder ? folder.name() : folderName, created: String(created), dryRun: String(dryRun)};
+        if (folder) { details.id = folder.id(); }
+        JSON.stringify({success: true, action: 'create_folder', details: details});
         """
     }
 

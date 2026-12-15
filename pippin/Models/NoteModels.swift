@@ -29,7 +29,7 @@ public enum NotesBridgeError: LocalizedError, Sendable {
             return "Note \(id) is already in Recently Deleted. Deleting it again would purge it permanently; "
                 + "restore it in the Notes app before changing it."
         case let .folderNotFound(name):
-            return "Notes folder not found: \(name). The note was not created."
+            return "Notes folder not found: \(name). Nothing was created."
         case .timeout: return "Notes automation timed out. Ensure Notes.app is running."
         case .decodingFailed: return "Failed to decode Notes response"
         case .accessDenied: return "Notes automation is not authorized. Grant Automation control of Notes and retry."

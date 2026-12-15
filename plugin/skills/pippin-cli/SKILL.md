@@ -14,7 +14,7 @@ Notes, Contacts, Voice Memos, Messages) plus audio and browser. It is built for 
 every command speaks a stable, versioned JSON envelope.
 
 **Current state:** `pippin --version` reports the release. The MCP server (`pippin mcp-server`) exposes
-79 tools (mail, calendar, reminders, contacts, notes, memos, messages, status, doctor,
+81 tools (mail, calendar, reminders, contacts, notes, memos, messages, status, doctor,
 agent-info, and more); `pippin agent-info` lists the exact set. When the plugin that ships this skill is
 installed, it attaches the server for you. Clients that run in the cloud cannot start a local server:
 they reach Pippin through `pippin remote setup` and a custom connector, with read-only tools unless
@@ -184,12 +184,15 @@ pippin calendar events [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--range today|week
 pippin calendar search --query <q> [--fields id,title]
 pippin calendar create --title <t> --start <date> [--end <date>] [--notes <n>] [--alert 15m]...
 pippin calendar edit <id> --alert 1d --alert 15m   # repeatable; replaces every alert, `none` clears (MCP: an array)
+pippin calendar create --title <t> --start <date> --repeat "weekly on mon,wed for 10 times"   # same rules as reminders, plus `for N times`
+pippin calendar edit <id> --repeat <rule>|none --span all   # a series needs --span all, or --span future --occurrence <date>
 pippin calendar show <id>
 
 # Reminders   (note: title is POSITIONAL; --list takes an EventKit ID from `reminders lists`)
 pippin reminders list [--completed] [--priority high|medium|low] [--fields id,title,dueDate]
 pippin reminders create <title> [--due YYYY-MM-DD] [--priority high|medium|low] [--notes <n>]
 pippin reminders complete <id>
+pippin reminders lists create <name> [--dry-run]   # returns the existing list if there is one
 pippin reminders search <query>
 pippin reminders edit <id> --repeat monthly --append-notes <text>   # also --alert, --timezone, --location; `none` clears
 
@@ -198,6 +201,7 @@ pippin notes list [--folder NAME] [--limit 50] [--fields id,title]
 pippin notes show <id>             # returns plainText, not HTML body
 pippin notes search <query>
 pippin notes create <title> [--body <text>] [--folder NAME]
+pippin notes folders create <name> [--folder PARENT] [--dry-run]   # returns the existing folder if there is one
 pippin notes edit <id> [--title <t>] [--body <text>] [--append]
 
 # Contacts   (--fields here selects which CN keys are *fetched* — server-side)

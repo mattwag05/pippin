@@ -28,6 +28,12 @@ public struct CalendarCommand: AsyncParsableCommand {
         timedOut ? [timedOutHint] : nil
     }
 
+    static func validateRepeat(_ text: String?) throws {
+        if let text, !ReminderFields.clears(text), ReminderFields.recurrence(text, allowsCount: true) == nil {
+            throw ValidationError("--repeat '\(text)' is not supported; see --help for the forms.")
+        }
+    }
+
     // MARK: - List (calendars)
 
     public struct ListCalendars: AgentCommand {
@@ -236,6 +242,9 @@ public struct CalendarCommand: AsyncParsableCommand {
         @Option(name: .long, help: "Alert before event, e.g. '15m', '1h', '2d'. Repeatable; 'none' clears every alert.")
         public var alert: [String] = []
 
+        @Option(name: .customLong("repeat"), help: "Repeat rule: daily, weekly, biweekly, monthly, yearly, weekdays, weekends or 'every N days|weeks|months|years'; weekly takes 'on mon,thu'; append 'until YYYY-MM-DD' or 'for N times'.")
+        public var repeatRule: String?
+
         @OptionGroup public var output: OutputOptions
 
         public init() {}
@@ -250,6 +259,7 @@ public struct CalendarCommand: AsyncParsableCommand {
             for value in alert where parseAlertDuration(value) == nil && !clearsAlerts(value) {
                 throw ValidationError("--alert must be like '15m', '2d', or 'none'.")
             }
+            try CalendarCommand.validateRepeat(repeatRule)
         }
 
         public mutating func execute() async throws -> AgentResult {
@@ -273,7 +283,8 @@ public struct CalendarCommand: AsyncParsableCommand {
                 notes: notes,
                 url: url,
                 isAllDay: allDay,
-                alertOffsets: parseAlertOffsets(alert)
+                alertOffsets: parseAlertOffsets(alert),
+                repeatRule: repeatRule
             )
 
             return AgentResult(result)
@@ -315,6 +326,9 @@ public struct CalendarCommand: AsyncParsableCommand {
         @Option(name: .long, help: "Alert before event, e.g. '15m', '1h', '2d'. Repeatable; replaces every alert; 'none' clears them.")
         public var alert: [String] = []
 
+        @Option(name: .customLong("repeat"), help: "New repeat rule: daily, weekly, biweekly, monthly, yearly, weekdays, weekends or 'every N days|weeks|months|years'; weekly takes 'on mon,thu'; append 'until YYYY-MM-DD' or 'for N times'; 'none' stops the repeat. On an event that already repeats, needs --span all or future.")
+        public var repeatRule: String?
+
         @Option(name: .long, help: "Span for recurring events: 'this' occurrence (default), this and 'future' ones (both need --occurrence), or 'all' for the whole series.")
         public var span: String = "this"
 
@@ -350,6 +364,10 @@ public struct CalendarCommand: AsyncParsableCommand {
             for value in alert where parseAlertDuration(value) == nil && !clearsAlerts(value) {
                 throw ValidationError("--alert must be like '15m', '2d', or 'none'.")
             }
+            try CalendarCommand.validateRepeat(repeatRule)
+            if repeatRule != nil, occurrence != nil, eventSpan == .this {
+                throw ValidationError("--repeat changes more than one occurrence: pass --span future or --span all.")
+            }
             if allDay, noAllDay {
                 throw ValidationError("--all-day and --no-all-day cannot both be set.")
             }
@@ -370,6 +388,7 @@ public struct CalendarCommand: AsyncParsableCommand {
                 url: url,
                 isAllDay: isAllDay,
                 alertOffsets: parseAlertOffsets(alert),
+                repeatRule: repeatRule,
                 span: eventSpan,
                 occurrence: occurrence.flatMap { OccurrenceSpec(argument: $0) }
             )
@@ -495,6 +514,10 @@ public struct CalendarCommand: AsyncParsableCommand {
             guard let startDate = parseCalendarDate(parsed.start) else {
                 throw CalendarBridgeError.dateParseError(parsed.start)
             }
+            // Never create a one-off when the caller asked for a repeat.
+            if let rule = parsed.repeat, !ReminderFields.clears(rule), ReminderFields.recurrence(rule, allowsCount: true) == nil {
+                throw CalendarBridgeError.aiParseError("unsupported repeat rule '\(rule)'")
+            }
             let endDate: Date
             if let endStr = parsed.end, let parsedEnd = parseCalendarDate(endStr) {
                 endDate = parsedEnd
@@ -532,7 +555,8 @@ public struct CalendarCommand: AsyncParsableCommand {
                 calendarId: calendar,
                 location: parsed.location,
                 notes: parsed.notes,
-                isAllDay: parsed.isAllDay ?? false
+                isAllDay: parsed.isAllDay ?? false,
+                repeatRule: parsed.repeat
             )
 
             return AgentResult(result)
@@ -963,6 +987,7 @@ private struct SmartEventSpec: Codable {
     let location: String?
     let isAllDay: Bool?
     let notes: String?
+    let `repeat`: String?
 
     static let outputSchema = AIOutputSchema.object([
         AIOutputField("title", .string),
@@ -971,6 +996,7 @@ private struct SmartEventSpec: Codable {
         AIOutputField("location", .string, optional: true),
         AIOutputField("isAllDay", .boolean, optional: true),
         AIOutputField("notes", .string, optional: true),
+        AIOutputField("repeat", .string, optional: true),
     ])
 }
 

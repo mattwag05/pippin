@@ -133,6 +133,8 @@ pippin calendar show <event-id>               # full event details
 pippin calendar create --title "Meeting" --calendar <calendar-id> --start "2026-04-15 14:00" --end "2026-04-15 15:00"  # --calendar is an ID from `calendar list`
 pippin calendar edit <event-id> --title "Updated"
 pippin calendar edit <event-id> --alert 1d --alert 2h  # repeatable; replaces every alert, `--alert none` clears them
+pippin calendar create --title "Standup" --start "2027-01-04 09:00" --repeat "weekly on mon,wed for 10 times"
+pippin calendar edit <event-id> --repeat none --span all   # one series: --span all, or --span future --occurrence <date>
 pippin calendar delete <event-id>
 pippin calendar search "standup" --from 2026-04-01 --to 2026-04-30
 pippin calendar smart-create "Lunch with Sarah tomorrow at noon"   # AI natural-language create
@@ -145,6 +147,7 @@ List, create, complete, edit, delete, and search reminders.
 
 ```bash
 pippin reminders lists                        # list all reminder lists
+pippin reminders lists create "Groceries"     # `created: "false"` means it already existed
 pippin reminders list                         # incomplete reminders
 pippin reminders list --list <list-id> --completed   # --list is an ID from `reminders lists`
 pippin reminders show <reminder-id>
@@ -187,6 +190,7 @@ pippin notes list --folder "Personal" --limit 10
 pippin notes show <note-id>                   # full note content (plain text + HTML)
 pippin notes search "project plan"
 pippin notes folders                          # list all folders
+pippin notes folders create "2027" --folder "Work"  # --folder is the parent
 pippin notes create --title "Meeting Notes" --body "Key points..."
 pippin notes create --title "New Note" --folder "Work"
 pippin notes edit <note-id> --body "Updated content"
@@ -356,7 +360,7 @@ pippin mcp-server --list-tools                # dump the registered tools as JSO
 pippin mcp-server --apps calendar,reminders   # expose only these tool groups (less context per turn)
 ```
 
-Ships with 79 tools covering mail, calendar, reminders, contacts, notes, voice memos, Messages (read + draft only), status, doctor, `digest`, `batch`, `job_*` (background work with poll-or-wait), and the safety tools `policy_show`, `action_log` and `undo`. The count is pinned by a test and lives in [`docs/mcp-server.md`](docs/mcp-server.md); see that file for wiring instructions and [`docs/agent-integration.md`](docs/agent-integration.md) for how an agent should use the results.
+Ships with 81 tools covering mail, calendar, reminders, contacts, notes, voice memos, Messages (read + draft only), status, doctor, `digest`, `batch`, `job_*` (background work with poll-or-wait), and the safety tools `policy_show`, `action_log` and `undo`. The count is pinned by a test and lives in [`docs/mcp-server.md`](docs/mcp-server.md); see that file for wiring instructions and [`docs/agent-integration.md`](docs/agent-integration.md) for how an agent should use the results.
 
 Over MCP, every tool that changes something goes through a safety gate. Under the default policy, sends (`mail_send`, `mail_reply`, `mail_forward`, `messages_send`) and every `*_delete` tool first return `confirmation_required` with `error.details.confirmToken`; repeat the call with the same arguments plus `confirmToken` to carry it out. Every mutating tool also takes `dryRun` and `idempotencyKey`. The gate does not apply to the plain CLI. See [`docs/safety-model.md`](docs/safety-model.md).
 

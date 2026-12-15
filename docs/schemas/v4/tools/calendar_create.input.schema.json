@@ -44,6 +44,10 @@
       "description" : "Event notes.",
       "type" : "string"
     },
+    "repeat" : {
+      "description" : "Repeat rule: daily, weekly, biweekly, monthly, yearly, weekdays, weekends or 'every N days|weeks|months|years'; weekly takes 'on mon,thu'; append 'until YYYY-MM-DD' or 'for N times'.",
+      "type" : "string"
+    },
     "start" : {
       "description" : "Start date/time (YYYY-MM-DD or ISO 8601).",
       "type" : "string"

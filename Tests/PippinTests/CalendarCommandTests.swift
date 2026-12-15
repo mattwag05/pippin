@@ -1,3 +1,4 @@
+import EventKit
 @testable import PippinLib
 import XCTest
 
@@ -362,6 +363,39 @@ final class CalendarCommandTests: XCTestCase {
     }
 
     // MARK: - Edit: --all-day / --no-all-day
+
+    // MARK: - Repeat rules (pippin-1rm7)
+
+    func testCreateRepeatIsValidated() {
+        let base = ["--title", "T", "--start", "2027-01-04"]
+        for rule in ["weekly on mon,wed", "every 2 weeks until 2027-06-01", "daily for 10 times", "none"] {
+            XCTAssertNoThrow(try CalendarCommand.Create.parse(base + ["--repeat", rule]), rule)
+        }
+        for rule in ["hourly", "monthly on mon", "daily for 0 times"] {
+            XCTAssertThrowsError(try CalendarCommand.Create.parse(base + ["--repeat", rule]), rule)
+        }
+    }
+
+    func testSetRecurrenceReplacesClearsAndRefusesARuleThatEndsFirst() throws {
+        let event = EKEvent(eventStore: EKEventStore())
+        event.startDate = try XCTUnwrap(parseCalendarDate("2027-01-04 09:00"))
+        try CalendarBridge.setRecurrence("daily until 2027-01-04", on: event)
+        try CalendarBridge.setRecurrence("weekly on mon,wed for 4 times", on: event)
+        XCTAssertEqual(event.recurrenceRules?.map(ReminderFields.formatRecurrence), ["weekly on mon,wed for 4 times"])
+        XCTAssertThrowsError(try CalendarBridge.setRecurrence("daily until 2027-01-03", on: event))
+        XCTAssertThrowsError(try CalendarBridge.setRecurrence("hourly", on: event))
+        XCTAssertEqual(event.recurrenceRules?.count, 1, "a refused rule leaves the old one")
+        try CalendarBridge.setRecurrence("none", on: event)
+        XCTAssertEqual(event.recurrenceRules ?? [], [])
+    }
+
+    func testEditRepeatNeedsMoreThanOneOccurrence() {
+        XCTAssertNoThrow(try CalendarCommand.Edit.parse(["id", "--repeat", "weekly"]))
+        XCTAssertNoThrow(try CalendarCommand.Edit.parse(["id", "--repeat", "none", "--span", "all"]))
+        XCTAssertNoThrow(try CalendarCommand.Edit.parse(["id", "--repeat", "weekly", "--span", "future", "--occurrence", "2027-01-04"]))
+        XCTAssertThrowsError(try CalendarCommand.Edit.parse(["id", "--repeat", "weekly", "--occurrence", "2027-01-04"]))
+        XCTAssertThrowsError(try CalendarCommand.Edit.parse(["id", "--repeat", "hourly"]))
+    }
 
     func testEditAllDayFlagPasses() throws {
         let cmd = try CalendarCommand.Edit.parse(["event-id", "--all-day"])
