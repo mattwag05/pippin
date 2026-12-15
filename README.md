@@ -217,7 +217,7 @@ pippin mail cache warm --limit 50                         # pre-fetch bodies so 
 ```bash
 pippin mail send --to user@example.com --subject "Hello" --body "Hi there" --confirm
 pippin mail reply "acct||INBOX||12345" --body "Thanks!" --confirm
-pippin mail forward "acct||INBOX||12345" --to other@example.com --confirm
+pippin mail forward "acct||INBOX||12345" --to other@example.com --confirm  # attachments go along; --no-attachments leaves them out
 ```
 
 **Speed without Full Disk Access.** With Full Disk Access, list, search and activity read Mail's on-disk index in milliseconds, and `pippin doctor` shows whether that's available. Without it, Pippin can build its own metadata index. Read state still comes from Mail on every call.

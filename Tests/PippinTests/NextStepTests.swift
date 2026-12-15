@@ -63,6 +63,7 @@ final class NextStepTests: XCTestCase {
         // ContactsBridgeError
         ContactsBridgeError.accessDenied, ContactsBridgeError.contactNotFound("i"), ContactsBridgeError.fetchFailed("e"),
         ContactsBridgeError.groupNotFound("g"), ContactsBridgeError.saveFailed("e"), ContactsBridgeError.deleteFailed("e"),
+        ContactsBridgeError.valueNotFound(kind: "phone", value: "1"),
         // RemindersBridgeError
         RemindersBridgeError.accessDenied, RemindersBridgeError.reminderNotFound("i"), RemindersBridgeError.listNotFound("l"),
         RemindersBridgeError.saveFailed("e"), RemindersBridgeError.ambiguousId("i", count: 2), RemindersBridgeError.idPrefixTooShort("i"), RemindersBridgeError.noDefaultCalendar,
@@ -70,7 +71,7 @@ final class NextStepTests: XCTestCase {
         MailBridgeError.scriptFailed("e"), MailBridgeError.messageNotFound("i"),
         MailBridgeError.accountNotFound("a", available: ["b"]), MailBridgeError.searchIncomplete, MailBridgeError.timeout(hint: nil),
         MailBridgeError.sendOutcomeUnknown, MailBridgeError.decodingFailed("e"), MailBridgeError.invalidMessageId("i"),
-        MailBridgeError.invalidMailbox("m"), MailBridgeError.accessDenied,
+        MailBridgeError.invalidMailbox("m"), MailBridgeError.accessDenied, MailBridgeError.forwardAttachmentsUnavailable(1),
         // NotesBridgeError
         NotesBridgeError.scriptFailed("e"), NotesBridgeError.noteNotFound("i"), NotesBridgeError.noteInTrash("i"), NotesBridgeError.folderNotFound("f"), NotesBridgeError.noteHasAttachments(1), NotesBridgeError.timeout,
         NotesBridgeError.decodingFailed("e"), NotesBridgeError.accessDenied,

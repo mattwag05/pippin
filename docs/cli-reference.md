@@ -18,7 +18,7 @@ Not listed here: `audio` and `browser` (registered only with `PIPPIN_EXPERIMENTA
 | `pippin mail send` | Send an email message. |
 | `pippin mail attachments` | List (and optionally save) attachments from a message. |
 | `pippin mail reply` | Reply to a message. |
-| `pippin mail forward` | Forward a message. |
+| `pippin mail forward` | Forward a message with its attachments. |
 | `pippin mail index` | Build or update the semantic search index for mail messages. |
 | `pippin mail sanitize` | Scan a message for prompt injection patterns. |
 | `pippin mail extract` | Extract structured data (dates, amounts, contacts, action items) from a message. |

@@ -105,7 +105,7 @@ pippin mail show <compound-id>                # full message content
 pippin mail search "invoice" --account Work   # search by subject/sender
 pippin mail send --to user@example.com --subject "Hi" --body "Hello" --confirm  # previews without --confirm
 pippin mail reply <compound-id> --body "Thanks" --confirm
-pippin mail forward <compound-id> --to other@example.com --confirm
+pippin mail forward <compound-id> --to other@example.com --confirm   # sends the original's attachments too; --no-attachments for text only
 pippin mail activity --account Work           # recent send/receive activity
 pippin mail triage --account Work --limit 20  # AI-powered priority triage
 pippin mail extract <compound-id>             # extract dates, amounts, contacts

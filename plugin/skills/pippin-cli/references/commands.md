@@ -49,7 +49,8 @@ pippin mail send --to <email> [--to <email>] --subject <subj> --body <text> [--c
 pippin mail reply <id> --body <text> [--to <email>] [--cc <email>] [--from NAME] [--attach <path>] [--dry-run] [--confirm]
 # Reply to a message. Previews unless --confirm is passed.
 
-pippin mail forward <id> --to <email> [--body <text>] [--cc <email>] [--dry-run] [--confirm]
+pippin mail forward <id> --to <email> [--body <text>] [--cc <email>] [--no-attachments] [--dry-run] [--confirm]
+# The original's attachments go along. The preview names them in details.forwardedAttachments.
 # Forward a message. Previews unless --confirm is passed.
 
 pippin mail attachments <id> [--save-dir <path>]

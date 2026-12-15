@@ -715,6 +715,7 @@ enum MailBridge {
         bcc: [String] = [],
         from accountName: String? = nil,
         attachmentPaths: [String] = [],
+        includeOriginalAttachments: Bool = true,
         dryRun: Bool = false,
         expectMessageId: String? = nil
     ) throws -> BridgeActionResult {
@@ -723,6 +724,16 @@ enum MailBridge {
         let fwdSubject = buildForwardSubject(original.subject)
         let prefix = buildForwardPrefix(from: original.from, date: original.date, subject: original.subject, to: original.to, body: original.body ?? "")
         let fullBody = body.isEmpty ? prefix : body + "\n\n" + prefix
+        // The forward is a new message, so the original's attachments go along
+        // only if they are saved and attached again. A preview just lists them.
+        var originals: [Attachment] = []
+        if includeOriginalAttachments {
+            originals = try listAttachments(
+                compoundId: compoundId, saveDir: dryRun ? nil : makeForwardDir(),
+                expectMessageId: expectMessageId ?? original.messageIdHeader
+            )
+            try requireForwardable(originals, expected: original.attachments?.count ?? 0, saved: !dryRun)
+        }
         let script = buildSendScript(
             to: to,
             subject: fwdSubject,
@@ -730,11 +741,44 @@ enum MailBridge {
             cc: cc,
             bcc: bcc,
             from: accountName,
-            attachmentPaths: attachmentPaths,
+            attachmentPaths: attachmentPaths + originals.compactMap(\.savedPath),
             dryRun: dryRun
         )
         let json = try runScript(script, timeoutSeconds: 45, sending: !dryRun)
-        return try decode(BridgeActionResult.self, from: json)
+        let result = try decode(BridgeActionResult.self, from: json)
+        var details = result.details
+        details["forwardedAttachments"] = originals.isEmpty ? nil : originals.map(\.name).joined(separator: ", ")
+        return BridgeActionResult(success: result.success, action: result.action, details: details)
+    }
+
+    /// Refuse to forward without every attachment the original has. `expected`
+    /// is the count the message itself reported, because an attachment list
+    /// that Mail fails to read comes back empty.
+    static func requireForwardable(_ originals: [Attachment], expected: Int, saved: Bool) throws {
+        let missing = saved ? originals.filter { $0.savedPath == nil }.count : 0
+        let unlisted = max(0, expected - originals.count)
+        guard missing + unlisted == 0 else {
+            throw MailBridgeError.forwardAttachmentsUnavailable(missing + unlisted)
+        }
+    }
+
+    /// A new directory for one forward's attachments. It outlives the send,
+    /// since Mail may still be reading the files when `send` returns; the next
+    /// forward removes those older than a day.
+    static func makeForwardDir(
+        base: URL = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("pippin/forwards"),
+        now: Date = Date()
+    ) throws -> String {
+        let fm = FileManager.default
+        for old in (try? fm.contentsOfDirectory(at: base, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [] {
+            if let date = try? old.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
+               now.timeIntervalSince(date) > 86400 {
+                try? fm.removeItem(at: old)
+            }
+        }
+        let dir = base.appendingPathComponent(UUID().uuidString)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        return dir.path
     }
 
     /// Asks Mail for the account names (one Apple Event, about 15 ms per extra event) and takes

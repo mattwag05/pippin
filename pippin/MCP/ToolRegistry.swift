@@ -371,14 +371,15 @@ enum MCPToolRegistry {
             .confirmSend,
             .expectMessageId,
         ]),
-        MCPToolSpec("mail_forward", .mutating(verifyWith: "mail_list"), "Forward a message. Returns a preview and sends NOTHING on the first call: review the preview, then call again with the same arguments plus the confirmToken it returned (or confirm=true where the policy allows the tool) to deliver.", properties: [
+        MCPToolSpec("mail_forward", .mutating(verifyWith: "mail_list"), "Forward a message with its attachments. Returns a preview (forwardedAttachments names them) and sends NOTHING on the first call: review the preview, then call again with the same arguments plus the confirmToken it returned (or confirm=true where the policy allows the tool) to deliver.", properties: [
             .arg("messageId", .positional, "Compound message ID from mail_list output."),
             .arg("to", "--to", "Recipient email addresses.", required: true),
             .arg("body", "--body", "Optional note prepended before the forwarded content."),
             .arg("cc", "--cc", "CC recipients."),
             .arg("bcc", "--bcc", "BCC recipients."),
             .arg("from", "--from", "Sending account name (from mail_accounts)."),
-            .arg("attach", "--attach", "Absolute paths of files to attach."),
+            .arg("attach", "--attach", "Absolute paths of other files to attach."),
+            .arg("noAttachments", "--no-attachments", "Forward only the text, without the original's attachments."),
             .confirmSend,
             .expectMessageId,
         ]),
