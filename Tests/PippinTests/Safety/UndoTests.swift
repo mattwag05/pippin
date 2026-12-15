@@ -286,6 +286,7 @@ final class UndoTests: XCTestCase {
         // The old title is the body's first line; passing --title too could add a second one.
         XCTAssertTrue(rewrote.contains("--body=<div>Old</div>") && rewrote.contains("--html"), "\(rewrote)")
         XCTAssertFalse(rewrote.contains("--title=Old"), "\(rewrote)")
+        XCTAssertThrowsError(try plan.inverse(args, before, .object(["attachmentsLost": .int(2)])), "deleted attachments cannot be restored")
         let nameOnly = try plan.inverse(args, before, .object(["titleLineUpdated": .bool(false)]))
         XCTAssertTrue(nameOnly.contains("--title=Old"), "\(nameOnly)")
         XCTAssertFalse(nameOnly.contains("--html"), "a name-only edit must not be undone by a body rewrite")

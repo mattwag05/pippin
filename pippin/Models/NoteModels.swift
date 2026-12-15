@@ -15,6 +15,9 @@ public enum NotesBridgeError: LocalizedError, Sendable {
     /// `notes create --folder` named a folder that does not exist (sentinel
     /// `NOTESBRIDGE_ERR_FOLDER_NOT_FOUND: <name>`).
     case folderNotFound(String)
+    /// A body edit would delete this many images, files or drawings
+    /// (sentinel `NOTESBRIDGE_ERR_HAS_ATTACHMENTS: <count>`).
+    case noteHasAttachments(Int)
     case timeout
     case decodingFailed(String)
     case accessDenied
@@ -30,6 +33,9 @@ public enum NotesBridgeError: LocalizedError, Sendable {
                 + "restore it in the Notes app before changing it."
         case let .folderNotFound(name):
             return "Notes folder not found: \(name). The note was not created."
+        case let .noteHasAttachments(count):
+            return "The note has \(count) attachment(s) (images, files, scans or drawings). Writing its body, also with --append, "
+                + "would delete them, so nothing was changed. Edit it in the Notes app, put the text in a new note, or pass --force to lose them."
         case .timeout: return "Notes automation timed out. Ensure Notes.app is running."
         case .decodingFailed: return "Failed to decode Notes response"
         case .accessDenied: return "Notes automation is not authorized. Grant Automation control of Notes and retry."
@@ -53,6 +59,7 @@ extension NotesBridgeError: RemediableError {
         case .noteNotFound: return "note_not_found"
         case .noteInTrash: return "note_in_trash"
         case .folderNotFound: return "folder_not_found"
+        case .noteHasAttachments: return "note_has_attachments"
         case .timeout: return "timeout"
         case .decodingFailed: return "decoding_failed"
         case .accessDenied: return "access_denied"
@@ -66,6 +73,8 @@ extension NotesBridgeError: RemediableError {
         case .noteInTrash:
             return .human("Restore the note from Recently Deleted in the Notes app if it should be kept.")
         case .folderNotFound: return .call(tool: "notes_folders", argv: ["notes", "folders"])
+        case .noteHasAttachments:
+            return .human("Edit the note in the Notes app, or confirm that its attachments may be deleted.")
         case .timeout: return .retry(after: 5)
         case .decodingFailed: return .none
         case .accessDenied:
@@ -146,6 +155,10 @@ public struct NoteEditResult: Codable, Sendable {
     /// Nil when no title was passed. False when only the note's name changed: its
     /// first line keeps the old title, because rewriting the body could lose content.
     public let titleLineUpdated: Bool?
+    /// Images, files and drawings the body write deleted (or would, on a dry run).
+    public let attachmentsLost: Int?
+    /// True when an append rewrote a note with lists.
+    public let listsFlattened: Bool?
 }
 
 public struct NoteFolder: Codable, Sendable {

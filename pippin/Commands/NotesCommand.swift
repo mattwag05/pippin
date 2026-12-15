@@ -231,6 +231,9 @@ public struct NotesCommand: ParsableCommand {
         @Flag(name: .long, help: "Report the note's title, current body length and resulting body length without writing.")
         public var dryRun: Bool = false
 
+        @Flag(name: .long, help: "Write the body even though it deletes the note's images, files and drawings. Cannot be undone.")
+        public var force: Bool = false
+
         @OptionGroup public var output: OutputOptions
 
         public init() {}
@@ -245,13 +248,25 @@ public struct NotesCommand: ParsableCommand {
         }
 
         public mutating func execute() async throws -> AgentResult {
-            let result = try await detachBlocking { [id, title, body, append, html, dryRun] in
-                try NotesBridge.editNote(id: id, title: title, body: body, append: append, html: html, dryRun: dryRun)
+            let result = try await detachBlocking { [id, title, body, append, html, dryRun, force] in
+                try NotesBridge.editNote(id: id, title: title, body: body, append: append, html: html, dryRun: dryRun, force: force)
             }
-            let warnings = result.titleLineUpdated == false
+            return AgentResult(result, warnings: Self.warnings(result))
+        }
+
+        static func warnings(_ result: NoteEditResult) -> [String]? {
+            var warnings = result.titleLineUpdated == false
                 ? ["Only the note's name changes; its first line keeps the old title. The note has attachments or a list, and rewriting its body could lose them. Change the first line in Notes, or a later body edit brings the old title back."]
-                : nil
-            return AgentResult(result, warnings: warnings)
+                : []
+            if let lost = result.attachmentsLost {
+                warnings.append(result.dryRun
+                    ? "This edit would delete the note's \(lost) attachment(s) (images, files, scans or drawings), so without --force it is refused."
+                    : "The note's \(lost) attachment(s) (images, files, scans or drawings) were deleted by this edit.")
+            }
+            if result.listsFlattened == true {
+                warnings.append("Notes rewrites the note's existing lists as plain bullets on an append: checklists \(result.dryRun ? "would lose" : "lost") their checkmarks and numbered lists their numbers.")
+            }
+            return warnings.isEmpty ? nil : warnings
         }
     }
 

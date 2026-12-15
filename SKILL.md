@@ -191,6 +191,7 @@ pippin notes create --title "Meeting Notes" --body "Key points..."
 pippin notes create --title "New Note" --folder "Work"
 pippin notes edit <note-id> --body "Updated content"
 pippin notes edit <note-id> --title "New title"  # also changes the first line; check `warnings` for notes with attachments, tables or lists
+# --body (also with --append) on a note with images or files fails with note_has_attachments: use a new note, or --force to delete them
 pippin notes delete <note-id>                 # moves to Recently Deleted
 ```
 

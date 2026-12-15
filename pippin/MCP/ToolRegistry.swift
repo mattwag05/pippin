@@ -631,13 +631,14 @@ enum MCPToolRegistry {
             .arg("folder", "--folder"),
             .arg("html", "--html", "Treat body as raw HTML (skip plain-text-to-HTML conversion)."),
         ]),
-        MCPToolSpec("notes_edit", .mutating(verifyWith: "notes_list"), "Edit an existing note's title or body. body REPLACES the whole note body unless append=true; pass dryRun=true first to see the current and resulting body length without writing.", properties: [
+        MCPToolSpec("notes_edit", .mutating(verifyWith: "notes_list"), "Edit an existing note's title or body. body REPLACES the whole note body unless append=true. Refused with note_has_attachments when writing the body, append included, would delete images, files or drawings. Pass dryRun=true first to see the current and resulting body length without writing.", properties: [
             .arg("id", .trailing, "Note ID from notes_list."),
             .arg("title", "--title", "New title. Becomes the note's first line, also when body is given."),
             .arg("body", "--body", "New body. Plain text; newlines become formatted HTML unless html=true."),
             .arg("append", "--append", "Append body instead of replacing."),
             .arg("html", "--html", "Treat body as raw HTML (skip plain-text-to-HTML conversion)."),
             .arg("dryRun", "--dry-run", "Report title, previousBodyLength and newBodyLength without writing."),
+            .arg("force", "--force", "Write the body although that permanently deletes the note's images, files and drawings. Only when the user agreed to lose them."),
         ]),
         MCPToolSpec("notes_delete", .mutating(verifyWith: "notes_list"), "Move a note to Recently Deleted. The first call returns a confirmToken; call again with it (or confirm=true where the policy allows the tool) to delete. Recoverable from Recently Deleted for 30 days.", properties: [
             .arg("id", .positional, "Note ID from notes_list / notes_search."),

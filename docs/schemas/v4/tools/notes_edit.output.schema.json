@@ -4,6 +4,9 @@
     "action" : {
       "type" : "string"
     },
+    "attachmentsLost" : {
+      "type" : "integer"
+    },
     "details" : {
       "properties" : {
 
@@ -11,6 +14,9 @@
       "type" : "object"
     },
     "dryRun" : {
+      "type" : "boolean"
+    },
+    "listsFlattened" : {
       "type" : "boolean"
     },
     "newBodyLength" : {

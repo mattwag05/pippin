@@ -229,6 +229,8 @@ pippin notes create <title> [--body <text>] [--folder NAME]
 pippin notes edit <id> [--title <t>] [--body <text>] [--append]
 # Edit a note. --append appends body instead of replacing. --title also changes the note's first line;
 # a note with attachments, a table or a list gets only its name changed, with a warning.
+# --body, also with --append, is refused (note_has_attachments) when it would delete images, files or drawings;
+# --force deletes them. --dry-run reports the count.
 
 pippin notes delete <id> --force
 # Move note to Recently Deleted. --force required.

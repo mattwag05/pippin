@@ -103,6 +103,10 @@ Multiple `bridge.listEvents(from:to:)` calls in the same command can run concurr
 
 Notes derives `note.name` from the first line of the body at every body write. Assigning `note.name` leaves the first line alone, so the next body write (an `--append`) restores the old title, and a body replace drops a title set in the same script (checked live 2026-12-11, pippin-4phd). To retitle, change the first line of the HTML: `NotesBridge.jsWithTitle`. A table counts in `note.attachments`, and `body()` gives no sign that a `<ul>` is a checklist, so a title-only edit leaves such bodies alone.
 
+## Writing `note.body` deletes attachments, also on an append
+
+Checked live 2026-12-14 (pippin-ujfj): writing back a body read from the same note deletes its images and files, because `body()` inlines an image as a data URI that the setter turns into an empty line and shows a file not at all. Tables (`<object><table`) round-trip. `note.attachments` lists a file twice with one id, so count distinct ids. Lists come back as a plain `<ul>`: an ordered list is already a `<ul>` in what `body()` returns. Notes scripting has no insert or append, so `NotesBridge.buildEditScript` refuses instead.
+
 ## Soft timeout inside long-running JXA loops (mail + notes search/list/folders)
 
 Any JXA loop that walks an unbounded collection (mailboxes, messages, notes, folders) must self-bound: the MCP `runChild` 60s hard cap will SIGKILL the child otherwise, leaving the user with no partial results.

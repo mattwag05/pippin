@@ -191,6 +191,9 @@ enum Undo {
             fields: { args in (args["title"] != nil ? ["title"] : []) + ["body"] },
             inverse: { args, before, result in
                 guard let before else { throw Unsupported("the note's prior state could not be read") }
+                guard result?["attachmentsLost"]?.intValue == nil else {
+                    throw Unsupported("the edit deleted the note's attachments, which pippin cannot restore")
+                }
                 var argv = ["notes", "edit"]
                 // The prior body starts with the prior title, so restoring it restores both.
                 let bodyChanged = args["body"] != nil || result?["titleLineUpdated"]?.boolValue == true

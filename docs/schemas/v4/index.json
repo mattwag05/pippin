@@ -1276,6 +1276,9 @@
         "dryRun" : [
           "--dry-run"
         ],
+        "force" : [
+          "--force"
+        ],
         "html" : [
           "--html"
         ],
