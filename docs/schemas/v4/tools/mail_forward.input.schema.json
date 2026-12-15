@@ -1,10 +1,10 @@
 {
   "$schema" : "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties" : false,
-  "description" : "Forward a message. Returns a preview and sends NOTHING on the first call: review the preview, then call again with the same arguments plus the confirmToken it returned (or confirm=true where the policy allows the tool) to deliver.",
+  "description" : "Forward a message with its attachments. Returns a preview (forwardedAttachments names them) and sends NOTHING on the first call: review the preview, then call again with the same arguments plus the confirmToken it returned (or confirm=true where the policy allows the tool) to deliver.",
   "properties" : {
     "attach" : {
-      "description" : "Absolute paths of files to attach.",
+      "description" : "Absolute paths of other files to attach.",
       "items" : {
         "type" : "string"
       },
@@ -57,6 +57,11 @@
     "messageId" : {
       "description" : "Compound message ID from mail_list output.",
       "type" : "string"
+    },
+    "noAttachments" : {
+      "default" : false,
+      "description" : "Forward only the text, without the original's attachments.",
+      "type" : "boolean"
     },
     "to" : {
       "description" : "Recipient email addresses.",

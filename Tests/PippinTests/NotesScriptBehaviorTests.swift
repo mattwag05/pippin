@@ -49,7 +49,12 @@ final class NotesScriptBehaviorTests: XCTestCase {
             },
             set: function(v) { __writes.push({op: 'body', id: row.id, value: v}); row.body = v; }
         });
-        note.attachments = {length: row.attachments || 0};
+        // Like Notes, lists every attachment twice.
+        note.attachments = {length: (row.attachments || 0) * 2, id: function() {
+            var ids = [];
+            for (var i = 0; i < row.attachments; i++) { ids.push('a' + i, 'a' + i); }
+            return ids;
+        }};
         return note;
     }
     function __notesSpec(rowsOf) {
@@ -219,10 +224,10 @@ final class NotesScriptBehaviorTests: XCTestCase {
 
     private func edit(
         _ n: Int, title: String? = nil, body: String? = nil, append: Bool = false, dryRun: Bool = false,
-        in context: JSContext
+        force: Bool = false, in context: JSContext
     ) throws -> NoteEditResult {
         let script = NotesBridge.buildEditScript(
-            id: Self.noteId(n), title: title, body: body, append: append, dryRun: dryRun
+            id: Self.noteId(n), title: title, body: body, append: append, dryRun: dryRun, force: force
         )
         return try NotesBridge.decode(NoteEditResult.self, from: run(script, in: context))
     }
@@ -236,6 +241,43 @@ final class NotesScriptBehaviorTests: XCTestCase {
         XCTAssertEqual(result.newBodyLength, before.count + "<div>more</div>".count)
         XCTAssertFalse(result.dryRun)
         XCTAssertEqual(result.details["id"], Self.noteId(1), "existing details.id stays")
+    }
+
+    func testABodyWriteThatWouldDeleteAttachmentsIsRefused() throws {
+        for append in [true, false] {
+            let context = try makeContext(setup: "__rows[0].attachments = 2;")
+            XCTAssertThrowsError(try edit(1, body: "more", append: append, in: context)) { error in
+                let mapped = NotesBridge.mapScriptFailure("execution error: \(error) (-2700)")
+                guard case .noteHasAttachments(2) = mapped else { return XCTFail("got \(mapped)") }
+                XCTAssertEqual(agentErrorCode(for: mapped), "note_has_attachments")
+            }
+            XCTAssertEqual(try writes(context), [])
+
+            let preview = try edit(1, body: "more", append: append, dryRun: true, in: context)
+            XCTAssertEqual(preview.attachmentsLost, 2)
+            XCTAssertTrue(NotesCommand.Edit.warnings(preview)?.first?.contains("--force") == true)
+
+            XCTAssertEqual(try edit(1, body: "more", append: append, force: true, in: context).attachmentsLost, 2)
+            XCTAssertEqual(try writes(context).count, 1)
+        }
+    }
+
+    func testATableDoesNotBlockABodyWrite() throws {
+        let table = "<div><object><table><tbody></tbody></table></object><br></div>"
+        let context = try makeContext(setup: "__rows[0].attachments = 1; __rows[0].body = '\(table)';")
+        let result = try edit(1, body: "more", append: true, in: context)
+        XCTAssertNil(result.attachmentsLost)
+        XCTAssertEqual(try writes(context).first?["value"], table + "<div>more</div>")
+        _ = context.evaluateScript("__rows[0].attachments = 2; __rows[0].body = '\(table)';")
+        XCTAssertThrowsError(try edit(1, body: "more", append: true, in: context), "a table and an image")
+    }
+
+    func testAppendToANoteWithAListWarns() throws {
+        let context = try makeContext(setup: "__rows[0].body = '<div>Title 1</div><ul><li>a</li></ul>';")
+        let result = try edit(1, body: "more", append: true, in: context)
+        XCTAssertEqual(result.listsFlattened, true)
+        XCTAssertTrue(NotesCommand.Edit.warnings(result)?.first?.contains("checkmarks") == true)
+        XCTAssertNil(try NotesCommand.Edit.warnings(edit(2, body: "more", append: true, in: context)))
     }
 
     func testReplaceReportsHowMuchBodyItReplaced() throws {

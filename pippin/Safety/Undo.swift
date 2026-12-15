@@ -103,11 +103,19 @@ enum Undo {
         Field(arg: "organization", key: "organization", flag: "--organization", clearable: true),
         Field(arg: "jobTitle", key: "jobTitle", flag: "--job-title", clearable: true),
     ]
-    /// `contacts edit` replaces every address with one, so only a contact that
-    /// had exactly one can be put back.
+    /// However the call changed the list, undo writes the whole prior list back.
     private static let contactLists = [
         Field(arg: "email", key: "emails", flag: "--email"), Field(arg: "phone", key: "phones", flag: "--phone"),
+        Field(arg: "addEmail", key: "emails", flag: "--email"), Field(arg: "addPhone", key: "phones", flag: "--phone"),
+        Field(arg: "removeEmail", key: "emails", flag: "--email"), Field(arg: "removePhone", key: "phones", flag: "--phone"),
     ]
+    /// The changed lists, each once: adding and removing in one call name the same one.
+    private static func changedLists(_ args: JSONValue) -> [Field] {
+        setFields(contactLists, args).reduce(into: []) { lists, field in
+            if !lists.contains(where: { $0.key == field.key }) { lists.append(field) }
+        }
+    }
+
     // shortcut: the prior body travels in argv, so a very large note is not undoable; add a --body-file if that matters.
     static let maxNoteBodyBytes = 200_000
 
@@ -161,17 +169,18 @@ enum Undo {
         ),
         "contacts_edit": Plan(
             show: { args in args["identifier"]?.stringValue.map { ["contacts", "show", $0] + agent } },
-            fields: { args in setFields(contactFields + contactLists, args).map(\.key) },
+            fields: { args in (setFields(contactFields, args) + changedLists(args)).map(\.key) },
             inverse: { args, before, _ in
                 var options = setFields(contactFields, args).isEmpty
                     ? [] : try restore(contactFields, args: args, before: before, what: "contact")
-                for list in setFields(contactLists, args) {
-                    guard let values = before?[list.key]?.arrayValue, values.count == 1,
-                          let value = values[0]["value"]?.stringValue
-                    else {
-                        throw Unsupported("contacts edit replaces every \(list.arg) with one; the contact did not have exactly one before, so they cannot be put back")
+                for list in changedLists(args) {
+                    guard let values = before?[list.key]?.arrayValue else {
+                        throw Unsupported("the contact's prior \(list.key) could not be read")
                     }
-                    options.append("\(list.flag)=\(value)")
+                    // `LABEL:VALUE`; an unlabeled value is `:VALUE`.
+                    options += values.isEmpty ? ["\(list.flag)=none"] : values.compactMap { item in
+                        item["value"]?.stringValue.map { "\(list.flag)=\(item["label"]?.stringValue ?? ""):\($0)" }
+                    }
                 }
                 guard !options.isEmpty else { throw Unsupported("the call set no restorable field") }
                 return try ["contacts", "edit", id(args, before, key: "identifier")] + options + agent
@@ -182,6 +191,9 @@ enum Undo {
             fields: { args in (args["title"] != nil ? ["title"] : []) + ["body"] },
             inverse: { args, before, result in
                 guard let before else { throw Unsupported("the note's prior state could not be read") }
+                guard result?["attachmentsLost"]?.intValue == nil else {
+                    throw Unsupported("the edit deleted the note's attachments, which pippin cannot restore")
+                }
                 var argv = ["notes", "edit"]
                 // The prior body starts with the prior title, so restoring it restores both.
                 let bodyChanged = args["body"] != nil || result?["titleLineUpdated"]?.boolValue == true

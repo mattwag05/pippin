@@ -49,7 +49,8 @@ pippin mail send --to <email> [--to <email>] --subject <subj> --body <text> [--c
 pippin mail reply <id> --body <text> [--to <email>] [--cc <email>] [--from NAME] [--attach <path>] [--dry-run] [--confirm]
 # Reply to a message. Previews unless --confirm is passed.
 
-pippin mail forward <id> --to <email> [--body <text>] [--cc <email>] [--dry-run] [--confirm]
+pippin mail forward <id> --to <email> [--body <text>] [--cc <email>] [--no-attachments] [--dry-run] [--confirm]
+# The original's attachments go along. The preview names them in details.forwardedAttachments.
 # Forward a message. Previews unless --confirm is passed.
 
 pippin mail attachments <id> [--save-dir <path>]
@@ -149,6 +150,13 @@ pippin contacts show <identifier>
 
 pippin contacts groups
 # List contact groups with member count.
+
+pippin contacts create [--first F] [--last L] [--phone [LABEL:]NUMBER]... [--email [LABEL:]ADDRESS]... [--organization O] [--job-title T]
+# Labels: home, work, mobile, iphone, main, other, or your own. Default: mobile for phones, work for emails.
+
+pippin contacts edit <identifier> [--add-phone [LABEL:]NUMBER]... [--remove-phone NUMBER]... [--add-email ...] [--remove-email ...]
+#   [--phone [LABEL:]NUMBER|none]... [--email [LABEL:]ADDRESS|none]... [--first F] [--last L] [--organization O] [--job-title T]
+# --add-* and --remove-* keep the other values. --phone and --email replace the WHOLE list.
 ```
 
 ---
@@ -230,6 +238,8 @@ pippin notes create <title> [--body <text>] [--folder NAME]
 pippin notes edit <id> [--title <t>] [--body <text>] [--append]
 # Edit a note. --append appends body instead of replacing. --title also changes the note's first line;
 # a note with attachments, a table or a list gets only its name changed, with a warning.
+# --body, also with --append, is refused (note_has_attachments) when it would delete images, files or drawings;
+# --force deletes them. --dry-run reports the count.
 
 pippin notes delete <id> --force
 # Move note to Recently Deleted. --force required.

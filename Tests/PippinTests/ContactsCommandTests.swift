@@ -203,12 +203,12 @@ final class ContactsCommandTests: XCTestCase {
 
     func testCreateContactEmailOption() throws {
         let cmd = try ContactsCommand.CreateContact.parse(["--first", "Alice", "--email", "alice@example.com"])
-        XCTAssertEqual(cmd.email, "alice@example.com")
+        XCTAssertEqual(cmd.email, ["alice@example.com"])
     }
 
     func testCreateContactPhoneOption() throws {
         let cmd = try ContactsCommand.CreateContact.parse(["--first", "Alice", "--phone", "+15551234567"])
-        XCTAssertEqual(cmd.phone, "+15551234567")
+        XCTAssertEqual(cmd.phone, ["+15551234567"])
     }
 
     func testCreateContactOrganizationOption() throws {
@@ -223,7 +223,7 @@ final class ContactsCommandTests: XCTestCase {
 
     func testCreateContactEmailDefaultNil() throws {
         let cmd = try ContactsCommand.CreateContact.parse(["--first", "Alice"])
-        XCTAssertNil(cmd.email)
+        XCTAssertEqual(cmd.email, [])
     }
 
     func testCreateContactFirstDefaultNil() throws {
@@ -263,8 +263,8 @@ final class ContactsCommandTests: XCTestCase {
     func testEditContactAllOptionsNilByDefault() throws {
         let cmd = try ContactsCommand.EditContact.parse(["id-1", "--first", "Carol"])
         XCTAssertNil(cmd.last)
-        XCTAssertNil(cmd.email)
-        XCTAssertNil(cmd.phone)
+        XCTAssertEqual(cmd.email, [])
+        XCTAssertEqual(cmd.phone, [])
         XCTAssertNil(cmd.organization)
         XCTAssertNil(cmd.jobTitle)
     }

@@ -24,6 +24,12 @@ public struct ContactsCommand: AsyncParsableCommand {
         return ["emails", "phones", "organization", "jobtitle", "birthday", "postaladdresses", "socialprofiles"]
     }
 
+    static func check(emails: ContactValueEdit, phones: ContactValueEdit) throws {
+        if let problem = emails.problem(option: "email") ?? phones.problem(option: "phone") {
+            throw ValidationError(problem)
+        }
+    }
+
     // MARK: - List
 
     public struct ListContacts: AgentCommand {
@@ -214,11 +220,11 @@ public struct ContactsCommand: AsyncParsableCommand {
         @Option(name: .long, help: "Family (last) name.")
         public var last: String?
 
-        @Option(name: .long, help: "Email address.")
-        public var email: String?
+        @Option(name: .long, help: "Email address, or LABEL:ADDRESS (home, work, other or your own label; default work). Repeatable.")
+        public var email: [String] = []
 
-        @Option(name: .long, help: "Phone number.")
-        public var phone: String?
+        @Option(name: .long, help: "Phone number, or LABEL:NUMBER (mobile, home, work, iphone, main, other or your own label; default mobile). Repeatable.")
+        public var phone: [String] = []
 
         @Option(name: .long, help: "Organization name.")
         public var organization: String?
@@ -229,6 +235,10 @@ public struct ContactsCommand: AsyncParsableCommand {
         @OptionGroup public var output: OutputOptions
 
         public init() {}
+
+        public mutating func validate() throws {
+            try ContactsCommand.check(emails: .init(replace: email), phones: .init(replace: phone))
+        }
 
         public mutating func execute() async throws -> AgentResult {
             guard (first != nil && !(first!.isEmpty)) || (last != nil && !(last!.isEmpty)) else {
@@ -245,8 +255,8 @@ public struct ContactsCommand: AsyncParsableCommand {
                 try ContactsBridge.createContact(
                     givenName: first ?? "",
                     familyName: last ?? "",
-                    email: email,
-                    phone: phone,
+                    emails: email,
+                    phones: phone,
                     organization: organization,
                     jobTitle: jobTitle
                 )
@@ -272,11 +282,23 @@ public struct ContactsCommand: AsyncParsableCommand {
         @Option(name: .long, help: "New family (last) name.")
         public var last: String?
 
-        @Option(name: .long, help: "New email address (replaces all existing emails).")
-        public var email: String?
+        @Option(name: .long, help: "Replace EVERY email with this one, or LABEL:ADDRESS. Repeatable; 'none' clears them. To keep the others use --add-email.")
+        public var email: [String] = []
 
-        @Option(name: .long, help: "New phone number (replaces all existing phones).")
-        public var phone: String?
+        @Option(name: .long, help: "Add an email and keep the others: ADDRESS or LABEL:ADDRESS. Repeatable.")
+        public var addEmail: [String] = []
+
+        @Option(name: .long, help: "Remove this email and keep the others. Repeatable.")
+        public var removeEmail: [String] = []
+
+        @Option(name: .long, help: "Replace EVERY phone with this one, or LABEL:NUMBER. Repeatable; 'none' clears them. To keep the others use --add-phone.")
+        public var phone: [String] = []
+
+        @Option(name: .long, help: "Add a phone and keep the others: NUMBER or LABEL:NUMBER. Repeatable.")
+        public var addPhone: [String] = []
+
+        @Option(name: .long, help: "Remove this phone and keep the others (last 10 digits match). Repeatable.")
+        public var removePhone: [String] = []
 
         @Option(name: .long, help: "New organization name.")
         public var organization: String?
@@ -288,21 +310,28 @@ public struct ContactsCommand: AsyncParsableCommand {
 
         public init() {}
 
+        private var emails: ContactValueEdit { .init(replace: email, add: addEmail, remove: removeEmail) }
+        private var phones: ContactValueEdit { .init(replace: phone, add: addPhone, remove: removePhone) }
+
+        public mutating func validate() throws {
+            try ContactsCommand.check(emails: emails, phones: phones)
+        }
+
         public mutating func execute() async throws -> AgentResult {
-            let hasChanges = [first, last, email, phone, organization, jobTitle].contains { $0 != nil }
+            let hasChanges = [first, last, organization, jobTitle].contains { $0 != nil } || !emails.isEmpty || !phones.isEmpty
             guard hasChanges else {
                 throw ValidationError("At least one field to update is required.")
             }
-            let result = try ContactsBridge.updateContact(
+            let (result, warnings) = try ContactsBridge.updateContact(
                 identifier: identifier,
                 givenName: first,
                 familyName: last,
-                email: email,
-                phone: phone,
+                emails: emails,
+                phones: phones,
                 organization: organization,
                 jobTitle: jobTitle
             )
-            return AgentResult(result)
+            return AgentResult(result, warnings: warnings.isEmpty ? nil : warnings)
         }
     }
 

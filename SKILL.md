@@ -1,7 +1,7 @@
 ---
 name: pippin
 description: macOS CLI toolkit for Apple app automation: Mail, Calendar, Reminders, Notes, Contacts, Messages, Voice Memos, plus daily digest, action extraction, background jobs, plan-and-execute, and an MCP server.
-version: 2.2.1
+version: 2.2.2
 platform: macOS 15+
 runtime: native (Swift)
 install: brew install mattwag05/tap/pippin
@@ -105,7 +105,7 @@ pippin mail show <compound-id>                # full message content
 pippin mail search "invoice" --account Work   # search by subject/sender
 pippin mail send --to user@example.com --subject "Hi" --body "Hello" --confirm  # previews without --confirm
 pippin mail reply <compound-id> --body "Thanks" --confirm
-pippin mail forward <compound-id> --to other@example.com --confirm
+pippin mail forward <compound-id> --to other@example.com --confirm   # sends the original's attachments too; --no-attachments for text only
 pippin mail activity --account Work           # recent send/receive activity
 pippin mail triage --account Work --limit 20  # AI-powered priority triage
 pippin mail extract <compound-id>             # extract dates, amounts, contacts
@@ -195,6 +195,7 @@ pippin notes create --title "Meeting Notes" --body "Key points..."
 pippin notes create --title "New Note" --folder "Work"
 pippin notes edit <note-id> --body "Updated content"
 pippin notes edit <note-id> --title "New title"  # also changes the first line; check `warnings` for notes with attachments, tables or lists
+# --body (also with --append) on a note with images or files fails with note_has_attachments: use a new note, or --force to delete them
 pippin notes delete <note-id>                 # moves to Recently Deleted
 ```
 
@@ -207,6 +208,7 @@ pippin contacts list                          # all contacts (name + primary ema
 pippin contacts search "Sarah"                # search by name or email
 pippin contacts show <contact-id>             # full contact details
 pippin contacts groups                        # list contact groups
+pippin contacts edit <contact-id> --add-phone home:555-010-0199 --remove-email old@example.com  # keeps the rest; --phone/--email replace the whole list
 ```
 
 ### Messages

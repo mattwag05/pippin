@@ -57,6 +57,10 @@ Key invariants:
 - Gmail label'd compound ids (e.g. `||Important||`) may not resolve cleanly via `resolveMailbox`; when the message isn't in the resolved mailbox, fall back to `collectAllMailboxes` + `.messages.whose({id})()` across every mailbox (skip the already-tried one).
 - `mb.messages.whose({id: x})()` accepts `x` as a **string** as well as a number: JXA coerces it to the numeric id match (confirmed via `buildBatchBodiesScript`, which injects ids as JSON strings). So a batch of ids serialized through `JSONEncoder` works without converting them back to `Int`.
 
+## Count an outgoing message's attachments with `attachments.length`
+
+`msg.attachments()` on an `OutgoingMessage` fails with -10000 on macOS 27.3, also when the attachments are there; `msg.attachments.length` works (checked 2026-12-14). `msg.delete()` on one does not throw but does not remove it either: it stays in `mail.outgoingMessages` until Mail quits. Mail also saves it to Drafts within minutes. So check whatever can be refused first, and never make one for a preview (pippin-dbr6).
+
 ## Per-attachment try/catch required in *read* scripts too
 
 The same `att.mimeType()` (and `att.name()`) flakiness that bit `buildSaveAttachmentsScript` also bites any script that just enumerates attachment metadata. A single outer try/catch around the loop swallows the *entire* iteration when one field accessor throws, returning `attachments: []` even though `hasAttachment: true`. Mirror the save-script pattern: one try/catch around `msg.mailAttachments()` to populate `atts`, then per-attachment try/catch around each of `att.name()`, `att.mimeType()`, `att.fileSize()` / `downloadedSize()` with sensible fallbacks (`'attachment_' + i`, `'application/octet-stream'`, `0`). Regression test: `JXAScriptBuilderTests.testReadScriptHandlesAttachmentMimeTypeFailure`.
@@ -102,6 +106,10 @@ Multiple `bridge.listEvents(from:to:)` calls in the same command can run concurr
 ## A note's title is its first line
 
 Notes derives `note.name` from the first line of the body at every body write. Assigning `note.name` leaves the first line alone, so the next body write (an `--append`) restores the old title, and a body replace drops a title set in the same script (checked live 2026-12-11, pippin-4phd). To retitle, change the first line of the HTML: `NotesBridge.jsWithTitle`. A table counts in `note.attachments`, and `body()` gives no sign that a `<ul>` is a checklist, so a title-only edit leaves such bodies alone.
+
+## Writing `note.body` deletes attachments, also on an append
+
+Checked live 2026-12-14 (pippin-ujfj): writing back a body read from the same note deletes its images and files, because `body()` inlines an image as a data URI that the setter turns into an empty line and shows a file not at all. Tables (`<object><table`) round-trip. `note.attachments` lists a file twice with one id, so count distinct ids. Lists come back as a plain `<ul>`: an ordered list is already a `<ul>` in what `body()` returns. Notes scripting has no insert or append, so `NotesBridge.buildEditScript` refuses instead.
 
 ## Soft timeout inside long-running JXA loops (mail + notes search/list/folders)
 

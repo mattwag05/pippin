@@ -24,6 +24,12 @@
 
 ## What's new in 2.2
 
+New in 2.2.2:
+
+- **Edits keep what you didn't name**: `pippin contacts edit --add-phone/--remove-phone` (and the email pair) changes one entry and keeps the rest. `pippin notes edit --body` refuses to delete a note's images or files unless you pass `--force`.
+- **Forwards carry attachments**: `pippin mail forward` sends the original's attachments, and `--attach` works again on macOS 27.
+- **Previews leave no drafts**: previewing a send, reply or forward no longer saves a copy in Drafts.
+
 New in 2.2.1:
 
 - **Several calendar alerts**: `pippin calendar create/edit --alert` can be repeated, and `--alert none` clears them. An edit replaces the whole set, so pass every alert you want to keep.
@@ -217,7 +223,7 @@ pippin mail cache warm --limit 50                         # pre-fetch bodies so 
 ```bash
 pippin mail send --to user@example.com --subject "Hello" --body "Hi there" --confirm
 pippin mail reply "acct||INBOX||12345" --body "Thanks!" --confirm
-pippin mail forward "acct||INBOX||12345" --to other@example.com --confirm
+pippin mail forward "acct||INBOX||12345" --to other@example.com --confirm  # attachments go along; --no-attachments leaves them out
 ```
 
 **Speed without Full Disk Access.** With Full Disk Access, list, search and activity read Mail's on-disk index in milliseconds, and `pippin doctor` shows whether that's available. Without it, Pippin can build its own metadata index. Read state still comes from Mail on every call.
@@ -320,6 +326,7 @@ pippin notes create "Raw" --body "<div>already <b>HTML</b></div>" --html  # pass
 pippin contacts search "Alice" --fields fullName,emails
 pippin contacts show <id>
 pippin contacts groups
+pippin contacts edit <id> --add-phone home:555-010-0199   # keeps the other numbers; --phone replaces them all
 ```
 
 ### Messages

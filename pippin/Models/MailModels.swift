@@ -28,6 +28,8 @@ public enum MailBridgeError: LocalizedError, Sendable {
     case accessDenied
     /// `--expect-message-id` did not match the message the id now resolves to.
     case messageIdentityMismatch
+    /// This many of the original's attachments could not be read for a forward.
+    case forwardAttachmentsUnavailable(Int)
 
     public var errorDescription: String? {
         switch self {
@@ -51,6 +53,8 @@ public enum MailBridgeError: LocalizedError, Sendable {
         case .accessDenied: return "Mail automation is not authorized. Grant Automation control of Mail and retry."
         case .messageIdentityMismatch:
             return "This id now names a different message than the expected Message-ID. Nothing was changed. Re-run `pippin mail list` or `mail search` to get the current id."
+        case let .forwardAttachmentsUnavailable(count):
+            return "\(count) of the message's attachment(s) could not be read from Mail, so it was not forwarded. Open the message in Mail to download them and retry, or pass --no-attachments to forward only the text."
         }
     }
 
@@ -80,6 +84,7 @@ extension MailBridgeError: RemediableError {
         case .invalidMailbox: return "invalid_mailbox"
         case .accessDenied: return "access_denied"
         case .messageIdentityMismatch: return "message_identity_mismatch"
+        case .forwardAttachmentsUnavailable: return "forward_attachments_unavailable"
         }
     }
 
@@ -94,6 +99,8 @@ extension MailBridgeError: RemediableError {
         case .searchIncomplete: return .retry()
         case .decodingFailed, .invalidMessageId: return .none
         case .timeout: return .retry(after: 5)
+        case .forwardAttachmentsUnavailable:
+            return .human("Open the message in Mail so its attachments download, or confirm that it may be forwarded without them.")
         case .fillInProgress: return .call(tool: "job_list", argv: ["job", "list"])
         case .sendOutcomeUnknown:
             return .call(tool: "mail_list", args: ["mailbox": "Sent"], argv: ["mail", "list", "--mailbox", "Sent"])

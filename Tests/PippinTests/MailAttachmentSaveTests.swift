@@ -116,4 +116,29 @@ final class MailAttachmentSaveTests: XCTestCase {
         let encoded = try String(decoding: JSONEncoder().encode(result[1]), as: UTF8.self)
         XCTAssertFalse(encoded.contains("saveError"), "omitted when the save worked")
     }
+
+    // MARK: - Forward
+
+    func testForwardIsRefusedUnlessEveryAttachmentIsThere() throws {
+        let ok = Attachment(name: "a.pdf", mimeType: "application/pdf", size: 1, savedPath: "/tmp/a.pdf")
+        let failed = Attachment(name: "b.pdf", mimeType: "application/pdf", size: 1, saveError: "no")
+        XCTAssertNoThrow(try MailBridge.requireForwardable([ok], expected: 1, saved: true))
+        XCTAssertNoThrow(try MailBridge.requireForwardable([failed], expected: 1, saved: false), "a preview saves nothing")
+        for (list, expected) in [([ok, failed], 2), ([], 1)] {
+            XCTAssertThrowsError(try MailBridge.requireForwardable(list, expected: expected, saved: true)) { error in
+                XCTAssertEqual(agentErrorCode(for: error), "forward_attachments_unavailable")
+            }
+        }
+    }
+
+    func testForwardDirsAreSeparateAndOldOnesAreRemoved() throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("fwd-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: base) }
+        let first = try MailBridge.makeForwardDir(base: base)
+        let second = try MailBridge.makeForwardDir(base: base)
+        XCTAssertNotEqual(first, second)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: first))
+        _ = try MailBridge.makeForwardDir(base: base, now: Date().addingTimeInterval(90000))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: first))
+    }
 }

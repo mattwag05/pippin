@@ -337,6 +337,9 @@
         "messageId" : [
           "<0>"
         ],
+        "noAttachments" : [
+          "--no-attachments"
+        ],
         "to" : [
           "--to"
         ]
@@ -1138,6 +1141,12 @@
     },
     {
       "arguments" : {
+        "addEmail" : [
+          "--add-email"
+        ],
+        "addPhone" : [
+          "--add-phone"
+        ],
         "email" : [
           "--email"
         ],
@@ -1158,6 +1167,12 @@
         ],
         "phone" : [
           "--phone"
+        ],
+        "removeEmail" : [
+          "--remove-email"
+        ],
+        "removePhone" : [
+          "--remove-phone"
         ]
       },
       "cli" : "pippin contacts edit",
@@ -1304,6 +1319,9 @@
         ],
         "dryRun" : [
           "--dry-run"
+        ],
+        "force" : [
+          "--force"
         ],
         "html" : [
           "--html"

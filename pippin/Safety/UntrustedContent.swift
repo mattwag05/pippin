@@ -39,6 +39,8 @@ enum UntrustedContent {
         "mail_sanitize": ["data.originalBody", "data.sanitizedBody", "data.threats[].matchedText"],
         "mail_verify": ["data.from", "data.subject"],
         "mail_attachments": ["data[].name"],
+        // The original's subject and attachment names.
+        "mail_forward": ["data.details"],
         "calendar_events": under("data[]", event), "calendar_today": under("data[]", event),
         "calendar_remaining": under("data[]", event), "calendar_upcoming": under("data[]", event),
         "calendar_search": under("data[]", event), "calendar_show": under("data", event),
@@ -69,7 +71,6 @@ enum UntrustedContent {
         "mail_move": "An action result: ids and mailbox names.",
         "mail_send": "A preview or receipt of what the caller itself passed.",
         "mail_reply": "A preview or receipt of what the caller itself passed.",
-        "mail_forward": "A preview or receipt of what the caller itself passed.",
         "mail_apply_rules": "Counts and rule names from the user's own rules file.",
         "calendar_list": "The user's calendar names.",
         "calendar_create": "An action result echoing the caller's arguments.",

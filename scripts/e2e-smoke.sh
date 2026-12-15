@@ -115,6 +115,22 @@ run "mail search --from filters sender (#21)" "isinstance(d['data'], (list, dict
   -- mail search "the" --from "no-reply" --limit 3
 run "mail search date-bounded body scan returns (#23)" "isinstance(d['data'], (list, dict))" \
   -- mail search "the" --body --after 2026-07-01 --limit 3
+# pippin-dbr6: Mail saves every outgoing message it is given to Drafts, so a
+# preview must not make one.
+outgoing() { osascript -l JavaScript -e 'Application("Mail").outgoingMessages.length' 2>/dev/null; }
+OUT_BEFORE="$(outgoing)"
+run "mail send preview is a dry run" "d['data']['details']['dryRun'] == 'true'" \
+  -- mail send --to nobody@example.com --subject pippin-e2e-preview --body x
+OUT_AFTER="$(outgoing)"
+if [[ -z "$OUT_BEFORE" || -z "$OUT_AFTER" ]]; then
+  SKIP=$((SKIP+1)); echo "  SKIP  mail send preview leaves no message in Mail (Mail automation denied)"
+elif [[ "$OUT_BEFORE" == "$OUT_AFTER" ]]; then
+  PASS=$((PASS+1)); echo "  ok    mail send preview leaves no message in Mail (pippin-dbr6)"
+else
+  FAIL=$((FAIL+1)); fails+=("mail send preview left a message in Mail: $OUT_BEFORE -> $OUT_AFTER")
+  echo "  FAIL  mail send preview left a message in Mail ($OUT_BEFORE -> $OUT_AFTER)"
+fi
+
 # Shared by the mail checks below. The fast-path probe and the account list
 # must exist on every path: an unset ACCTS aborted the whole run under
 # `set -u` when Full Disk Access was missing (pippin-ipmm).
@@ -640,13 +656,57 @@ if [[ $RW -eq 1 ]]; then
     echo "  FAIL  notes create round-trip (no id)"
   fi
 
+  # pippin-ujfj: Notes deletes images and files from any note whose body is
+  # written, so an append must be refused and leave the attachment in place.
+  ATT_FILE="$(mktemp -t pippin-e2e-attachment)"; echo e2e > "$ATT_FILE"
+  ATT_NOTE="$(osascript - "$ATT_FILE" 2>/dev/null <<'APPLESCRIPT'
+on run argv
+  tell application "Notes"
+    set n to make new note with properties {body:"<div>pippin-e2e-attachment</div><div>line</div>"}
+    make new attachment at n with data (POSIX file (item 1 of argv))
+    delay 1
+    return id of n
+  end tell
+end run
+APPLESCRIPT
+)"
+  if [[ -n "$ATT_NOTE" ]]; then
+    run "notes edit --dry-run counts the attachment it would lose (pippin-ujfj)" "d['data']['attachmentsLost'] == 1" \
+      -- notes edit "$ATT_NOTE" --append --body tail --dry-run
+    run_err "notes edit --append refuses to drop an attachment (pippin-ujfj)" note_has_attachments 5 \
+      -- notes edit "$ATT_NOTE" --append --body tail
+    run "refused notes edit left the attachment (pippin-ujfj)" "d['data']['attachmentsLost'] == 1" \
+      -- notes edit "$ATT_NOTE" --append --body tail --dry-run
+    "$BIN" notes delete "$ATT_NOTE" --force --format agent >/dev/null 2>&1
+  else
+    SKIP=$((SKIP+1)); echo "  SKIP  notes attachment guard (could not make a note with an attachment)"
+  fi
+  rm -f "$ATT_FILE"
+
+  # pippin-2ze4: editing one phone must keep the others. Uses a scratch contact.
+  CONTACT_ID="$("$BIN" contacts create --first PippinE2E --last "Scratch$(date +%s)" \
+    --phone "home:555-0101" --phone "work:555-0102" --email "home:e2e@example.com" --format agent 2>/dev/null \
+    | python3 -c "import json,sys; d=json.load(sys.stdin); print(((d.get('data') or {}).get('details') or {}).get('id',''))")"
+  if [[ -n "$CONTACT_ID" ]]; then
+    run "contacts edit --add/--remove-phone succeeds (pippin-2ze4)" "d['data']['success'] is True" \
+      -- contacts edit "$CONTACT_ID" --add-phone "mobile:555-0103" --remove-phone 555-0101
+    run "contacts edit keeps the phones and email it did not name (pippin-2ze4)" "
+[(x['label'].lower(), x['value']) for x in d['data']['phones']] == [('work', '555-0102'), ('mobile', '555-0103')]
+and [x['value'] for x in d['data']['emails']] == ['e2e@example.com']" \
+      -- contacts show "$CONTACT_ID"
+    "$BIN" contacts delete "$CONTACT_ID" --force --format agent >/dev/null 2>&1
+    run_err "contacts delete removes the scratch contact" contact_not_found 3 -- contacts show "$CONTACT_ID"
+  else
+    SKIP=$((SKIP+1)); echo "  SKIP  contacts edit round-trip (could not create a contact)"
+  fi
+
   # pippin-9urs: mail mark read/unread round-trip. Flips the newest INBOX
   # message and restores its original state, so the mailbox is unchanged on
   # exit. `mail list` reports LIVE read state (the cached MailMessage.read is a
   # fetch-time snapshot), so it is the only honest way to verify the flip.
   MSG="$("$BIN" mail list --limit 1 --format agent 2>/dev/null \
     | python3 -c "import json,sys; d=json.load(sys.stdin); m=(d.get('data') or [{}])[0]; print(m.get('id',''), str(m.get('read','')).lower())")"
-  MSG_ID="${MSG%% *}"; WAS_READ="${MSG##* }"
+  MSG_ID="${MSG% *}"; WAS_READ="${MSG##* }"
   if [[ -n "$MSG_ID" && ( "$WAS_READ" == "true" || "$WAS_READ" == "false" ) ]]; then
     if [[ "$WAS_READ" == "true" ]]; then FLIP="--unread"; WANT="False"; else FLIP="--read"; WANT="True"; fi
     "$BIN" mail mark "$MSG_ID" $FLIP --format agent >/dev/null 2>&1

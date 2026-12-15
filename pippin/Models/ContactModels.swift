@@ -106,6 +106,7 @@ public enum ContactsBridgeError: LocalizedError, Sendable {
     case groupNotFound(String)
     case saveFailed(String)
     case deleteFailed(String)
+    case valueNotFound(kind: String, value: String)
 
     public var errorDescription: String? {
         switch self {
@@ -132,6 +133,8 @@ public enum ContactsBridgeError: LocalizedError, Sendable {
             return "Failed to save contact: \(msg)"
         case let .deleteFailed(msg):
             return "Failed to delete contact: \(msg)"
+        case let .valueNotFound(kind, value):
+            return "The contact has no \(kind) \(value); nothing was changed."
         }
     }
 }
@@ -145,6 +148,7 @@ extension ContactsBridgeError: RemediableError {
         case .groupNotFound: return "group_not_found"
         case .saveFailed: return "save_failed"
         case .deleteFailed: return "delete_failed"
+        case .valueNotFound: return "contact_value_not_found"
         }
     }
 
@@ -152,7 +156,7 @@ extension ContactsBridgeError: RemediableError {
         switch self {
         case .accessDenied:
             return .human("Run `pippin permissions` in a terminal and approve Contacts access.")
-        case .contactNotFound: return .call(tool: "contacts_list", argv: ["contacts", "list"])
+        case .contactNotFound, .valueNotFound: return .call(tool: "contacts_list", argv: ["contacts", "list"])
         case .fetchFailed: return .call(tool: "doctor", argv: ["doctor"])
         case .groupNotFound: return .call(tool: "contacts_groups", argv: ["contacts", "groups"])
         case .saveFailed, .deleteFailed: return .none

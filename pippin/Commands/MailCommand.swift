@@ -1167,7 +1167,7 @@ public struct MailCommand: AsyncParsableCommand {
     public struct Forward: AgentCommand {
         public static let configuration = CommandConfiguration(
             commandName: "forward",
-            abstract: "Forward a message."
+            abstract: "Forward a message with its attachments."
         )
 
         @Argument(help: "Message id from `pippin mail list` output.")
@@ -1191,8 +1191,11 @@ public struct MailCommand: AsyncParsableCommand {
         @Option(name: .long, help: "Sending account name.")
         public var from: String?
 
-        @Option(name: .customLong("attach"), parsing: .unconditionalSingleValue, help: "Path to file to attach (repeatable).")
+        @Option(name: .customLong("attach"), parsing: .unconditionalSingleValue, help: "Path to another file to attach (repeatable).")
         public var attach: [String] = []
+
+        @Flag(name: .long, help: "Forward only the text, without the original's attachments.")
+        public var noAttachments: Bool = false
 
         @Flag(name: .long, help: "Preview without sending (the default unless --confirm is passed).")
         public var dryRun: Bool = false
@@ -1223,6 +1226,7 @@ public struct MailCommand: AsyncParsableCommand {
                 bcc: bcc,
                 from: from,
                 attachmentPaths: attach,
+                includeOriginalAttachments: !noAttachments,
                 dryRun: dryRun || !confirm,
                 expectMessageId: expectMessageId
             )

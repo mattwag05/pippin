@@ -82,7 +82,12 @@ enum SchemaValidator {
         case "integer": matches = value.intValue != nil
         case "boolean": matches = value.boolValue != nil
         case "array":
-            if case .array = value { matches = true } else { matches = false }
+            // A bare string is a one-item list, as `ArgHelpers.stringArray` reads it.
+            switch value {
+            case .array: matches = true
+            case .string: matches = schema["items"]?["type"]?.stringValue == "string"
+            default: matches = false
+            }
         case "object":
             if case .object = value { matches = true } else { matches = false }
         case "number":

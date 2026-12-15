@@ -92,9 +92,9 @@ enum NotesBridge {
 
     static func editNote(
         id: String, title: String? = nil, body: String? = nil, append: Bool = false, html: Bool = false,
-        dryRun: Bool = false
+        dryRun: Bool = false, force: Bool = false
     ) throws -> NoteEditResult {
-        let script = buildEditScript(id: id, title: title, body: body, append: append, html: html, dryRun: dryRun)
+        let script = buildEditScript(id: id, title: title, body: body, append: append, html: html, dryRun: dryRun, force: force)
         let json = try withWriteLock { try runScript(script, timeoutSeconds: 20) }
         return try decode(NoteEditResult.self, from: json)
     }
@@ -668,7 +668,8 @@ enum NotesBridge {
     }
 
     static func buildEditScript(
-        id: String, title: String?, body: String?, append: Bool, html: Bool = false, dryRun: Bool = false
+        id: String, title: String?, body: String?, append: Bool, html: Bool = false, dryRun: Bool = false,
+        force: Bool = false
     ) -> String {
         let safeId = jsEscape(id)
         let safeTitle = jsEscapeOptional(title)
@@ -693,6 +694,19 @@ enum NotesBridge {
         // became the appended fragment (RC-04).
         var existing = note.body();
         if (typeof existing !== 'string') { throw new Error('Could not read the current note body; nothing was written.'); }
+        // Notes drops images, files, scans and drawings from any body it is
+        // given, so an append loses them as surely as a replace. A table is an
+        // attachment too, but the body HTML carries it and it survives. An
+        // attachment can be listed more than once, hence the ids.
+        var attachmentsLost = 0;
+        if (newBody !== null && note.attachments.length > 0) {
+            var _seen = {};
+            note.attachments.id().forEach(function(a) { _seen[a] = true; });
+            attachmentsLost = Math.max(0, Object.keys(_seen).length - (existing.match(/<object[^>]*>\\s*<table/gi) || []).length);
+        }
+        if (attachmentsLost > 0 && !dryRun && !\(force)) {
+            throw new Error('NOTESBRIDGE_ERR_HAS_ATTACHMENTS: ' + attachmentsLost);
+        }
         var replaces = newBody !== null && !isAppend;
         var finalBody = replaces ? newBody : existing;
         var oldTitle = note.name();
@@ -717,7 +731,9 @@ enum NotesBridge {
             previousBodyLength: existing.length,
             newBodyLength: finalBody.length,
             dryRun: dryRun,
-            titleLineUpdated: titleLineUpdated
+            titleLineUpdated: titleLineUpdated,
+            attachmentsLost: attachmentsLost || undefined,
+            listsFlattened: (newBody !== null && isAppend && /<ul\\b/i.test(existing)) || undefined
         });
         """
     }
@@ -777,6 +793,7 @@ enum NotesBridge {
     static func mapScriptFailure(_ msg: String) -> NotesBridgeError {
         if let id = sentinelDetail("NOTESBRIDGE_ERR_NOT_FOUND", in: msg) { return .noteNotFound(id) }
         if let id = sentinelDetail("NOTESBRIDGE_ERR_IN_TRASH", in: msg) { return .noteInTrash(id) }
+        if let count = sentinelDetail("NOTESBRIDGE_ERR_HAS_ATTACHMENTS", in: msg) { return .noteHasAttachments(Int(count) ?? 1) }
         // A folder name may contain spaces: take everything up to osascript's
         // trailing " (-2700)" error number.
         if let range = msg.range(of: "NOTESBRIDGE_ERR_FOLDER_NOT_FOUND: ") {

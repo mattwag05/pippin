@@ -371,14 +371,15 @@ enum MCPToolRegistry {
             .confirmSend,
             .expectMessageId,
         ]),
-        MCPToolSpec("mail_forward", .mutating(verifyWith: "mail_list"), "Forward a message. Returns a preview and sends NOTHING on the first call: review the preview, then call again with the same arguments plus the confirmToken it returned (or confirm=true where the policy allows the tool) to deliver.", properties: [
+        MCPToolSpec("mail_forward", .mutating(verifyWith: "mail_list"), "Forward a message with its attachments. Returns a preview (forwardedAttachments names them) and sends NOTHING on the first call: review the preview, then call again with the same arguments plus the confirmToken it returned (or confirm=true where the policy allows the tool) to deliver.", properties: [
             .arg("messageId", .positional, "Compound message ID from mail_list output."),
             .arg("to", "--to", "Recipient email addresses.", required: true),
             .arg("body", "--body", "Optional note prepended before the forwarded content."),
             .arg("cc", "--cc", "CC recipients."),
             .arg("bcc", "--bcc", "BCC recipients."),
             .arg("from", "--from", "Sending account name (from mail_accounts)."),
-            .arg("attach", "--attach", "Absolute paths of files to attach."),
+            .arg("attach", "--attach", "Absolute paths of other files to attach."),
+            .arg("noAttachments", "--no-attachments", "Forward only the text, without the original's attachments."),
             .confirmSend,
             .expectMessageId,
         ]),
@@ -598,12 +599,16 @@ enum MCPToolRegistry {
             .arg("organization", "--organization", "Organization."),
             .arg("jobTitle", "--job-title"),
         ]),
-        MCPToolSpec("contacts_edit", .mutating(verifyWith: "contacts_list"), "Edit an existing contact. Only the fields you pass are changed.", properties: [
+        MCPToolSpec("contacts_edit", .mutating(verifyWith: "contacts_list"), "Edit an existing contact. Only the fields you pass are changed. To change one phone or email and keep the rest, use addPhone/removePhone and addEmail/removeEmail; phone and email replace the whole list.", properties: [
             .arg("identifier", .positional, "Contact identifier from contacts_search / contacts_show."),
             .arg("first", "--first", "New first name."),
             .arg("last", "--last", "New last name."),
-            .arg("email", "--email", "New email address."),
-            .arg("phone", "--phone", "New phone number."),
+            .arg("email", "--email", "Replaces EVERY email on the contact. Each entry is ADDRESS or LABEL:ADDRESS; 'none' clears them."),
+            .arg("addEmail", "--add-email", "Emails to add, keeping the others. Each entry is ADDRESS or LABEL:ADDRESS (home, work, other or a custom label)."),
+            .arg("removeEmail", "--remove-email", "Emails to remove, keeping the others."),
+            .arg("phone", "--phone", "Replaces EVERY phone on the contact. Each entry is NUMBER or LABEL:NUMBER; 'none' clears them."),
+            .arg("addPhone", "--add-phone", "Phones to add, keeping the others. Each entry is NUMBER or LABEL:NUMBER (mobile, home, work, iphone, main, other or a custom label)."),
+            .arg("removePhone", "--remove-phone", "Phones to remove, keeping the others."),
             .arg("organization", "--organization", "New organization."),
             .arg("jobTitle", "--job-title"),
         ]),
@@ -638,13 +643,14 @@ enum MCPToolRegistry {
             .arg("folder", "--folder"),
             .arg("html", "--html", "Treat body as raw HTML (skip plain-text-to-HTML conversion)."),
         ]),
-        MCPToolSpec("notes_edit", .mutating(verifyWith: "notes_list"), "Edit an existing note's title or body. body REPLACES the whole note body unless append=true; pass dryRun=true first to see the current and resulting body length without writing.", properties: [
+        MCPToolSpec("notes_edit", .mutating(verifyWith: "notes_list"), "Edit an existing note's title or body. body REPLACES the whole note body unless append=true. Refused with note_has_attachments when writing the body, append included, would delete images, files or drawings. Pass dryRun=true first to see the current and resulting body length without writing.", properties: [
             .arg("id", .trailing, "Note ID from notes_list."),
             .arg("title", "--title", "New title. Becomes the note's first line, also when body is given."),
             .arg("body", "--body", "New body. Plain text; newlines become formatted HTML unless html=true."),
             .arg("append", "--append", "Append body instead of replacing."),
             .arg("html", "--html", "Treat body as raw HTML (skip plain-text-to-HTML conversion)."),
             .arg("dryRun", "--dry-run", "Report title, previousBodyLength and newBodyLength without writing."),
+            .arg("force", "--force", "Write the body although that permanently deletes the note's images, files and drawings. Only when the user agreed to lose them."),
         ]),
         MCPToolSpec("notes_delete", .mutating(verifyWith: "notes_list"), "Move a note to Recently Deleted. The first call returns a confirmToken; call again with it (or confirm=true where the policy allows the tool) to delete. Recoverable from Recently Deleted for 30 days.", properties: [
             .arg("id", .positional, "Note ID from notes_list / notes_search."),

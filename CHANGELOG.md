@@ -18,6 +18,17 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 - [feat] An event's `recurrence` field now gives the whole rule, such as `weekly on mon,wed for 5 times`. Before, it said only `weekly`. A rule Pippin cannot write reads as `custom (...)`.
 
+## [2.2.2] - 2026-12-14
+
+### Fixed
+
+- [fix] `contacts edit` can change one phone or email without losing the others: `--add-phone`, `--remove-phone`, `--add-email` and `--remove-email` (MCP `addPhone`, `removePhone`, `addEmail`, `removeEmail`), all repeatable. `--phone` and `--email` still replace the whole list, and now warn when that drops entries, take several values, and clear the list with `none`. Values can carry a label (`home:555-010-0199`), also on `contacts create`; before, every phone was saved as mobile and every email as work. Undo restores the whole prior list with its labels. MCP `phone` and `email` are arrays now; a single string is still accepted. Closes pippin-2ze4.
+- [fix] `notes edit --body` no longer deletes a note's images, files, scans and drawings without warning. Notes drops them from any body it is given, also on `--append`, so the edit is refused with `note_has_attachments` unless `--force` (MCP `force`) is passed, and `--dry-run` says how many would go. Tables survive an append and do not block one. An append to a note with lists warns that checklists lose their checkmarks and numbered lists their numbers. Closes pippin-ujfj.
+- [fix] `mail forward` sends the original's attachments along. Before, only the quoted text went out and nothing said so. The preview and the result name them in `forwardedAttachments`; if one cannot be read the forward is refused with `forward_attachments_unavailable`. `--no-attachments` (MCP `noAttachments`) forwards only the text. Closes pippin-svht.
+- [fix] `--attach` on `mail send`, `mail reply` and `mail forward` works again. Every call with an attachment failed with `script_failed` (AppleEvent -10000, seen on macOS 27), because Mail refuses the read pippin used to count the attachments.
+- [fix] Previewing a `mail send`, `mail reply` or `mail forward` no longer leaves a copy in Drafts. Each preview, including the first call over MCP, made a hidden message that Mail then saved. An unknown `--from` account is now also refused before any message exists. Closes pippin-dbr6.
+- [fix] MCP array arguments really do accept a single string as a one-item list. 2.2.1 said so, but the server's schema check still refused it with `wrong_type`, so a client sending `calendar_edit` the old `"alert": "15m"` failed. Closes pippin-lwsf.
+
 ## [2.2.1] - 2026-12-14
 
 ### Fixed
@@ -1239,7 +1250,8 @@ Initial beta release. Single arm64 binary, human-readable text output, guided se
      so this is a stable end state, not a backlog item. Don't "fix" it by
      inventing links: check `git tag -l` for both endpoints first. -->
 
-[Unreleased]: https://github.com/mattwag05/pippin/compare/v2.2.1...HEAD
+[Unreleased]: https://github.com/mattwag05/pippin/compare/v2.2.2...HEAD
+[2.2.2]: https://github.com/mattwag05/pippin/compare/v2.2.1...v2.2.2
 [2.2.1]: https://github.com/mattwag05/pippin/compare/v2.2.0...v2.2.1
 [2.2.0]: https://github.com/mattwag05/pippin/compare/v2.1.1...v2.2.0
 [2.1.1]: https://github.com/mattwag05/pippin/compare/v2.1.0...v2.1.1
