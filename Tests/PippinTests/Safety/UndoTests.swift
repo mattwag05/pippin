@@ -41,6 +41,15 @@ final class UndoTests: XCTestCase {
                 return lock.withLock {
                     let options = argv.prefix { $0 != "--" }
                     if !argv.contains("show") {
+                        // A list option given at all replaces the whole list.
+                        for (flag, key) in flags where ["emails", "phones"].contains(key) && argv.contains(where: { $0.hasPrefix(flag + "=") }) {
+                            fields[key] = .array(argv.filter { $0.hasPrefix(flag + "=") }.map { $0.dropFirst(flag.count + 1) }
+                                .filter { $0 != "none" }.map { entry in
+                                    let parts = entry.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+                                    guard parts.count == 2 else { return .object(["label": .string("work"), "value": .string(parts[0])]) }
+                                    return .object(["label": parts[0].isEmpty ? .null : .string(parts[0]), "value": .string(parts[1])])
+                                })
+                        }
                         for (index, token) in options.enumerated() where token.hasPrefix("--") {
                             // `--flag=value`, or `--flag ""` for an empty value.
                             let equals = token.firstIndex(of: "=")
@@ -48,7 +57,7 @@ final class UndoTests: XCTestCase {
                             let value = equals.map { String(token[token.index(after: $0)...]) } ?? Array(options)[index + 1]
                             switch key {
                             case "priority": fields[key] = .int(Int64(value) ?? 0)
-                            case "emails", "phones": fields[key] = .array([.object(["label": .string("work"), "value": .string(value)])])
+                            case "emails", "phones": continue
                             default: fields[key] = .string(value)
                             }
                         }
@@ -219,13 +228,30 @@ final class UndoTests: XCTestCase {
         assertRealCommands(runner.calls)
     }
 
-    func testReplacingSeveralAddressesIsNotUndoable() async throws {
-        let item = FakeItem(["id": .string("CONTACT-1"), "emails": .array([
-            .object(["value": .string("a@example.com")]), .object(["value": .string("b@example.com")]),
-        ])], flags: Self.contactFlags)
-        let entry = try await act("contacts_edit", .object(["identifier": .string("CONTACT-1"), "email": .string("c@example.com")]), runner: item.runner)
-        XCTAssertFalse(entry.undo.supported)
-        XCTAssertTrue(entry.undo.reason?.contains("email") == true)
+    func testUndoContactsEditRestoresEveryAddressWithItsLabel() async throws {
+        func list(_ items: (JSONValue, String)...) -> JSONValue {
+            .array(items.map { .object(["label": $0.0, "value": .string($0.1)]) })
+        }
+        let emails = list((.string("home"), "a@example.com"), (.null, "b@example.com"), (.string("Band"), "c@example.com"))
+        let edits: [JSONValue] = [
+            .object(["identifier": .string("CONTACT-1"), "email": .string("new@example.com"), "phone": .string("555-0100")]),
+            .object([
+                "identifier": .string("CONTACT-1"), "addEmail": .array([.string("new@example.com")]),
+                "removeEmail": .array([.string("a@example.com")]), "addPhone": .array([.string("555-0100")]),
+            ]),
+        ]
+        for args in edits {
+            let item = FakeItem(["id": .string("CONTACT-1"), "emails": emails, "phones": .array([])], flags: Self.contactFlags)
+            let runner = item.runner
+            let entry = try await act("contacts_edit", args, runner: runner)
+            XCTAssertTrue(entry.undo.supported, entry.undo.reason ?? "")
+            let undone = await undo(entry.id, runner: runner)
+            XCTAssertNil(code(undone))
+            XCTAssertEqual(runner.calls.last?.filter { $0.hasPrefix("--email=") }, ["--email=home:a@example.com", "--email=:b@example.com", "--email=Band:c@example.com"])
+            XCTAssertEqual(item["emails"], emails)
+            XCTAssertEqual(item["phones"], .array([]))
+            assertRealCommands(runner.calls)
+        }
     }
 
     // MARK: - Notes

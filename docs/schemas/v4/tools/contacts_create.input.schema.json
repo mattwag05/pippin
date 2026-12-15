@@ -13,8 +13,11 @@
       "type" : "boolean"
     },
     "email" : {
-      "description" : "Email address.",
-      "type" : "string"
+      "description" : "Email address, or LABEL:ADDRESS (home, work, other or your own label; default work). Repeatable.",
+      "items" : {
+        "type" : "string"
+      },
+      "type" : "array"
     },
     "first" : {
       "description" : "First name.",
@@ -37,8 +40,11 @@
       "type" : "string"
     },
     "phone" : {
-      "description" : "Phone number.",
-      "type" : "string"
+      "description" : "Phone number, or LABEL:NUMBER (mobile, home, work, iphone, main, other or your own label; default mobile). Repeatable.",
+      "items" : {
+        "type" : "string"
+      },
+      "type" : "array"
     }
   },
   "title" : "contacts_create: arguments",

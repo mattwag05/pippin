@@ -245,8 +245,8 @@ public enum ContactsBridge {
     public static func createContact(
         givenName: String,
         familyName: String,
-        email: String? = nil,
-        phone: String? = nil,
+        emails: [String] = [],
+        phones: [String] = [],
         organization: String? = nil,
         jobTitle: String? = nil
     ) throws -> BridgeActionResult {
@@ -256,16 +256,8 @@ public enum ContactsBridge {
         let contact = CNMutableContact()
         contact.givenName = givenName
         contact.familyName = familyName
-        if let email {
-            contact.emailAddresses = [
-                CNLabeledValue(label: CNLabelWork, value: email as NSString),
-            ]
-        }
-        if let phone {
-            contact.phoneNumbers = [
-                CNLabeledValue(label: CNLabelPhoneNumberMobile, value: CNPhoneNumber(stringValue: phone)),
-            ]
-        }
+        contact.emailAddresses = try ContactValueEdit(replace: emails).applyToEmails([]).values
+        contact.phoneNumbers = try ContactValueEdit(replace: phones).applyToPhones([]).values
         if let organization {
             contact.organizationName = organization
         }
@@ -291,15 +283,16 @@ public enum ContactsBridge {
     // MARK: - Update
 
     /// Update fields on an existing contact by identifier. Only non-nil parameters are changed.
+    /// The warnings say when a replace dropped values or an add was already there.
     public static func updateContact(
         identifier: String,
         givenName: String? = nil,
         familyName: String? = nil,
-        email: String? = nil,
-        phone: String? = nil,
+        emails: ContactValueEdit = .init(),
+        phones: ContactValueEdit = .init(),
         organization: String? = nil,
         jobTitle: String? = nil
-    ) throws -> BridgeActionResult {
+    ) throws -> (result: BridgeActionResult, warnings: [String]) {
         let store = CNContactStore()
         try checkAuthorization(store: store)
 
@@ -325,15 +318,16 @@ public enum ContactsBridge {
         let contact = immutable.mutableCopy() as! CNMutableContact
         if let givenName { contact.givenName = givenName }
         if let familyName { contact.familyName = familyName }
-        if let email {
-            contact.emailAddresses = [
-                CNLabeledValue(label: CNLabelWork, value: email as NSString),
-            ]
+        var warnings: [String] = []
+        if !emails.isEmpty {
+            let edited = try emails.applyToEmails(contact.emailAddresses)
+            contact.emailAddresses = edited.values
+            warnings += edited.warnings
         }
-        if let phone {
-            contact.phoneNumbers = [
-                CNLabeledValue(label: CNLabelPhoneNumberMobile, value: CNPhoneNumber(stringValue: phone)),
-            ]
+        if !phones.isEmpty {
+            let edited = try phones.applyToPhones(contact.phoneNumbers)
+            contact.phoneNumbers = edited.values
+            warnings += edited.warnings
         }
         if let organization { contact.organizationName = organization }
         if let jobTitle { contact.jobTitle = jobTitle }
@@ -346,11 +340,12 @@ public enum ContactsBridge {
             throw ContactsBridgeError.saveFailed(error.localizedDescription)
         }
         let fullName = CNContactFormatter.string(from: contact, style: .fullName) ?? ""
-        return BridgeActionResult(
+        let result = BridgeActionResult(
             success: true,
             action: "update",
             details: ["id": identifier, "fullName": fullName]
         )
+        return (result, warnings)
     }
 
     // MARK: - Delete

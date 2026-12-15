@@ -137,20 +137,20 @@ Every outcome line says `undo: {"supported": true}` or `{"supported": false, "re
 | `reminders_edit` | Write back the prior value of each field the call set | `UndoTests.testUndoRemindersEditRestoresPriorFields` |
 | `calendar_edit` | Write back prior title, start, end, calendar, location, notes, url | `UndoTests.testUndoCalendarEditRestoresPriorFields` |
 | `notes_edit` | Write back the prior HTML body, whose first line is the prior title; only the name when the edit changed only the name | `UndoTests.testUndoNotesEditRestoresThePriorBodyFromA0600Sidecar` |
-| `contacts_edit` | Write back prior names, organization, job title, and a single email or phone | `UndoTests.testUndoContactsEditRestoresPriorFields` |
+| `contacts_edit` | Write back prior names, organization and job title, and the whole prior list of emails or phones with their labels | `UndoTests.testUndoContactsEditRestoresPriorFields`, `UndoTests.testUndoContactsEditRestoresEveryAddressWithItsLabel` |
 
 The script tests are in `Tests/PippinTests/MailMessageScriptBehaviorTests.swift`. All of the above run against fakes; see "Not verified live".
 
 - Before running the inverse, undo reads the target again and compares a hash of the fields the action set with their hash right after the action. If they differ it refuses with `undo_target_changed`. `UndoTests.testUndoRefusesWhenTheTargetChangedSinceTheAction`. For mail the inverse carries `--expect-message-id`, so the script that writes also checks the message's identity; the read state itself is not compared.
 - An action is undone at most once. `UndoTests.testUndoRemindersCompleteUncompletes`
 - Sends, deletes, creates and tools with no defined inverse are labeled `supported: false` with a reason, and undo returns `undo_not_supported`. `UndoTests.testIrreversibleActionsSayWhy`
-- Cases that are not undoable although the tool is: a call that changed nothing (`UndoTests.testCompletingAnAlreadyCompletedReminderIsNotUndoable`, `UndoTests.testAMarkThatChangedNothingIsNotUndoable`); a field that was empty and that Pippin cannot clear, such as a due date or url (`UndoTests.testAFieldPippinCannotClearMakesTheEditNotUndoable`); a recurring event, or an edit that sets `span`, `occurrence`, `alert` or all-day (`UndoTests.testRecurringAndSeriesCalendarEditsAreNotUndoable`); a contact that had zero or several emails or phones, because `contacts edit` replaces them all with one (`UndoTests.testReplacingSeveralAddressesIsNotUndoable`); a message with no Message-ID (`UndoTests.testAMoveWithNoMessageIDIsNotUndoable`); a note body over 200,000 bytes (`UndoTests.testAVeryLargeNoteBodyIsNotUndoable`).
+- Cases that are not undoable although the tool is: a call that changed nothing (`UndoTests.testCompletingAnAlreadyCompletedReminderIsNotUndoable`, `UndoTests.testAMarkThatChangedNothingIsNotUndoable`); a field that was empty and that Pippin cannot clear, such as a due date or url (`UndoTests.testAFieldPippinCannotClearMakesTheEditNotUndoable`); a recurring event, or an edit that sets `span`, `occurrence`, `alert` or all-day (`UndoTests.testRecurringAndSeriesCalendarEditsAreNotUndoable`); a message with no Message-ID (`UndoTests.testAMoveWithNoMessageIDIsNotUndoable`); a note body over 200,000 bytes (`UndoTests.testAVeryLargeNoteBodyIsNotUndoable`).
 - An unknown id is `action_not_found`. A failed inverse is `undo_failed` and leaves the action undoable. `UndoTests.testUnknownActionIdIsATypedError`, `UndoTests.testAFailedInverseIsReportedAndTheActionStaysUndoable`
 - An undo cannot itself be undone.
 
 Capturing the prior state costs one extra read before and one after each undoable edit (reminders, calendar, contacts, notes). Mail captures it inside the same script that acts.
 
-Known limits of the inverses: a restored contact email or phone gets the label `contacts edit` always writes (work, mobile), not its old label. A restored note body is the HTML Notes reported before the edit; Notes may normalize it when it is written back.
+Known limits of the inverses: a restored note body is the HTML Notes reported before the edit; Notes may normalize it when it is written back.
 
 ### Not verified live
 

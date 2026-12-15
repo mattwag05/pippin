@@ -147,6 +147,13 @@ pippin contacts show <identifier>
 
 pippin contacts groups
 # List contact groups with member count.
+
+pippin contacts create [--first F] [--last L] [--phone [LABEL:]NUMBER]... [--email [LABEL:]ADDRESS]... [--organization O] [--job-title T]
+# Labels: home, work, mobile, iphone, main, other, or your own. Default: mobile for phones, work for emails.
+
+pippin contacts edit <identifier> [--add-phone [LABEL:]NUMBER]... [--remove-phone NUMBER]... [--add-email ...] [--remove-email ...]
+#   [--phone [LABEL:]NUMBER|none]... [--email [LABEL:]ADDRESS|none]... [--first F] [--last L] [--organization O] [--job-title T]
+# --add-* and --remove-* keep the other values. --phone and --email replace the WHOLE list.
 ```
 
 ---

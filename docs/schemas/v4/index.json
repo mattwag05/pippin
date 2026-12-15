@@ -1116,6 +1116,12 @@
     },
     {
       "arguments" : {
+        "addEmail" : [
+          "--add-email"
+        ],
+        "addPhone" : [
+          "--add-phone"
+        ],
         "email" : [
           "--email"
         ],
@@ -1136,6 +1142,12 @@
         ],
         "phone" : [
           "--phone"
+        ],
+        "removeEmail" : [
+          "--remove-email"
+        ],
+        "removePhone" : [
+          "--remove-phone"
         ]
       },
       "cli" : "pippin contacts edit",

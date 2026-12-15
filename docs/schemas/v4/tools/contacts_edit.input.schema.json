@@ -1,8 +1,22 @@
 {
   "$schema" : "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties" : false,
-  "description" : "Edit an existing contact. Only the fields you pass are changed.",
+  "description" : "Edit an existing contact. Only the fields you pass are changed. To change one phone or email and keep the rest, use addPhone/removePhone and addEmail/removeEmail; phone and email replace the whole list.",
   "properties" : {
+    "addEmail" : {
+      "description" : "Emails to add, keeping the others. Each entry is ADDRESS or LABEL:ADDRESS (home, work, other or a custom label).",
+      "items" : {
+        "type" : "string"
+      },
+      "type" : "array"
+    },
+    "addPhone" : {
+      "description" : "Phones to add, keeping the others. Each entry is NUMBER or LABEL:NUMBER (mobile, home, work, iphone, main, other or a custom label).",
+      "items" : {
+        "type" : "string"
+      },
+      "type" : "array"
+    },
     "confirmToken" : {
       "description" : "The confirmToken from a confirmation_required error, sent with the same arguments.",
       "type" : "string"
@@ -13,8 +27,11 @@
       "type" : "boolean"
     },
     "email" : {
-      "description" : "New email address.",
-      "type" : "string"
+      "description" : "Replaces EVERY email on the contact. Each entry is ADDRESS or LABEL:ADDRESS; 'none' clears them.",
+      "items" : {
+        "type" : "string"
+      },
+      "type" : "array"
     },
     "first" : {
       "description" : "New first name.",
@@ -41,8 +58,25 @@
       "type" : "string"
     },
     "phone" : {
-      "description" : "New phone number.",
-      "type" : "string"
+      "description" : "Replaces EVERY phone on the contact. Each entry is NUMBER or LABEL:NUMBER; 'none' clears them.",
+      "items" : {
+        "type" : "string"
+      },
+      "type" : "array"
+    },
+    "removeEmail" : {
+      "description" : "Emails to remove, keeping the others.",
+      "items" : {
+        "type" : "string"
+      },
+      "type" : "array"
+    },
+    "removePhone" : {
+      "description" : "Phones to remove, keeping the others.",
+      "items" : {
+        "type" : "string"
+      },
+      "type" : "array"
     }
   },
   "required" : [

@@ -9,6 +9,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- [fix] `contacts edit` can change one phone or email without losing the others: `--add-phone`, `--remove-phone`, `--add-email` and `--remove-email` (MCP `addPhone`, `removePhone`, `addEmail`, `removeEmail`), all repeatable. `--phone` and `--email` still replace the whole list, and now warn when that drops entries, take several values, and clear the list with `none`. Values can carry a label (`home:555-010-0199`), also on `contacts create`; before, every phone was saved as mobile and every email as work. Undo restores the whole prior list with its labels. MCP `phone` and `email` are arrays now; a single string is still accepted. Closes pippin-2ze4.
+
 ## [2.2.1] - 2026-12-14
 
 ### Fixed

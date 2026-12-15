@@ -203,6 +203,7 @@ pippin contacts list                          # all contacts (name + primary ema
 pippin contacts search "Sarah"                # search by name or email
 pippin contacts show <contact-id>             # full contact details
 pippin contacts groups                        # list contact groups
+pippin contacts edit <contact-id> --add-phone home:555-010-0199 --remove-email old@example.com  # keeps the rest; --phone/--email replace the whole list
 ```
 
 ### Messages

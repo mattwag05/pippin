@@ -315,6 +315,7 @@ pippin notes create "Raw" --body "<div>already <b>HTML</b></div>" --html  # pass
 pippin contacts search "Alice" --fields fullName,emails
 pippin contacts show <id>
 pippin contacts groups
+pippin contacts edit <id> --add-phone home:555-010-0199   # keeps the other numbers; --phone replaces them all
 ```
 
 ### Messages
