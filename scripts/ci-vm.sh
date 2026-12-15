@@ -96,6 +96,7 @@ ssh_vm 'set -euo pipefail; export PATH="/opt/homebrew/bin:$PATH"; cd ~/pippin
     echo "== lint (swiftformat) =="; swiftformat --lint pippin/ pippin-entry/ Tests/
     echo "== lint (detach-blocking) =="; python3 scripts/lint-detach-blocking.py --self-test && python3 scripts/lint-detach-blocking.py
     echo "== lint (paginated-emit) =="; python3 scripts/lint-paginated-emit.py --self-test && python3 scripts/lint-paginated-emit.py
-    echo "== version sync =="; python3 scripts/check-version-sync.py --self-test && python3 scripts/check-version-sync.py'
+    echo "== version sync =="; python3 scripts/check-version-sync.py --self-test && python3 scripts/check-version-sync.py
+    echo "== pre-commit self-test =="; bash scripts/test-pre-commit.sh'
 
 log "CI passed in isolated VM ✅"

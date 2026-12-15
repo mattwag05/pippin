@@ -44,19 +44,20 @@ python3 scripts/lint-paginated-emit.py --self-test
 python3 scripts/lint-paginated-emit.py
 python3 scripts/check-version-sync.py --self-test
 python3 scripts/check-version-sync.py
+bash scripts/test-pre-commit.sh
 ```
 
 `lint-detach-blocking.py` fails when an `async` function makes a blocking call (waiting on a process, a semaphore, a synchronous request) outside `detachBlocking { }`. `lint-paginated-emit.py` fails when a command hands a `Page` to `AgentResult(...)` or `.emit` instead of `.page` or `.emitPage`. `check-version-sync.py` fails when the root SKILL.md `version:`, the README's "What's new in X" heading, a plugin or `.mcpb` manifest version, or the newest CHANGELOG section disagrees with `pippin/Version.swift`. It also checks `plugin/`: the manifests, the launcher, and that every supported agent harness (the `HARNESSES` table in the script) has its files and is named in the README, `docs/plugin.md`, `plugin/README.md` and the release skill. To add a harness, add a row to that table, its files under `plugin/`, and a mention in each of those docs.
 
-### Commit-time formatting (optional)
+### Commit-time checks (optional)
 
-Opt in once per clone to run the format check when you commit:
+Opt in once per clone to run these checks when you commit:
 
 ```bash
 git config core.hooksPath .githooks
 ```
 
-The committed hook runs your machine's global pre-commit hook when one is configured, then `swiftformat --lint` on the staged Swift files. Without the opt-in, `make ci` still catches formatting before a PR.
+The committed hook runs your machine's global pre-commit hook when one is configured, then `swiftformat --lint` on the staged Swift files. If `~/.config/pippin/private-strings` exists, the hook also rejects a commit that adds any string listed there (one literal string per line). Use it for names that must not reach this public repo, such as vault items and key IDs. `scripts/test-pre-commit.sh` tests that check. Without the opt-in, `make ci` still catches formatting before a PR.
 
 ### Running one test
 

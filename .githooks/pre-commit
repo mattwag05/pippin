@@ -2,8 +2,9 @@
 # Opt in once per clone:  git config core.hooksPath .githooks
 #
 # Runs the machine's global pre-commit hook when one is configured (secret and
-# PII guards usually live there), then swiftformat --lint on the staged Swift
-# files, so a formatting slip fails at commit time instead of in CI.
+# PII guards usually live there), then rejects your own private strings, then
+# swiftformat --lint on the staged Swift files, so a formatting slip fails at
+# commit time instead of in CI. Self-test: scripts/test-pre-commit.sh
 # Portable: works on macOS's bash 3.2 (no mapfile, no associative arrays).
 set -eu
 
@@ -13,7 +14,21 @@ if [ -n "$global" ] && [ -x "$global/pre-commit" ]; then
   "$global/pre-commit"
 fi
 
-# 2. swiftformat --lint on the staged Swift files.
+# 2. Private strings that must not reach this public repo, such as vault item
+# names and key IDs. One literal string per line, matched in any case. The list
+# lives outside the repo because it is private too.
+private="$HOME/.config/pippin/private-strings"
+if [ -f "$private" ]; then
+  # A blank pattern would match every line.
+  strings="$(grep -v '^[[:space:]]*$' "$private" || true)"
+  # '^+' also keeps the '+++ b/path' lines, so file names are checked.
+  if [ -n "$strings" ] && git diff --cached -U0 --no-color --no-ext-diff | grep '^+' | grep -iF -e "$strings"; then
+    printf '\npre-commit: the staged lines above contain a string listed in %s.\n' "$private"
+    exit 1
+  fi
+fi
+
+# 3. swiftformat --lint on the staged Swift files.
 files="$(git diff --cached --name-only --diff-filter=ACM -- '*.swift' || true)"
 [ -n "$files" ] || exit 0
 
