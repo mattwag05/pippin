@@ -3,7 +3,7 @@ name: pippin-cli
 description: Use Pippin through MCP or its command-line interface for Apple mail, calendar, reminders, contacts, notes, memos, messages, audio, browser work, permissions, and diagnostics.
 platforms: [macos]
 metadata:
-  version: "2.2.0"
+  version: "2.2.1"
   "hermes.tags": "macos, mail, calendar, reminders, contacts, notes, messages"
 ---
 
@@ -182,7 +182,8 @@ pippin mail apply-rules [--account NAME] [--live] # bulk move/mark by rule; PREV
 pippin calendar today|remaining|upcoming [--fields id,title,startDate]
 pippin calendar events [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--range today|week|month]
 pippin calendar search --query <q> [--fields id,title]
-pippin calendar create --title <t> --start <date> [--end <date>] [--notes <n>] [--alert 15m]
+pippin calendar create --title <t> --start <date> [--end <date>] [--notes <n>] [--alert 15m]...
+pippin calendar edit <id> --alert 1d --alert 15m   # repeatable; replaces every alert, `none` clears (MCP: an array)
 pippin calendar show <id>
 
 # Reminders   (note: title is POSITIONAL; --list takes an EventKit ID from `reminders lists`)
@@ -197,7 +198,7 @@ pippin notes list [--folder NAME] [--limit 50] [--fields id,title]
 pippin notes show <id>             # returns plainText, not HTML body
 pippin notes search <query>
 pippin notes create <title> [--body <text>] [--folder NAME]
-pippin notes edit <id> [--body <text>] [--append]
+pippin notes edit <id> [--title <t>] [--body <text>] [--append]
 
 # Contacts   (--fields here selects which CN keys are *fetched* — server-side)
 pippin contacts list [--group NAME] [--fields id,fullName,emails]

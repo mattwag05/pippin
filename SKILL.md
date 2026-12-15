@@ -1,7 +1,7 @@
 ---
 name: pippin
 description: macOS CLI toolkit for Apple app automation: Mail, Calendar, Reminders, Notes, Contacts, Messages, Voice Memos, plus daily digest, action extraction, background jobs, plan-and-execute, and an MCP server.
-version: 2.2.0
+version: 2.2.1
 platform: macOS 15+
 runtime: native (Swift)
 install: brew install mattwag05/tap/pippin
@@ -190,6 +190,7 @@ pippin notes folders                          # list all folders
 pippin notes create --title "Meeting Notes" --body "Key points..."
 pippin notes create --title "New Note" --folder "Work"
 pippin notes edit <note-id> --body "Updated content"
+pippin notes edit <note-id> --title "New title"  # also changes the first line; check `warnings` for notes with attachments, tables or lists
 pippin notes delete <note-id>                 # moves to Recently Deleted
 ```
 

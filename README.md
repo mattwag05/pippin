@@ -24,6 +24,14 @@
 
 ## What's new in 2.2
 
+New in 2.2.1:
+
+- **Several calendar alerts**: `pippin calendar create/edit --alert` can be repeated, and `--alert none` clears them. An edit replaces the whole set, so pass every alert you want to keep.
+- **Note titles stay changed**: `pippin notes edit --title` now changes the note's first line, where Notes takes the title from.
+- **`pippin messages show --fields`** returns the message rows instead of empty data.
+
+New in 2.2.0:
+
 - **The plugin folder**: `plugin/` carries the `pippin-cli` skill, the MCP launcher and per-harness manifests, so one folder installs Pippin into the nine supported harnesses (Claude Code and Cowork, Hermes, Codex and ChatGPT desktop, Gemini CLI, Antigravity, OpenClaw, OpenCode, Pi, T3 Code). See [docs/plugin.md](docs/plugin.md).
 - **Self-hosted marketplaces**: `.claude-plugin/marketplace.json` and `.agents/plugins/marketplace.json` make the repo a marketplace, so `claude plugin marketplace add mattwag05/pippin` and the Codex equivalent work without any directory.
 - **Plugin archives**: `scripts/build-plugin.sh` packs `pippin-plugin-X.Y.Z.tar.gz` and `.zip` for the release.
@@ -267,7 +275,8 @@ pippin calendar today
 pippin calendar events --from 2026-04-01 --to 2026-04-30 --calendar-name "Work"
 pippin calendar agenda --days 3
 pippin calendar smart-create "Coffee with Alice next Tuesday at 2pm" --dry-run
-pippin calendar create --title "Team standup" --start "2026-04-07 09:00"
+pippin calendar create --title "Team standup" --start "2026-04-07 09:00" --alert 1d --alert 15m
+pippin calendar edit <id> --alert 1h                                    # replaces every alert; `--alert none` clears
 ```
 
 ### Reminders
@@ -296,6 +305,7 @@ pippin notes search "project kickoff"
 pippin notes create "My note" --body "Content here" --folder "Work"
 pippin notes create "Notes" --body $'## Heading\n\nPara one.\nLine two.'  # newlines/paragraphs preserved
 pippin notes edit <id> --body "Extra line" --append
+pippin notes edit <id> --title "New title"                               # also changes the first line
 pippin notes create "Raw" --body "<div>already <b>HTML</b></div>" --html  # pass HTML through unconverted
 ```
 
@@ -309,7 +319,7 @@ pippin contacts groups
 
 ### Messages
 
-Reads `~/Library/Messages/chat.db`, and can send only behind explicit gates. Your terminal needs Full Disk Access (System Settings > Privacy & Security > Full Disk Access).
+Reads `~/Library/Messages/chat.db`, and can send only behind explicit gates. The `pippin` binary needs Full Disk Access at its resolved path (System Settings > Privacy & Security > Full Disk Access); `pippin doctor` prints that path.
 
 ```bash
 pippin messages list --since-hours 48

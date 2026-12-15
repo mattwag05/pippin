@@ -123,13 +123,14 @@ Breaking, so it needs a major release, and for the envelope a new `v` and schema
 Additive, so a minor release:
 
 - a new tool, a new optional argument, a new `enum` value for an argument;
+- turning a string argument into an array of strings, as long as a single string is still accepted as a one-item list;
 - a new optional envelope field or `data` field;
 - a new error code for a failure that had none, or that was `unknown_error`;
 - a new entry in `warnings`.
 
 Not part of the contract: the wording of `error.message`, `description` text, `warnings` text, `duration_ms` values, the order of object keys, and the content of opaque values (`next_cursor`, ids).
 
-Every change of the first two kinds alters a file under `docs/schemas/`, and the golden tests fail until that file is regenerated. The diff under `docs/schemas/` in a change is therefore the complete list of contract changes it makes: a removed or retyped line is breaking, an added optional one is additive.
+Every change of the first two kinds alters a file under `docs/schemas/`, and the golden tests fail until that file is regenerated. The diff under `docs/schemas/` in a change is therefore the complete list of contract changes it makes: a removed or retyped line is breaking (except the string-to-array case above), an added optional one is additive.
 
 ## Deprecation
 

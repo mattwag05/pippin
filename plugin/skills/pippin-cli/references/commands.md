@@ -110,11 +110,11 @@ pippin calendar upcoming [--fields title,startDate,...]
 pippin calendar show <id>
 # Full event details by ID or prefix.
 
-pippin calendar create --title <t> --start <YYYY-MM-DD|ISO8601> [--end <date>] [--calendar ID] [--location <l>] [--notes <n>] [--all-day] [--url <u>] [--alert 15m|1h|2d]
-# Create a new event.
+pippin calendar create --title <t> --start <YYYY-MM-DD|ISO8601> [--end <date>] [--calendar ID] [--location <l>] [--notes <n>] [--all-day] [--url <u>] [--alert 15m|1h|2d]...
+# Create a new event. Repeat --alert for several alerts.
 
-pippin calendar edit <id> [--title <t>] [--start <date>] [--end <date>] [--location <l>] [--notes <n>] [--alert OFFSET] [--span this|future]
-# Edit an event.
+pippin calendar edit <id> [--title <t>] [--start <date>] [--end <date>] [--location <l>] [--notes <n>] [--alert OFFSET|none]... [--span this|future]
+# Edit an event. --alert is repeatable and replaces every existing alert; `none` clears them.
 
 pippin calendar delete <id> --force [--span this|future]
 # Delete an event. --force required.
@@ -220,7 +220,8 @@ pippin notes create <title> [--body <text>] [--folder NAME]
 # Create a new note.
 
 pippin notes edit <id> [--title <t>] [--body <text>] [--append]
-# Edit a note. --append appends body instead of replacing.
+# Edit a note. --append appends body instead of replacing. --title also changes the note's first line;
+# a note with attachments, a table or a list gets only its name changed, with a warning.
 
 pippin notes delete <id> --force
 # Move note to Recently Deleted. --force required.

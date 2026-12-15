@@ -9,9 +9,12 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.2.1] - 2026-12-14
+
 ### Fixed
 
 - [fix] `calendar create --alert` and `calendar edit --alert` are repeatable, and `--alert none` clears every alert: `--alert 15m --alert 1d` sets two alarms and an edit replaces the whole set. Before, a second `--alert` silently overwrote the first, and `calendar edit --alert 1d` deleted the event's other alerts. MCP `calendar_create` and `calendar_edit` now take `alert` as an array of strings (`["15m", "1d"]`); a single string is still accepted as a one-item list, so existing clients keep working. Read-back still shows one line per relative alarm; absolute-date and location alarms are not reported yet (pippin-0atj). Closes pippin-v8xx.
+- [docs] The README names the `pippin` binary, not the terminal, as what needs Full Disk Access for Messages. The calendar and notes references cover repeated alerts and title edits, and docs/contract.md says when turning a string argument into an array is compatible.
 - [fix] MCP array arguments accept a single string as a one-item list. Before, a string where the schema asked for an array was dropped without an error. Applies to every repeatable option.
 - [fix] `messages show --fields` returns the projected message rows. Before, it returned empty `data` and warned that no row had the requested fields. Closes pippin-ic1c.
 - [fix] `notes edit --title` (and MCP `notes_edit`) now changes the note's first line, which is where Notes takes the title from. Before, the old title came back at the next `--append`, and a title passed together with `--body` was lost at once. A note with attachments, a table or a bulleted list or checklist gets only its name changed, with a warning, because rewriting its body could lose content. The result reports `titleLineUpdated`, undo restores the old title line, and an empty `--title` is refused. Closes pippin-4phd.
@@ -1227,7 +1230,8 @@ Initial beta release. Single arm64 binary, human-readable text output, guided se
      so this is a stable end state, not a backlog item. Don't "fix" it by
      inventing links: check `git tag -l` for both endpoints first. -->
 
-[Unreleased]: https://github.com/mattwag05/pippin/compare/v2.2.0...HEAD
+[Unreleased]: https://github.com/mattwag05/pippin/compare/v2.2.1...HEAD
+[2.2.1]: https://github.com/mattwag05/pippin/compare/v2.2.0...v2.2.1
 [2.2.0]: https://github.com/mattwag05/pippin/compare/v2.1.1...v2.2.0
 [2.1.1]: https://github.com/mattwag05/pippin/compare/v2.1.0...v2.1.1
 [2.1.0]: https://github.com/mattwag05/pippin/compare/v2.0.0...v2.1.0
