@@ -20,6 +20,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- [fix] `notes search` and `notes list` return each note once. Notes can report one note id twice in a bulk read, and the row loop keyed on the column position, so a repeated note came back twice and `--limit` counted it twice: a 100-row search on this Mac returned 85 distinct notes. Closes pippin-q19p.
 - [fix] `mail reply` (and MCP `mail_reply`) now threads: the reply carries `In-Reply-To` and `References`, so Mail and the recipient's client show it in the original conversation. Before, it went out as a new message with a "Re:" subject. It still goes only to the previewed recipients. Without `--from` it is now sent from the account that received the original, not Mail's default account. If the original can no longer be found, the command reports `message_not_found`. Closes pippin-0i7e.
 - [fix] The plugin now says why its MCP server cannot start. In a Linux cloud session the harness shows "Pippin only runs on macOS", and on a Mac without the binary it shows the install command. Before, it showed only "Connection closed", or, with plugin copies older than 2.0.0, `Executable not found in $PATH: "stdio"`. Closes pippin-8atb.
 

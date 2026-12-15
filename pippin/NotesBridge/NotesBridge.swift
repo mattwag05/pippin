@@ -337,10 +337,17 @@ enum NotesBridge {
         );
         // Pure JS from here to the sort: no Apple Events. Soft-deleted notes
         // (pippin-cxd) are dropped BEFORE paging, so a page is not short.
+        // Notes can report one id twice in a bulk read, so rows are keyed on the
+        // note id and a repeat is skipped here, before the page window
+        // (pippin-q19p).
         var rows = [];
+        var _seen = {};
         for (var j = 0; j < cols.id.length; j++) {
             var _in = _folderAt(cols, j);
             if (_in && \(jsIsTrash("_in.name"))) { continue; }
+            var _id = cols.id[j];
+            if (_seen[_id]) { continue; }
+            _seen[_id] = true;
             var _d = cols.modificationDate[j] || null;
             rows.push({j: j, folder: _in, mod: _d ? _d.getTime() : 0, iso: _d ? _d.toISOString() : ''});
         }
@@ -488,6 +495,12 @@ enum NotesBridge {
             }
         }
         var rows = [];
+        // Notes can report one id twice in a bulk read (the same note reached two
+        // collections, or a collection listed twice). Keying the rows on the id
+        // keeps a repeated note to one row, and keeps `limit` counting distinct
+        // notes (pippin-q19p). A trashed repeat is skipped before this check, so
+        // it cannot hide the live note.
+        var _seen = {};
         for (var j = 0; j < cols.id.length; j++) {
             var title = cols.name[j] || '';
             var plain = plains[j] || '';
@@ -495,6 +508,8 @@ enum NotesBridge {
             var _in = _folderAt(cols, j);
             // Skip soft-deleted notes (pippin-cxd).
             if (_in && \(jsIsTrash("_in.name"))) { continue; }
+            if (_seen[cols.id[j]]) { continue; }
+            _seen[cols.id[j]] = true;
             var _d = cols.modificationDate[j] || null;
             rows.push({j: j, title: title, plain: plain, folder: _in, mod: _d ? _d.getTime() : 0, iso: _d ? _d.toISOString() : ''});
         }
