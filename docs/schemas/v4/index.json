@@ -594,6 +594,9 @@
         "notes" : [
           "--notes"
         ],
+        "repeat" : [
+          "--repeat"
+        ],
         "start" : [
           "--start"
         ],
@@ -654,6 +657,9 @@
         ],
         "occurrence" : [
           "--occurrence"
+        ],
+        "repeat" : [
+          "--repeat"
         ],
         "span" : [
           "--span"
@@ -772,6 +778,22 @@
       "input_schema" : "tools/reminders_lists.input.schema.json",
       "name" : "reminders_lists",
       "output_schema" : "tools/reminders_lists.output.schema.json"
+    },
+    {
+      "arguments" : {
+        "dryRun" : [
+          "--dry-run"
+        ],
+        "name" : [
+          "<0>"
+        ]
+      },
+      "cli" : "pippin reminders lists create",
+      "effect" : "write",
+      "input_schema" : "tools/reminders_lists_create.input.schema.json",
+      "name" : "reminders_lists_create",
+      "output_schema" : "tools/reminders_lists_create.output.schema.json",
+      "verify_with" : "reminders_lists"
     },
     {
       "arguments" : {
@@ -1230,6 +1252,25 @@
       "input_schema" : "tools/notes_folders.input.schema.json",
       "name" : "notes_folders",
       "output_schema" : "tools/notes_folders.output.schema.json"
+    },
+    {
+      "arguments" : {
+        "dryRun" : [
+          "--dry-run"
+        ],
+        "folder" : [
+          "--folder"
+        ],
+        "name" : [
+          "<0>"
+        ]
+      },
+      "cli" : "pippin notes folders create",
+      "effect" : "write",
+      "input_schema" : "tools/notes_folders_create.input.schema.json",
+      "name" : "notes_folders_create",
+      "output_schema" : "tools/notes_folders_create.output.schema.json",
+      "verify_with" : "notes_folders"
     },
     {
       "arguments" : {

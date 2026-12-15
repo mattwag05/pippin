@@ -6,15 +6,15 @@ It speaks MCP 2026-07-28 (stateless, with `server/discover` and per-request `_me
 
 ## What you get
 
-79 tools, at curated parity with the CLI:
+81 tools, at curated parity with the CLI:
 
 | Area | Tools |
 |---|---|
 | Mail | `mail_accounts`, `mail_mailboxes`, `mail_list`, `mail_activity`, `mail_show`, `mail_verify`, `mail_search`, `mail_attachments`, `mail_mark`, `mail_move`, `mail_send`, `mail_reply`, `mail_forward`, `mail_triage`, `mail_apply_rules`, `mail_sanitize`, `mail_extract` |
 | Calendar | `calendar_list`, `calendar_events`, `calendar_today`, `calendar_remaining`, `calendar_upcoming`, `calendar_search`, `calendar_show`, `calendar_create`, `calendar_smart_create`, `calendar_edit`, `calendar_delete`, `calendar_agenda`, `calendar_conflicts` |
-| Reminders | `reminders_lists`, `reminders_list`, `reminders_show`, `reminders_search`, `reminders_create`, `reminders_smart_create`, `reminders_edit`, `reminders_complete`, `reminders_delete` |
+| Reminders | `reminders_lists`, `reminders_lists_create`, `reminders_list`, `reminders_show`, `reminders_search`, `reminders_create`, `reminders_smart_create`, `reminders_edit`, `reminders_complete`, `reminders_delete` |
 | Contacts | `contacts_search`, `contacts_show`, `contacts_list`, `contacts_groups`, `contacts_create`, `contacts_edit`, `contacts_delete` |
-| Notes | `notes_list`, `notes_search`, `notes_show`, `notes_folders`, `notes_create`, `notes_edit`, `notes_delete` |
+| Notes | `notes_list`, `notes_search`, `notes_show`, `notes_folders`, `notes_folders_create`, `notes_create`, `notes_edit`, `notes_delete` |
 | Messages | `messages_list`, `messages_search`, `messages_show`, `messages_send` (gated: see [README § Messages](../README.md#messages)), `messages_exclude_list`, `messages_exclude_add`, `messages_exclude_remove` |
 | Memos | `memos_list`, `memos_info`, `memos_export`, `memos_transcribe`, `memos_capture_to_reminders`, `memos_summarize`, `memos_delete` |
 | Actions | `actions_extract`: scan Sent mail + Notes for commitments → draft (or create) reminders |

@@ -35,6 +35,17 @@ final class ReminderFieldsTests: XCTestCase {
         }
     }
 
+    func testCountEndsOnlyWhereAllowed() {
+        for text in ["daily for 10 times", "every 2 weeks on mon,wed for 6 times", "yearly for 1 time"] {
+            XCTAssertEqual(ReminderFields.recurrence(text, allowsCount: true).map(ReminderFields.formatRecurrence), text)
+            XCTAssertNil(ReminderFields.recurrence(text), "a reminder rule takes no count: \(text)")
+        }
+        XCTAssertEqual(ReminderFields.recurrence("daily for 10 times", allowsCount: true)?.recurrenceEnd?.occurrenceCount, 10)
+        for text in ["daily for 0 times", "daily for x times", "daily for 3 times until 2027-06-01", "daily until 2027-06-01 for 3 times"] {
+            XCTAssertNil(ReminderFields.recurrence(text, allowsCount: true), text)
+        }
+    }
+
     func testAlertsRoundTrip() {
         for text in ["0m", "15m", "2h", "1d"] {
             XCTAssertEqual(ReminderFields.alarm(text).map(ReminderFields.formatAlarm), text)

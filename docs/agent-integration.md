@@ -47,7 +47,7 @@ When any step fails with `access_denied`, run `pippin doctor` (the `doctor` tool
 
 ## Choose a tool subset
 
-The full server lists 79 tools. Every tool schema is sent to the model on each turn, so each tool you do not need costs context. `--apps` lists only the groups you name. A group is a tool name up to its first underscore (`mail_send` is in `mail`).
+The full server lists 81 tools. Every tool schema is sent to the model on each turn, so each tool you do not need costs context. `--apps` lists only the groups you name. A group is a tool name up to its first underscore (`mail_send` is in `mail`).
 
 ```json
 {"mcpServers":{"pippin":{"type":"stdio","command":"/Users/<you>/.local/bin/pippin","args":["mcp-server","--apps","calendar,reminders"]}}}

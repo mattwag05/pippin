@@ -7,9 +7,9 @@ final class ToolEffectTests: XCTestCase {
     private static let mutating: Set = [
         "mail_attachments", "mail_mark", "mail_move", "mail_send", "mail_reply", "mail_forward", "mail_apply_rules",
         "calendar_create", "calendar_edit", "calendar_delete", "calendar_smart_create",
-        "reminders_create", "reminders_complete", "reminders_edit", "reminders_delete", "reminders_smart_create",
+        "reminders_create", "reminders_complete", "reminders_edit", "reminders_delete", "reminders_smart_create", "reminders_lists_create",
         "contacts_create", "contacts_edit", "contacts_delete",
-        "notes_create", "notes_edit", "notes_delete",
+        "notes_create", "notes_edit", "notes_delete", "notes_folders_create",
         "messages_send", "messages_exclude_add", "messages_exclude_remove",
         "memos_export", "memos_transcribe", "memos_summarize", "memos_capture_to_reminders", "memos_delete",
         "actions_extract", "job_run", "batch", "undo",

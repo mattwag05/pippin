@@ -159,7 +159,8 @@ public struct NotesCommand: ParsableCommand {
     public struct Folders: AgentCommand {
         public static let configuration = CommandConfiguration(
             commandName: "folders",
-            abstract: "List all Notes folders."
+            abstract: "List all Notes folders.",
+            subcommands: [FoldersCreate.self]
         )
 
         @OptionGroup public var output: OutputOptions
@@ -170,6 +171,43 @@ public struct NotesCommand: ParsableCommand {
             let outcome = try await detachBlocking { try NotesBridge.listFolders() }
             let folders = outcome.results
             return .emit(folders, timedOut: outcome.timedOut, timedOutHint: NotesCommand.timedOutHint)
+        }
+    }
+
+    public struct FoldersCreate: AgentCommand {
+        public static let configuration = CommandConfiguration(
+            commandName: "create",
+            abstract: "Create a Notes folder, or return the one that already has this name."
+        )
+
+        @Argument(help: "Folder name.")
+        public var name: String
+
+        @Option(name: .long, help: "Parent folder name: look and create directly inside it (default: any folder with this name counts, and a new one goes at the top level).")
+        public var folder: String?
+
+        @Flag(name: .long, help: "Report whether the folder exists without creating it.")
+        public var dryRun: Bool = false
+
+        @OptionGroup public var output: OutputOptions
+
+        public init() {}
+
+        public mutating func validate() throws {
+            if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                throw ValidationError("The folder name must not be empty.")
+            }
+            for value in [name, folder].compactMap({ $0 })
+                where NotesBridge.recentlyDeletedFolderNames.contains(where: { $0.caseInsensitiveCompare(value) == .orderedSame }) {
+                throw ValidationError("'\(value)' is the folder Notes keeps deleted notes in.")
+            }
+        }
+
+        public mutating func execute() async throws -> AgentResult {
+            let result = try await detachBlocking { [name, folder, dryRun] in
+                try NotesBridge.createFolder(name: name, parent: folder, dryRun: dryRun)
+            }
+            return AgentResult(result)
         }
     }
 

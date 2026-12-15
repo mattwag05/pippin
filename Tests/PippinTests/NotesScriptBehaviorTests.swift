@@ -93,26 +93,27 @@ final class NotesScriptBehaviorTests: XCTestCase {
         return {
             id: function() { __ev('folder.id'); return f.id; },
             name: function() { __ev('folder.name'); return f.name; },
+            folders: __foldersSpec(function() { return __folders.filter(function(c) { return c.parent === f.id; }); }),
             notes: __notesSpec(function() { return __rows.filter(function(r) { return r.folder === f.name; }); })
         };
     }
-    function __foldersSpec() {
-        var spec = function() { __ev('folders()'); return __folders.map(__folder); };
-        spec.id = function() { __ev('folders.id'); return __folders.map(function(f) { return f.id; }); };
+    function __foldersSpec(foldersOf) {
+        var spec = function() { __ev('folders()'); return foldersOf().map(__folder); };
+        spec.id = function() { __ev('folders.id'); return foldersOf().map(function(f) { return f.id; }); };
         Object.defineProperty(spec, 'name', {value: function() {
             __ev('folders.name');
-            return __folders.map(function(f) { return f.name; });
+            return foldersOf().map(function(f) { return f.name; });
         }});
         spec.whose = function(cond) {
             return function() {
                 __ev('folders.whose');
-                return __folders.filter(function(f) { return f.name === cond.name; }).map(__folder);
+                return foldersOf().filter(function(f) { return f.name === cond.name; }).map(__folder);
             };
         };
         // byName resolves nothing until a property is read; a missing folder's
         // notes answer -1728, as Notes does.
         spec.byName = function(name) {
-            var f = __folders.filter(function(x) { return x.name === name; })[0];
+            var f = foldersOf().filter(function(x) { return x.name === name; })[0];
             return f ? __folder(f) : {notes: __notesSpec(function() { return []; })};
         };
         // Chained plural specifier: one Apple Event for every folder's note ids.
@@ -120,19 +121,24 @@ final class NotesScriptBehaviorTests: XCTestCase {
             id: function() {
                 __ev('folders.notes.id');
                 if (__bulkThrows['folders.notes.id']) throw new Error('chained getter refused');
-                return __folders.map(function(f) {
+                return foldersOf().map(function(f) {
                     return __rows.filter(function(r) { return r.folder === f.name; }).map(function(r) { return r.id; });
                 });
             }
         };
-        Object.defineProperty(spec, 'length', {get: function() { __ev('folders.length'); return __folders.length; }});
+        Object.defineProperty(spec, 'length', {get: function() { __ev('folders.length'); return foldersOf().length; }});
         return spec;
     }
     function Application() {
         return {
             notes: __notesSpec(function() { return __rows; }),
-            folders: __foldersSpec(),
+            folders: __foldersSpec(function() { return __folders; }),
+            defaultAccount: function() { return {name: function() { return 'iCloud'; }}; },
             make: function(args) {
+                if (args.new === 'folder') {
+                    __writes.push({op: 'make folder', name: args.withProperties.name, at: args.at.name()});
+                    return {id: function() { return 'f-new'; }, name: function() { return args.withProperties.name; }};
+                }
                 __writes.push({op: 'make', name: args.withProperties.name, at: args.at ? args.at.name() : null});
                 if (__storedCreateName === null) __storedCreateName = args.withProperties.name;
                 return {
@@ -413,6 +419,47 @@ final class NotesScriptBehaviorTests: XCTestCase {
             ["op": "make", "name": "T", "at": "Work"],
             ["op": "make", "name": "U"],
         ])
+    }
+
+    // MARK: - Create folder (pippin-plxk)
+
+    private func createFolder(
+        _ name: String, parent: String? = nil, dryRun: Bool = false, in context: JSContext
+    ) throws -> [String: String] {
+        let json = try run(NotesBridge.buildCreateFolderScript(name: name, parent: parent, dryRun: dryRun), in: context)
+        return try NotesBridge.decode(BridgeActionResult.self, from: json).details
+    }
+
+    func testCreateFolderMakesAMissingFolderOnce() throws {
+        let context = try makeContext()
+        let made = try createFolder("Trips 'n More", in: context)
+        XCTAssertEqual(made, ["id": "f-new", "name": "Trips 'n More", "created": "true", "dryRun": "false"])
+        let existing = try createFolder("Work", in: context)
+        XCTAssertEqual(existing, ["id": "f-work", "name": "Work", "created": "false", "dryRun": "false"])
+        XCTAssertEqual(try writes(context), [["op": "make folder", "name": "Trips 'n More", "at": "iCloud"]])
+    }
+
+    func testCreateFolderInAParentLooksOnlyAtItsOwnSubfolders() throws {
+        let context = try makeContext(setup: "__folders.push({id: 'f-sub', name: 'Sub', parent: 'f-work'});")
+        XCTAssertEqual(try createFolder("Sub", parent: "Work", in: context)["id"], "f-sub")
+        XCTAssertEqual(try createFolder("Sub", parent: "Notes", in: context)["created"], "true")
+        XCTAssertEqual(try writes(context), [["op": "make folder", "name": "Sub", "at": "Notes"]])
+        XCTAssertThrowsError(try createFolder("Sub", parent: "No Such", in: context)) { error in
+            XCTAssertTrue("\(error)".contains("NOTESBRIDGE_ERR_FOLDER_NOT_FOUND: No Such"), "\(error)")
+        }
+    }
+
+    func testCreateFolderDryRunWritesNothing() throws {
+        let context = try makeContext()
+        XCTAssertEqual(try createFolder("New", dryRun: true, in: context), ["name": "New", "created": "false", "dryRun": "true"])
+        XCTAssertEqual(try writes(context), [])
+    }
+
+    func testCreateFolderRefusesBlankAndTrashNames() {
+        XCTAssertThrowsError(try NotesCommand.FoldersCreate.parse(["  "]))
+        XCTAssertThrowsError(try NotesCommand.FoldersCreate.parse(["recently deleted"]))
+        XCTAssertThrowsError(try NotesCommand.FoldersCreate.parse(["x", "--folder", "Recently Deleted"]))
+        XCTAssertNoThrow(try NotesCommand.FoldersCreate.parse(["x", "--folder", "Work", "--dry-run"]))
     }
 
     func testCreateEnvelopeReportsTheStoredTitleNotTheRequestedOne() throws {

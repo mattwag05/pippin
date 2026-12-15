@@ -347,6 +347,7 @@ final class ToolRegistryTests: XCTestCase {
                 "identifier": .string("123"),
                 "thread": .string("iMessage;-;+15551234567"),
                 "title": .string("X"),
+                "name": .string("X"),
                 "start": .string("2026-04-15"),
                 "description": .string("lunch tomorrow at noon"),
                 "subject": .string("Subject"),
