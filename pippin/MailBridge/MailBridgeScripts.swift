@@ -750,6 +750,30 @@ extension MailBridge {
 
     // MARK: - Send Script
 
+    /// The message a reply answers. `expectMessageId` stops a reply to a message
+    /// other than the quoted one.
+    struct ReplyTarget {
+        let account: String
+        let mailbox: String
+        let messageId: String
+        let expectMessageId: String?
+    }
+
+    private static func jsFindOriginal(_ target: ReplyTarget) -> String {
+        """
+        \(jsFindMessageById())
+        \(jsRequireIdentity(expectMessageId: target.expectMessageId))
+        var original = null;
+        var origAccounts = mail.accounts();
+        for (var oa = 0; oa < origAccounts.length && original === null; oa++) {
+            if (origAccounts[oa].name() !== '\(jsEscape(target.account))') continue;
+            original = findMessageById(origAccounts[oa], '\(jsEscape(target.mailbox))', \(target.messageId));
+        }
+        if (original === null) throw new Error('MAILBRIDGE_ERR_MSG_NOT_FOUND');
+        requireIdentity(original);
+        """
+    }
+
     static func buildSendScript(
         to: [String],
         subject: String,
@@ -758,6 +782,7 @@ extension MailBridge {
         bcc: [String] = [],
         from accountName: String? = nil,
         attachmentPaths: [String] = [],
+        replyingTo original: ReplyTarget? = nil,
         dryRun: Bool
     ) -> String {
         let safeTo = jsStringArray(to)
@@ -798,13 +823,30 @@ extension MailBridge {
             if (!acctFound) { throw new Error('MAILBRIDGE_ERR_ACCT_NOT_FOUND'); }
         }
 
+        \(original.map(jsFindOriginal) ?? "var original = null;")
+
         if (!isDryRun) {
-            var msg = mail.OutgoingMessage({
-                subject: '\(safeSubject)',
-                content: '\(safeBody)',
-                visible: false
-            });
-            mail.outgoingMessages.push(msg);
+            var msg;
+            if (original !== null) {
+                // Only Mail's own reply command writes In-Reply-To and References.
+                // Do not read `content` before setting it: Mail then ignores the set.
+                msg = mail.reply(original, {openingWindow: false, replyToAll: false});
+                msg.content = '\(safeBody)';
+                msg.subject = '\(safeSubject)';
+                if (String(msg.content() || '').trim() === '') {
+                    throw new Error('Mail did not accept the reply text. Nothing was sent.');
+                }
+                // Mail fills in its own recipient (it follows Reply-To); send to the previewed ones.
+                var preset = msg.toRecipients();
+                for (var pi = preset.length - 1; pi >= 0; pi--) { mail.delete(preset[pi]); }
+            } else {
+                msg = mail.OutgoingMessage({
+                    subject: '\(safeSubject)',
+                    content: '\(safeBody)',
+                    visible: false
+                });
+                mail.outgoingMessages.push(msg);
+            }
 
             for (var ti = 0; ti < toAddrs.length; ti++) {
                 msg.toRecipients.push(mail.Recipient({address: toAddrs[ti]}));
@@ -869,34 +911,10 @@ extension MailBridge {
         return """
         var mail = Application('Mail');
         \(jsMailReadyPoll(maxAttempts: 8))
-        \(jsFindMailboxByName())
-        \(jsCollectAllMailboxes())
-        \(jsResolveMailbox())
+        \(jsFindMessageById())
         \(jsRequireIdentity(expectMessageId: expectMessageId))
         var saveDir = \(safeSaveDir);
         var result = [];
-
-        // Gmail labels (e.g. "Important", "Starred") are not addressable as mailboxes in Mail.app
-        // — a message whose compound id embeds a label returns -1728 from the label lookup, but
-        // lives in INBOX or [Gmail]/All Mail. Scan all mailboxes by id as a fallback.
-        function findMessageById(acct, mbHint, msgId) {
-            var mb = resolveMailbox(acct, mbHint);
-            if (mb !== null) {
-                try {
-                    var direct = mb.messages.whose({id: msgId})();
-                    if (direct.length > 0) return direct[0];
-                } catch(e) {}
-            }
-            var all = collectAllMailboxes(acct.mailboxes(), []);
-            for (var i = 0; i < all.length; i++) {
-                if (mb !== null && all[i] === mb) continue; // already tried
-                try {
-                    var found = all[i].messages.whose({id: msgId})();
-                    if (found.length > 0) return found[0];
-                } catch(e) {}
-            }
-            return null;
-        }
 
         // 'save {to: Path(dest)}' errors -10000 ("Can't get POSIX file ...") unless the target
         // file already exists. Pre-create an empty file so AppleScript can resolve the path.
