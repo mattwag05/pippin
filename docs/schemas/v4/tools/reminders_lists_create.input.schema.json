@@ -1,0 +1,29 @@
+{
+  "$schema" : "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties" : false,
+  "description" : "Create a reminder list. If one already has this name, returns it with created=false.",
+  "properties" : {
+    "confirmToken" : {
+      "description" : "The confirmToken from a confirmation_required error, sent with the same arguments.",
+      "type" : "string"
+    },
+    "dryRun" : {
+      "default" : false,
+      "description" : "Report whether the list exists without creating it.",
+      "type" : "boolean"
+    },
+    "idempotencyKey" : {
+      "description" : "A repeat of this key and arguments within 24 hours replays the first result.",
+      "type" : "string"
+    },
+    "name" : {
+      "description" : "List name. Created in the account of the default list.",
+      "type" : "string"
+    }
+  },
+  "required" : [
+    "name"
+  ],
+  "title" : "reminders_lists_create: arguments",
+  "type" : "object"
+}

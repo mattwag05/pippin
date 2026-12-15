@@ -273,7 +273,8 @@ public final class CalendarBridge: @unchecked Sendable {
         notes: String? = nil,
         url: String? = nil,
         isAllDay: Bool = false,
-        alertOffsets: [TimeInterval]? = nil
+        alertOffsets: [TimeInterval]? = nil,
+        repeatRule: String? = nil
     ) async throws -> BridgeActionResult {
         try await ensureAccess()
         let event = EKEvent(eventStore: store)
@@ -294,16 +295,15 @@ public final class CalendarBridge: @unchecked Sendable {
         for offset in alertOffsets ?? [] {
             event.addAlarm(EKAlarm(relativeOffset: -offset))
         }
+        if let repeatRule { try Self.setRecurrence(repeatRule, on: event) }
         do {
             try store.save(event, span: .thisEvent)
         } catch {
             throw CalendarBridgeError.saveFailed(error.localizedDescription)
         }
-        return BridgeActionResult(
-            success: true,
-            action: "create",
-            details: ["id": event.calendarItemIdentifier, "title": title]
-        )
+        var details = ["id": event.calendarItemIdentifier, "title": title]
+        details["recurrence"] = event.recurrenceRules?.first.map(ReminderFields.formatRecurrence)
+        return BridgeActionResult(success: true, action: "create", details: details)
     }
 
     public func updateEvent(
@@ -317,6 +317,7 @@ public final class CalendarBridge: @unchecked Sendable {
         url: String? = nil,
         isAllDay: Bool? = nil,
         alertOffsets: [TimeInterval]? = nil,
+        repeatRule: String? = nil,
         span: EventSpan = .this,
         occurrence: OccurrenceSpec? = nil
     ) async throws -> BridgeActionResult {
@@ -344,13 +345,37 @@ public final class CalendarBridge: @unchecked Sendable {
             }
         }
         do {
-            try store.save(event, span: span.ekSpan)
+            if let repeatRule {
+                if span == .future, Self.isRecurring(event) {
+                    // EventKit loses a cleared or counted rule, and the later occurrences
+                    // with it, when the same save splits the series. Split with an
+                    // open-ended rule first; the final save commits both.
+                    event.recurrenceRules = [EKRecurrenceRule(recurrenceWith: .daily, interval: 1, end: nil)]
+                    try store.save(event, span: .futureEvents, commit: false)
+                }
+                try Self.setRecurrence(repeatRule, on: event)
+            }
+            try store.save(event, span: span.ekSpan, commit: true)
         } catch {
-            throw CalendarBridgeError.saveFailed(error.localizedDescription)
+            store.reset() // drop a split that was saved but not committed
+            throw (error as? CalendarBridgeError) ?? .saveFailed(error.localizedDescription)
         }
         details["id"] = event.calendarItemIdentifier
         details["title"] = event.title ?? ""
+        details["recurrence"] = event.recurrenceRules?.first.map(ReminderFields.formatRecurrence)
         return BridgeActionResult(success: true, action: "update", details: details)
+    }
+
+    /// Replace the event's repeat rule; `none` makes it a single event.
+    static func setRecurrence(_ text: String, on event: EKEvent) throws {
+        let rule = ReminderFields.recurrence(text, allowsCount: true)
+        guard rule != nil || ReminderFields.clears(text) else {
+            throw CalendarBridgeError.saveFailed("bad repeat rule '\(text)'")
+        }
+        if let end = rule?.recurrenceEnd?.endDate, end < event.startDate {
+            throw CalendarBridgeError.saveFailed("the repeat rule '\(text)' ends before the event starts")
+        }
+        event.recurrenceRules = rule.map { [$0] }
     }
 
     public func deleteEvent(
@@ -489,7 +514,7 @@ public final class CalendarBridge: @unchecked Sendable {
             )
         }
 
-        let recurrenceDesc = event.recurrenceRules?.first.map { describeRecurrenceRule($0) }
+        let recurrenceDesc = event.recurrenceRules?.first.map(ReminderFields.formatRecurrence)
 
         let statusStr: String
         switch event.status {
@@ -536,16 +561,6 @@ public final class CalendarBridge: @unchecked Sendable {
         case .declined: return "declined"
         case .tentative: return "tentative"
         default: return "pending"
-        }
-    }
-
-    private func describeRecurrenceRule(_ rule: EKRecurrenceRule) -> String {
-        switch rule.frequency {
-        case .daily: return "daily"
-        case .weekly: return "weekly"
-        case .monthly: return "monthly"
-        case .yearly: return "yearly"
-        @unknown default: return "recurring"
         }
     }
 }

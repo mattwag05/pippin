@@ -60,6 +60,7 @@ Not listed here: `audio` and `browser` (registered only with `PIPPIN_EXPERIMENTA
 | `pippin contacts edit` | Edit an existing contact by identifier. |
 | `pippin contacts delete` | Delete a contact by identifier. |
 | `pippin reminders lists` | List all reminder lists. |
+| `pippin reminders lists create` | Create a reminder list, or return the one that already has this name. |
 | `pippin reminders list` | List reminders. Defaults to incomplete reminders. |
 | `pippin reminders show` | Show full details for a single reminder by ID. |
 | `pippin reminders create` | Create a new reminder. |
@@ -72,6 +73,7 @@ Not listed here: `audio` and `browser` (registered only with `PIPPIN_EXPERIMENTA
 | `pippin notes show` | Show full details of a note by ID. |
 | `pippin notes search` | Search notes by title or body content. |
 | `pippin notes folders` | List all Notes folders. |
+| `pippin notes folders create` | Create a Notes folder, or return the one that already has this name. |
 | `pippin notes create` | Create a new note. |
 | `pippin notes edit` | Edit a note's title or body. |
 | `pippin notes delete` | Move a note to Recently Deleted. |

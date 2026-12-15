@@ -206,6 +206,9 @@ final class UndoTests: XCTestCase {
         entry = try await act("calendar_edit", .object(["id": .string("EVENT-2"), "title": .string("X"), "span": .string("all")]), runner: single.runner)
         XCTAssertEqual(entry.undo.supported, false)
         XCTAssertTrue(entry.undo.reason?.contains("span") == true)
+        entry = try await act("calendar_edit", .object(["id": .string("EVENT-2"), "repeat": .string("weekly")]), runner: single.runner)
+        XCTAssertEqual(entry.undo.supported, false)
+        XCTAssertTrue(entry.undo.reason?.contains("repeat") == true)
     }
 
     // MARK: - Contacts

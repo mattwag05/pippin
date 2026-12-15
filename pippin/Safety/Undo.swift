@@ -154,7 +154,7 @@ enum Undo {
             show: { args in args["id"]?.stringValue.map { ["calendar", "show", $0] + agent } },
             fields: { args in setFields(eventFields, args).map(\.key) },
             inverse: { args, before, _ in
-                for key in ["span", "occurrence", "alert", "allDay", "noAllDay"] where args[key] != nil {
+                for key in ["span", "occurrence", "alert", "allDay", "noAllDay", "repeat"] where args[key] != nil {
                     throw Unsupported("an edit that sets \(key) is not undoable")
                 }
                 guard before?["isRecurring"]?.boolValue != true else {

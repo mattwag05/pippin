@@ -47,6 +47,8 @@ enum MCPCommandPolicy {
         "messages_exclude_list": ["messages", "exclude", "list"],
         "messages_exclude_add": ["messages", "exclude", "add"],
         "messages_exclude_remove": ["messages", "exclude", "remove"],
+        "reminders_lists_create": ["reminders", "lists", "create"],
+        "notes_folders_create": ["notes", "folders", "create"],
         "action_log": ["log"],
     ]
 

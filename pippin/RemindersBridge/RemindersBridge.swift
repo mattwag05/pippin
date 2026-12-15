@@ -58,6 +58,39 @@ public final class RemindersBridge: @unchecked Sendable {
             .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
     }
 
+    /// Create a list in the default list's account. A list that already has this
+    /// name is returned instead, so a retry makes no duplicate.
+    public func createList(name: String, dryRun: Bool = false) async throws -> BridgeActionResult {
+        try await ensureAccess()
+        let named = store.calendars(for: .reminder).filter { $0.title.caseInsensitiveCompare(name) == .orderedSame }
+        guard named.count < 2 else {
+            throw RemindersBridgeError.listNotFound(Self.listIdMissDetail(name, matchingIds: named.map(\.calendarIdentifier)))
+        }
+        var details = ["title": name, "created": "false", "dryRun": String(dryRun)]
+        var list = named.first
+        if list == nil, !dryRun {
+            guard let source = store.defaultCalendarForNewReminders()?.source else {
+                throw RemindersBridgeError.noDefaultCalendar
+            }
+            let new = EKCalendar(for: .reminder, eventStore: store)
+            new.title = name
+            new.source = source
+            do {
+                try store.saveCalendar(new, commit: true)
+            } catch {
+                throw RemindersBridgeError.saveFailed(error.localizedDescription)
+            }
+            details["created"] = "true"
+            list = new
+        }
+        if let list {
+            details["id"] = list.calendarIdentifier
+            details["title"] = list.title
+            details["account"] = list.source?.title
+        }
+        return BridgeActionResult(success: true, action: "create_list", details: details)
+    }
+
     // MARK: - Fetch reminders
 
     public func listReminders(

@@ -57,6 +57,10 @@
       "description" : "For a recurring event: which occurrence, as the occurrenceDate from calendar_events (every occurrence shares one id). Required to edit or delete one unless span is 'all'.",
       "type" : "string"
     },
+    "repeat" : {
+      "description" : "New repeat rule: daily, weekly, biweekly, monthly, yearly, weekdays, weekends or 'every N days|weeks|months|years'; weekly takes 'on mon,thu'; append 'until YYYY-MM-DD' or 'for N times'; 'none' stops the repeat. On an event that already repeats, needs --span all or future.",
+      "type" : "string"
+    },
     "span" : {
       "description" : "For a recurring event: 'this' occurrence (default), this and 'future' ones (both need occurrence), or 'all' for the whole series.",
       "type" : "string"

@@ -32,7 +32,7 @@ public enum NotesBridgeError: LocalizedError, Sendable {
             return "Note \(id) is already in Recently Deleted. Deleting it again would purge it permanently; "
                 + "restore it in the Notes app before changing it."
         case let .folderNotFound(name):
-            return "Notes folder not found: \(name). The note was not created."
+            return "Notes folder not found: \(name). Nothing was created."
         case let .noteHasAttachments(count):
             return "The note has \(count) attachment(s) (images, files, scans or drawings). Writing its body, also with --append, "
                 + "would delete them, so nothing was changed. Edit it in the Notes app, put the text in a new note, or pass --force to lose them."

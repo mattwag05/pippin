@@ -77,7 +77,7 @@ MCPInProcessTools.execute            MCPServerRuntime.runChild
 
 ### The registry
 
-[ToolRegistry.swift](../pippin/MCP/ToolRegistry.swift) holds `MCPToolRegistry.tools`, one `MCPTool` per tool (79 at the time of writing; `InProcessToolsTests.testRegistryToolCount` pins the number). Each tool is generated from an `MCPToolSpec` and the ArgumentParser definition of the command it runs ([ToolSpec.swift](../pippin/MCP/ToolSpec.swift)). The CLI is the single source; the spec says only what the CLI cannot:
+[ToolRegistry.swift](../pippin/MCP/ToolRegistry.swift) holds `MCPToolRegistry.tools`, one `MCPTool` per tool (81 at the time of writing; `InProcessToolsTests.testRegistryToolCount` pins the number). Each tool is generated from an `MCPToolSpec` and the ArgumentParser definition of the command it runs ([ToolSpec.swift](../pippin/MCP/ToolSpec.swift)). The CLI is the single source; the spec says only what the CLI cannot:
 
 - The tool `name` (the command path follows from it, see `MCPCommandPolicy.commandPath`), the `effect` and the tool `description`.
 - For each MCP property, the CLI argument it binds to: `"--flag"`, `.positional` (an id, passed in place) or `.trailing` (free text, passed last after `--`). A numeric option also names its JSON type (`as: .integer` or `as: .number`), because ArgumentParser's help dump carries no Swift types.

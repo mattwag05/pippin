@@ -111,11 +111,13 @@ pippin calendar upcoming [--fields title,startDate,...]
 pippin calendar show <id>
 # Full event details by ID or prefix.
 
-pippin calendar create --title <t> --start <YYYY-MM-DD|ISO8601> [--end <date>] [--calendar ID] [--location <l>] [--notes <n>] [--all-day] [--url <u>] [--alert 15m|1h|2d]...
+pippin calendar create --title <t> --start <YYYY-MM-DD|ISO8601> [--end <date>] [--calendar ID] [--location <l>] [--notes <n>] [--all-day] [--url <u>] [--alert 15m|1h|2d]... [--repeat RULE]
 # Create a new event. Repeat --alert for several alerts.
+# RULE is the reminders --repeat grammar plus `for N times`: 'weekly on mon,wed for 10 times', 'every 2 weeks until 2027-06-30'.
 
-pippin calendar edit <id> [--title <t>] [--start <date>] [--end <date>] [--location <l>] [--notes <n>] [--alert OFFSET|none]... [--span this|future]
+pippin calendar edit <id> [--title <t>] [--start <date>] [--end <date>] [--location <l>] [--notes <n>] [--alert OFFSET|none]... [--repeat RULE|none] [--span this|future|all] [--occurrence DATE]
 # Edit an event. --alert is repeatable and replaces every existing alert; `none` clears them.
+# --repeat on a series needs --span all, or --span future --occurrence DATE to change it from that date on.
 
 pippin calendar delete <id> --force [--span this|future]
 # Delete an event. --force required.
@@ -166,6 +168,9 @@ Interact with Apple Reminders via EventKit.
 ```bash
 pippin reminders lists
 # List all reminder lists.
+
+pippin reminders lists create <name> [--dry-run]
+# Create a list. An existing list with that name is returned with created "false".
 
 pippin reminders list [--list ID] [--completed] [--due-before YYYY-MM-DD] [--due-after YYYY-MM-DD] [--priority high|medium|low|none] [--limit 50] [--fields id,title,dueDate,...]
 # List reminders. Defaults to incomplete.
@@ -223,6 +228,9 @@ pippin notes search <query> [--folder NAME] [--limit 50] [--fields id,title,...]
 
 pippin notes folders
 # List all Notes folders.
+
+pippin notes folders create <name> [--folder PARENT] [--dry-run]
+# Create a folder, inside PARENT if given. An existing folder with that name is returned with created "false".
 
 pippin notes create <title> [--body <text>] [--folder NAME]
 # Create a new note.

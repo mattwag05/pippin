@@ -70,7 +70,7 @@ claude mcp add pippin -- pippin mcp-server --apps calendar,reminders
 | claude.ai, Claude Duet, cloud Cowork | `pippin remote setup`, then add the printed URL as a custom connector ([remote access](docs/remote-access.md)) |
 | Claude Desktop | download `pippin-<version>.mcpb` from the latest release and double-click it ([details](docs/mcp-server.md#claude-desktop-extension)) |
 
-Any MCP client works; the JSON form is in [docs/agent-integration.md](docs/agent-integration.md#60-second-setup). `--apps` exposes only the tool groups you name, which keeps the tool list small: scoped to one app it costs 1.4k to 6.1k tokens per turn instead of 22.6k for all 79 tools ([measured](docs/competitive/results.md#agent-ergonomics)). Then ask your agent "what's on my calendar tomorrow?".
+Any MCP client works; the JSON form is in [docs/agent-integration.md](docs/agent-integration.md#60-second-setup). `--apps` exposes only the tool groups you name, which keeps the tool list small: scoped to one app it costs 1.4k to 6.1k tokens per turn instead of 22.6k for all of them ([measured](docs/competitive/results.md#agent-ergonomics)). Then ask your agent "what's on my calendar tomorrow?".
 
 ## Install
 
@@ -138,9 +138,9 @@ The gate covers MCP only. An agent with a shell can run the CLI directly, which 
 | --- | --- | --- | --- |
 | Mail | accounts, mailboxes, list, search, show, verify, attachments, activity, triage, sanitize, extract | send, reply, forward (confirm), mark, move, apply rules | 17 tools |
 | Calendar | calendars, events, today, remaining, upcoming, search, show, conflicts, agenda | create, smart create, edit, delete (confirm) | 13 tools |
-| Reminders | lists, list, show, search | create, smart create, edit, complete, delete (confirm) | 9 tools |
+| Reminders | lists, list, show, search | create, smart create, edit, complete, delete (confirm), create lists | 10 tools |
 | Contacts | list, search, show, groups | create, edit, delete (confirm) | 7 tools |
-| Notes | folders, list, search, show | create, edit, delete (confirm, recoverable for 30 days) | 7 tools |
+| Notes | folders, list, search, show | create, edit, delete (confirm, recoverable for 30 days), create folders | 8 tools |
 | Messages | list, search, show | draft only over MCP; exclude list | 7 tools |
 | Voice Memos | list, info, export, transcribe, summarize | delete (confirm), capture to reminders | 7 tools (group `memos`) |
 
@@ -283,12 +283,16 @@ pippin calendar agenda --days 3
 pippin calendar smart-create "Coffee with Alice next Tuesday at 2pm" --dry-run
 pippin calendar create --title "Team standup" --start "2026-04-07 09:00" --alert 1d --alert 15m
 pippin calendar edit <id> --alert 1h                                    # replaces every alert; `--alert none` clears
+pippin calendar create --title "Standup" --start "2027-01-04 09:00" --repeat "weekly on mon,wed until 2027-06-30"
+pippin calendar edit <id> --repeat "every 2 weeks" --span all           # change the whole series
+pippin calendar edit <id> --repeat none --span future --occurrence 2027-03-01  # stop repeating from that date
 ```
 
 ### Reminders
 
 ```bash
 pippin reminders lists                                          # get list IDs
+pippin reminders lists create "Groceries"                       # returns the existing list if there is one
 pippin reminders list --list <list-id> --due-before 2026-04-15 --priority high
 pippin reminders create "Submit report" --list <list-id> --due "2026-04-10" --priority high
 pippin reminders complete <id>
@@ -310,6 +314,7 @@ pippin notes list --folder "Work"
 pippin notes search "project kickoff"
 pippin notes create "My note" --body "Content here" --folder "Work"
 pippin notes create "Notes" --body $'## Heading\n\nPara one.\nLine two.'  # newlines/paragraphs preserved
+pippin notes folders create "2027" --folder "Work"                        # --folder is the parent; omit it for the top level
 pippin notes edit <id> --body "Extra line" --append
 pippin notes edit <id> --title "New title"                               # also changes the first line
 pippin notes create "Raw" --body "<div>already <b>HTML</b></div>" --html  # pass HTML through unconverted
@@ -497,7 +502,7 @@ pippin mcp-server                    # JSON-RPC over stdin and stdout
 pippin mcp-server --list-tools       # print the registered tools as JSON
 ```
 
-The 79 tools cover mail, calendar, reminders, contacts, notes, voice memos, Messages, `actions_extract`, `status`, `doctor`, `digest`, `batch` for parallel calls, `job_*` for background work, and the safety tools `policy_show`, `action_log` and `undo`. `--apps calendar,reminders` lists only the groups you name. Sends and deletes return a preview and a confirm token on the first call ([safety model](docs/safety-model.md)). `messages_send` can only draft. Calendar, Reminders, Contacts, Messages and Notes reads run inside the server, and everything else runs in a child process. See [`docs/mcp-server.md`](docs/mcp-server.md) for wiring and the full tool list, and [`docs/agent-integration.md`](docs/agent-integration.md) for how an agent should read the results.
+The 81 tools cover mail, calendar, reminders, contacts, notes, voice memos, Messages, `actions_extract`, `status`, `doctor`, `digest`, `batch` for parallel calls, `job_*` for background work, and the safety tools `policy_show`, `action_log` and `undo`. `--apps calendar,reminders` lists only the groups you name. Sends and deletes return a preview and a confirm token on the first call ([safety model](docs/safety-model.md)). `messages_send` can only draft. Calendar, Reminders, Contacts, Messages and Notes reads run inside the server, and everything else runs in a child process. See [`docs/mcp-server.md`](docs/mcp-server.md) for wiring and the full tool list, and [`docs/agent-integration.md`](docs/agent-integration.md) for how an agent should read the results.
 
 ## Architecture
 

@@ -9,6 +9,15 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- [feat] Calendar events can repeat. `calendar create --repeat` and `calendar edit --repeat` (MCP `calendar_create` and `calendar_edit`: `repeat`) take the same rules as reminders, such as `weekly on mon,wed` or `every 2 weeks until 2027-06-30`, plus `for N times`. `--repeat none` stops a series. Changing the rule of a series needs `--span all`, or `--span future` with `--occurrence` to change it from one date on. `calendar smart-create` understands "every Monday" and similar phrases. Closes pippin-1rm7.
+- [feat] `reminders lists create <name>` and `notes folders create <name> [--folder <parent>]` (MCP `reminders_lists_create` and `notes_folders_create`) make a Reminders list or a Notes folder. If one with that name exists, the command returns it with `created: "false"` and makes nothing. Both take `--dry-run`. Closes pippin-plxk.
+
+### Changed
+
+- [feat] An event's `recurrence` field now gives the whole rule, such as `weekly on mon,wed for 5 times`. Before, it said only `weekly`. A rule Pippin cannot write reads as `custom (...)`.
+
 ## [2.2.2] - 2026-12-14
 
 ### Fixed

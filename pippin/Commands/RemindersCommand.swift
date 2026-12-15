@@ -19,7 +19,8 @@ public struct RemindersCommand: AsyncParsableCommand {
     public struct Lists: AgentCommand {
         public static let configuration = CommandConfiguration(
             commandName: "lists",
-            abstract: "List all reminder lists."
+            abstract: "List all reminder lists.",
+            subcommands: [ListsCreate.self]
         )
 
         @OptionGroup public var output: OutputOptions
@@ -30,6 +31,33 @@ public struct RemindersCommand: AsyncParsableCommand {
             let bridge = RemindersBridge()
             let lists = try await bridge.listReminderLists()
             return AgentResult(lists)
+        }
+    }
+
+    public struct ListsCreate: AgentCommand {
+        public static let configuration = CommandConfiguration(
+            commandName: "create",
+            abstract: "Create a reminder list, or return the one that already has this name."
+        )
+
+        @Argument(help: "List name. Created in the account of the default list.")
+        public var name: String
+
+        @Flag(name: .long, help: "Report whether the list exists without creating it.")
+        public var dryRun: Bool = false
+
+        @OptionGroup public var output: OutputOptions
+
+        public init() {}
+
+        public mutating func validate() throws {
+            if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                throw ValidationError("The list name must not be empty.")
+            }
+        }
+
+        public mutating func execute() async throws -> AgentResult {
+            try await AgentResult(RemindersBridge().createList(name: name, dryRun: dryRun))
         }
     }
 
