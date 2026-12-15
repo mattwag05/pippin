@@ -103,6 +103,8 @@ enum ArgHelpers {
     }
 
     static func stringArray(_ args: JSONValue?, _ key: String) -> [String]? {
+        // A bare string is a one-item list, so a client written before an option became repeatable still works.
+        if let single = args?[key]?.stringValue { return [single] }
         guard let items = args?[key]?.arrayValue else { return nil }
         let strings = items.compactMap(\.stringValue)
         return strings.isEmpty ? nil : strings
