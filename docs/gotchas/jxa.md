@@ -57,6 +57,10 @@ Key invariants:
 - Gmail label'd compound ids (e.g. `||Important||`) may not resolve cleanly via `resolveMailbox`; when the message isn't in the resolved mailbox, fall back to `collectAllMailboxes` + `.messages.whose({id})()` across every mailbox (skip the already-tried one).
 - `mb.messages.whose({id: x})()` accepts `x` as a **string** as well as a number: JXA coerces it to the numeric id match (confirmed via `buildBatchBodiesScript`, which injects ids as JSON strings). So a batch of ids serialized through `JSONEncoder` works without converting them back to `Int`.
 
+## Count an outgoing message's attachments with `attachments.length`
+
+`msg.attachments()` on an `OutgoingMessage` fails with -10000 on macOS 27.3, also when the attachments are there; `msg.attachments.length` works (checked 2026-12-14). `msg.delete()` on one does not throw but does not remove it either: it stays in `mail.outgoingMessages` until Mail quits.
+
 ## Per-attachment try/catch required in *read* scripts too
 
 The same `att.mimeType()` (and `att.name()`) flakiness that bit `buildSaveAttachmentsScript` also bites any script that just enumerates attachment metadata. A single outer try/catch around the loop swallows the *entire* iteration when one field accessor throws, returning `attachments: []` even though `hasAttachment: true`. Mirror the save-script pattern: one try/catch around `msg.mailAttachments()` to populate `atts`, then per-attachment try/catch around each of `att.name()`, `att.mimeType()`, `att.fileSize()` / `downloadedSize()` with sensible fallbacks (`'attachment_' + i`, `'application/octet-stream'`, `0`). Regression test: `JXAScriptBuilderTests.testReadScriptHandlesAttachmentMimeTypeFailure`.

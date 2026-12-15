@@ -821,8 +821,9 @@ extension MailBridge {
                 var att = mail.Attachment({fileName: Path(attachPaths[ai])});
                 msg.attachments.push(att);
             }
-            // Verify all attachments were accepted
-            if (attachPaths.length > 0 && msg.attachments().length !== attachPaths.length) {
+            // Verify all attachments were accepted. Count on the specifier: Mail fails
+            // `attachments()` on an outgoing message with -10000.
+            if (attachPaths.length > 0 && msg.attachments.length !== attachPaths.length) {
                 throw new Error('MAILBRIDGE_ERR_ATTACH_FAILED');
             }
 
