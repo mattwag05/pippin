@@ -223,4 +223,34 @@ extension MailBridge {
         }
         """
     }
+
+    /// `findMessageById(acct, mailboxName, id)`, with the lookups it needs.
+    static func jsFindMessageById() -> String {
+        """
+        \(jsFindMailboxByName())
+        \(jsCollectAllMailboxes())
+        \(jsResolveMailbox())
+        // Gmail labels (e.g. "Important", "Starred") are not addressable as mailboxes in Mail.app
+        // — a message whose compound id embeds a label returns -1728 from the label lookup, but
+        // lives in INBOX or [Gmail]/All Mail. Scan all mailboxes by id as a fallback.
+        function findMessageById(acct, mbHint, msgId) {
+            var mb = resolveMailbox(acct, mbHint);
+            if (mb !== null) {
+                try {
+                    var direct = mb.messages.whose({id: msgId})();
+                    if (direct.length > 0) return direct[0];
+                } catch(e) {}
+            }
+            var all = collectAllMailboxes(acct.mailboxes(), []);
+            for (var i = 0; i < all.length; i++) {
+                if (mb !== null && all[i] === mb) continue; // already tried
+                try {
+                    var found = all[i].messages.whose({id: msgId})();
+                    if (found.length > 0) return found[0];
+                } catch(e) {}
+            }
+            return null;
+        }
+        """
+    }
 }

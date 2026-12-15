@@ -62,9 +62,34 @@ final class MailMessageScriptBehaviorTests: XCTestCase {
     function Application() {
         return {
             accounts: function() { return [__account]; },
-            move: function(msg, o) { __log.push('move:' + msg.id() + ':' + o.to.name()); }
+            move: function(msg, o) { __log.push('move:' + msg.id() + ':' + o.to.name()); },
+            // Like Mail: the reply already has a recipient, only it is threaded,
+            // and reading `content` first makes a later set do nothing.
+            reply: function(original) { return fakeOutgoing({}, original.messageId(), ['reply-to@example.com']); },
+            OutgoingMessage: function(props) { return fakeOutgoing(props, null, []); },
+            outgoingMessages: [],
+            delete: function(x) { x.remove(); },
+            Recipient: function(p) { return p; }, CcRecipient: function(p) { return p; }, BccRecipient: function(p) { return p; }
         };
     }
+    function fakeOutgoing(props, inReplyTo, to) {
+        var body = props.content || '', locked = false;
+        var recipients = function() {
+            return to.map(function(a, i) { return {remove: function() { to.splice(i, 1); }}; });
+        };
+        recipients.push = function(r) { to.push(r.address); };
+        var m = {
+            subject: props.subject, toRecipients: recipients, ccRecipients: [], bccRecipients: [], attachments: [],
+            send: function() { __log.push('send:' + JSON.stringify([inReplyTo, to, m.subject, body])); },
+            delete: function() {}
+        };
+        Object.defineProperty(m, 'content', {
+            get: function() { return function() { if (!body) locked = true; return body; }; },
+            set: function(v) { if (!locked && !__dropsContent) body = v; }
+        });
+        return m;
+    }
+    var __dropsContent = false;
     Application.currentApplication = function() {
         return {doShellScript: function(cmd) { __log.push('shell:' + cmd); }};
     };
@@ -267,6 +292,46 @@ final class MailMessageScriptBehaviorTests: XCTestCase {
         XCTAssertEqual(rows[0]["saveError"] as? String, "save failed")
         XCTAssertEqual(rows[1]["savedPath"] as? String, "/stage/1")
         XCTAssertTrue(rows[1]["saveError"] is NSNull)
+    }
+
+    // MARK: - Reply threading (pippin-0i7e)
+
+    private func replyScript(expect: String? = "m7@example.com", messageId: String = "7", dryRun: Bool = false) -> String {
+        MailBridge.buildSendScript(
+            to: ["sender@example.com"], subject: "Re: subject", body: "Thanks",
+            replyingTo: .init(account: "A", mailbox: "INBOX", messageId: messageId, expectMessageId: expect),
+            dryRun: dryRun
+        )
+    }
+
+    func testReplyIsThreadedAndGoesOnlyToThePreviewedRecipient() throws {
+        XCTAssertEqual(
+            try run(replyScript(), rows: rows).log,
+            [#"send:["m7@example.com",["sender@example.com"],"Re: subject","Thanks"]"#]
+        )
+    }
+
+    func testAPlainSendIsNotThreaded() throws {
+        let script = MailBridge.buildSendScript(to: ["a@example.com"], subject: "s", body: "b", dryRun: false)
+        XCTAssertEqual(try run(script, rows: rows).log, [#"send:[null,["a@example.com"],"s","b"]"#])
+    }
+
+    func testReplySendsNothingWhenTheOriginalIsWrongOrGoneOrTheTextIsDropped() {
+        for (script, expected) in [
+            (replyScript(expect: "other@example.com"), "MAILBRIDGE_ERR_IDENTITY_MISMATCH"),
+            (replyScript(messageId: "8"), "MAILBRIDGE_ERR_MSG_NOT_FOUND"),
+            (replyScript(messageId: "8", dryRun: true), "MAILBRIDGE_ERR_MSG_NOT_FOUND"),
+            ("__dropsContent = true;" + replyScript(), "Nothing was sent"),
+        ] {
+            XCTAssertThrowsError(try run(script, rows: rows), expected) { error in
+                XCTAssertEqual((error as? FailedRun)?.log, [])
+                XCTAssertTrue((error as? FailedRun)?.message.contains(expected) == true, "\(error)")
+            }
+        }
+    }
+
+    func testReplyPreviewSendsNothing() throws {
+        XCTAssertEqual(try run(replyScript(dryRun: true), rows: rows).log, [])
     }
 
     // MARK: - Repeated headers (first occurrence wins)

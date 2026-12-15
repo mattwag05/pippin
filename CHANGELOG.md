@@ -18,6 +18,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 - [feat] An event's `recurrence` field now gives the whole rule, such as `weekly on mon,wed for 5 times`. Before, it said only `weekly`. A rule Pippin cannot write reads as `custom (...)`.
 
+### Fixed
+
+- [fix] `mail reply` (and MCP `mail_reply`) now threads: the reply carries `In-Reply-To` and `References`, so Mail and the recipient's client show it in the original conversation. Before, it went out as a new message with a "Re:" subject. It still goes only to the previewed recipients. Without `--from` it is now sent from the account that received the original, not Mail's default account. If the original can no longer be found, the command reports `message_not_found`. Closes pippin-0i7e.
+- [fix] The plugin now says why its MCP server cannot start. In a Linux cloud session the harness shows "Pippin only runs on macOS", and on a Mac without the binary it shows the install command. Before, it showed only "Connection closed", or, with plugin copies older than 2.0.0, `Executable not found in $PATH: "stdio"`. Closes pippin-8atb.
+
 ## [2.2.2] - 2026-12-14
 
 ### Fixed

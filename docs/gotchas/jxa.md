@@ -73,6 +73,12 @@ The same `att.mimeType()` (and `att.name()`) flakiness that bit `buildSaveAttach
 
 Happens in Swift (`buildReplyQuote`, `buildForwardPrefix`) before the JXA send script runs, not inside osascript. Subject de-duplication (`Re:`/`Fwd:`) also in Swift via `buildReplySubject`/`buildForwardSubject`.
 
+## A threaded reply needs `mail.reply()`, and `content` must be set before it is read
+
+An `OutgoingMessage` has no way to set headers, so only `mail.reply(msg, {openingWindow: false})` produces `In-Reply-To` and `References` (checked in saved drafts 2026-12-14, pippin-0i7e). Mail leaves the body of such a reply empty, so Pippin sets its own quote. Reading `content()` before the first set makes Mail ignore the set without an error; `buildSendScript` sets first, then refuses to send if the body reads back empty. Mail fills in the Reply-To address as recipient, which the script replaces with the previewed ones.
+
+To check a change here without sending, run the generated script with `msg.send()` replaced by `msg.save()` and read `source()` of the draft.
+
 ## New bridge pattern (Audio / Contacts / Browser / Notes)
 
 JXA/subprocess bridges follow MailBridge's pattern: `nonisolated(unsafe)` vars + `DispatchGroup` concurrent pipe drain + `DispatchWorkItem` SIGTERM→SIGKILL timeout. Copy `runScript` from any existing bridge. JXA bridges are `enum` with `static` methods (not class); commands are `ParsableCommand` (not Async).

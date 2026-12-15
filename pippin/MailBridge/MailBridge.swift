@@ -687,6 +687,7 @@ enum MailBridge {
         dryRun: Bool = false,
         expectMessageId: String? = nil
     ) throws -> BridgeActionResult {
+        let (account, mailbox, msgId) = try parseCompoundId(compoundId)
         let original = try readMessage(compoundId: compoundId)
         try requireIdentity(of: original, expectMessageId: expectMessageId)
         let replyTo = overrideTo ?? [original.from]
@@ -701,6 +702,10 @@ enum MailBridge {
             bcc: bcc,
             from: accountName,
             attachmentPaths: attachmentPaths,
+            replyingTo: ReplyTarget(
+                account: account, mailbox: mailbox, messageId: msgId,
+                expectMessageId: expectMessageId ?? original.messageIdHeader
+            ),
             dryRun: dryRun
         )
         let json = try runScript(script, timeoutSeconds: 45, sending: !dryRun)

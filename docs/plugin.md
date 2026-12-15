@@ -4,6 +4,8 @@ The `plugin/` folder packages Pippin for AI agent harnesses: one skill (`pippin-
 
 Pippin is macOS-only and local-only, so the plugin only works in harnesses that run on your Mac and can start a local stdio server. Cloud surfaces (ChatGPT chat, cloud Cowork, Gemini Minis) cannot, except through `pippin remote setup` and a custom connector, which is opt-in and documented in [remote-access.md](remote-access.md).
 
+In a Linux cloud session the launcher answers the client with "Pippin only runs on macOS", and the server shows as failed with that reason. If Claude Code reports `Executable not found in $PATH: "stdio"` instead, the session has a plugin copy from before 2.0.0, whose command was plain `pippin`. Claude Code prints the transport name where the missing command belongs. Update that copy.
+
 ## Layout and why it lives in this repo
 
 The plugin is a subfolder of this repository, not a separate repo. GitHub's and Sentry's MCP servers keep their plugin in the server repo, and Stripe keeps its plugins in a `providers/` subfolder of its agent repo. Supabase, which syncs skills into a separate plugin repo, is the notable exception. The directories we target accept a plugin path inside a repo. One source of truth also means `scripts/check-version-sync.py` covers the plugin: a release cannot ship with a stale manifest or skill.
