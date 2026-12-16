@@ -1,0 +1,24 @@
+#!/bin/sh
+# verify: the one command that checks this repo. Runs every check, then exits
+# 0 all passed, 1 any failed, 2 none failed but a check was skipped (a tool or setup is missing).
+# Takes about 4 minutes from a cold build. Live Apple-app checks are separate: make e2e.
+cd "$(dirname "$0")" || exit 1
+fails=0; skips=0; log=$(mktemp); trap 'rm -f "$log"' EXIT
+
+check() {
+  name=$1; shift
+  if "$@" >"$log" 2>&1; then echo "PASS $name"
+  else echo "FAIL $name"; tail -15 "$log" | sed 's/^/     /'; fails=$((fails + 1)); fi
+}
+need() {
+  command -v "$1" >/dev/null 2>&1 && return 0
+  echo "SKIP $2 ($1 not found)"; skips=$((skips + 1)); return 1
+}
+
+check "make ci" make ci
+need gitleaks "secret scan" && check "secret scan" gitleaks git --no-banner --redact .
+
+echo "verify: $fails failed, $skips skipped"
+[ "$fails" -gt 0 ] && exit 1
+[ "$skips" -gt 0 ] && exit 2
+exit 0
