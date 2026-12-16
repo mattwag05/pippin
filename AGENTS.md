@@ -21,7 +21,7 @@ Pippin is a macOS command line tool that automates Apple's apps for AI agents: M
 
 | What | Command |
 | --- | --- |
-| Everything CI runs | `make ci` |
+| Everything CI runs | `make ci` (`./verify` adds a secret scan) |
 | Tests only | `make test` |
 | End to end, against the installed binary | `make e2e` |
 | Format check (reports, does not rewrite) | `make lint` |

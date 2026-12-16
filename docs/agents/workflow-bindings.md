@@ -5,7 +5,7 @@ Follow your agent runtime's core work loop when it defines one. Contributor-spec
 - Default branch: `main`. Fetch and verify its ref before creating a worktree; preserve the current branch and existing worktrees.
 - Canonical remote: `origin`. Confirm its configured URL before publication; do not push a mirror.
 - Issue tracker: Beads. Read `docs/agents/issue-tracker.md`.
-- Verification: `make ci`; `make e2e` for changed Apple-app behavior, subject to the signing and TCC requirements in [gotchas/permissions.md](../gotchas/permissions.md).
+- Verification: `./verify` (runs `make ci` and a secret scan); `make e2e` for changed Apple-app behavior, subject to the signing and TCC requirements in [gotchas/permissions.md](../gotchas/permissions.md).
 - Durable documentation: README.md; CHANGELOG.md; docs/gotchas/
 
 Read the skill your runtime names for the task. Apply `unslop` to authored prose and use your close-out routine to finish. Preserve existing secret checks. Missing tools or unavailable verification are open gates, not successful checks.
