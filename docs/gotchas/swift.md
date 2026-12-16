@@ -20,6 +20,8 @@ Load when editing `pippin/Commands/`, adding subcommands, touching concurrency, 
 
 **`ValidationError` from `run()` shows the full usage-help footer**: use a custom `LocalizedError` struct for runtime errors instead.
 
+**`URL(string:)` accepts prose, so a `--url` option is not validated by it** (pippin-bw8f). `URL(string: "not a url")` succeeds as `not%20a%20url`, and `URL(string: "example.com/x")` succeeds as a relative URL, so `calendar create --url "not a url"` reported `ok` and stored a link that goes nowhere. Every `--url` option goes through `parseURLArgument` in `pippin/URLArgument.swift`, which requires a scheme and something after it (plus a host for `http`/`https`) and returns nil otherwise; call it from the subcommand's `validate()` so the caller gets a `usage` error, and again at the write site for callers that bypass the parser.
+
 **Async `main()` override must cast before dispatching:**
 
 ```swift

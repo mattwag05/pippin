@@ -133,6 +133,9 @@ enum ContractProbe {
 
     private static let day: (JSONValue, JSONValue) = (.string("2026-01-02"), .string("2026-01-03"))
     private static let email: (JSONValue, JSONValue) = (.string("a@example.com"), .string("b@example.com"))
+    private static let url: (JSONValue, JSONValue) = (
+        .string("https://example.com/a"), .string("https://example.com/b")
+    )
 
     /// Values the CLI's own validation needs in a particular shape, keyed by
     /// `tool.property`, `group.property`, or a property name shared across tools.
@@ -151,6 +154,8 @@ enum ContractProbe {
         "timezone": (.string("Asia/Tokyo"), .string("America/New_York")),
         "on": (.string("arrive"), .string("leave")),
         "sidecarFormat": (.string("txt"), .string("srt")),
+        // `--url` on calendar and reminders rejects anything without a scheme (pippin-bw8f).
+        "url": url,
         "job_run.argv": (.array([.string("status")]), .array([.string("doctor")])),
         "batch.entries": (
             .array([.object(["cmd": .string("status")])]),

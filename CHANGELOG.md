@@ -20,6 +20,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- [fix] A `--url` that is not a URL is now a usage error instead of being stored percent-encoded. `calendar create --url "not a url"` and `calendar edit --url "example.com/event"` used to report `ok`: `URL(string:)` turns prose into `not%20a%20url` and a bare host into a relative link, so the event kept a URL that goes nowhere. The same value on `reminders create` and `reminders edit` was saved the same way. All four now reject a value that has no scheme (or, for `http`/`https`, no host), and `--url none` still clears it. Closes pippin-bw8f.
 - [fix] `mail reply` (and MCP `mail_reply`) now threads: the reply carries `In-Reply-To` and `References`, so Mail and the recipient's client show it in the original conversation. Before, it went out as a new message with a "Re:" subject. It still goes only to the previewed recipients. Without `--from` it is now sent from the account that received the original, not Mail's default account. If the original can no longer be found, the command reports `message_not_found`. Closes pippin-0i7e.
 - [fix] The plugin now says why its MCP server cannot start. In a Linux cloud session the harness shows "Pippin only runs on macOS", and on a Mac without the binary it shows the install command. Before, it showed only "Connection closed", or, with plugin copies older than 2.0.0, `Executable not found in $PATH: "stdio"`. Closes pippin-8atb.
 

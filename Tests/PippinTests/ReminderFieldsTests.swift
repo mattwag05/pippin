@@ -64,6 +64,23 @@ final class ReminderFieldsTests: XCTestCase {
         XCTAssertNil(ReminderFields.notes(url, replacingURL: url, with: nil))
     }
 
+    // MARK: - URL validation (pippin-bw8f)
+
+    func testCreateRejectsURLLikeText() {
+        XCTAssertThrowsError(try RemindersCommand.Create.parse(["t", "--url", "not a url"])) { error in
+            XCTAssertTrue("\(error)".contains("--url"), "error should name --url: \(error)")
+        }
+    }
+
+    func testEditRejectsSchemelessURL() {
+        XCTAssertThrowsError(try RemindersCommand.Edit.parse(["id", "--url", "example.com/x"]))
+    }
+
+    func testEditAcceptsAbsoluteAndClearedURL() {
+        XCTAssertNoThrow(try RemindersCommand.Edit.parse(["id", "--url", "https://example.com/x"]))
+        XCTAssertNoThrow(try RemindersCommand.Edit.parse(["id", "--url", "none"]))
+    }
+
     func testScheduleOptionValidation() {
         XCTAssertNoThrow(try RemindersCommand.Create.parse(["t", "--repeat", "weekly", "--alert", "1d", "--alert", "none"]))
         XCTAssertThrowsError(try RemindersCommand.Create.parse(["t", "--repeat", "hourly"]))

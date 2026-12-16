@@ -256,6 +256,9 @@ public struct CalendarCommand: AsyncParsableCommand {
             if let end, parseCalendarDate(end) == nil {
                 throw ValidationError("--end must be in YYYY-MM-DD or ISO 8601 format.")
             }
+            if let url, parseURLArgument(url) == nil {
+                throw ValidationError("--url \(urlArgumentHint).")
+            }
             for value in alert where parseAlertDuration(value) == nil && !clearsAlerts(value) {
                 throw ValidationError("--alert must be like '15m', '2d', or 'none'.")
             }
@@ -351,6 +354,9 @@ public struct CalendarCommand: AsyncParsableCommand {
             }
             if let end, parseCalendarDate(end) == nil {
                 throw ValidationError("--end must be in YYYY-MM-DD or ISO 8601 format.")
+            }
+            if let url, parseURLArgument(url) == nil {
+                throw ValidationError("--url \(urlArgumentHint).")
             }
             guard let eventSpan = EventSpan(argument: span) else {
                 throw ValidationError("--span must be 'this', 'future' or 'all'.")
