@@ -90,7 +90,7 @@ extension VoiceMemosError: RemediableError {
         case .unsupportedSchemaVersion, .fileNotFound, .exportFailed, .deleteFailed: return .none
         case .voiceMemosRunning: return .human("Quit the Voice Memos app, then retry the delete.")
         case .memoNotFound, .ambiguousId: return .call(tool: "memos_list", argv: ["memos", "list"])
-        case .memoEvicted: return .human("Download this recording from iCloud in the Voice Memos app, then retry.")
+        case .memoEvicted: return .human("In the Voice Memos app, recover this recording from Recently Deleted (or download it from iCloud), then retry.")
         case .accessDenied:
             return .human("Enable Full Disk Access for the pippin binary at its resolved path (\(ExecutablePath.currentResolved)) via \(ExecutablePath.grantSteps), then re-run.")
         }
@@ -175,11 +175,16 @@ public final class VoiceMemosDB: Sendable {
     // MARK: - Queries
 
     /// List voice memos ordered by creation date (newest first).
+    ///
+    /// Recordings in Voice Memos' Recently Deleted carry a `ZEVICTIONDATE`
+    /// and are left out unless `includeDeleted` is set, so the list matches
+    /// the app's All Recordings (pippin-m8ve). `getMemo` still finds them by id.
     /// - Parameters:
     ///   - since: If provided, only return memos created on or after this date.
     ///   - limit: Maximum number of results (default 20).
     public func listMemos(
-        since: Date? = nil, limit: Int = 20, offset: Int = 0, seekingAfter anchor: Cursor.Anchor? = nil
+        since: Date? = nil, limit: Int = 20, offset: Int = 0, seekingAfter anchor: Cursor.Anchor? = nil,
+        includeDeleted: Bool = false
     ) throws -> [VoiceMemo] {
         try dbQueue.read { db in
             var sql = """
@@ -188,7 +193,7 @@ public final class VoiceMemosDB: Sendable {
             """
             var arguments: StatementArguments = []
 
-            var clauses: [String] = []
+            var clauses: [String] = includeDeleted ? [] : ["ZEVICTIONDATE IS NULL"]
             if let since {
                 // Convert Date to Core Data epoch
                 clauses.append("ZDATE >= ?")

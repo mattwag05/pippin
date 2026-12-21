@@ -112,6 +112,9 @@ public enum BuiltInTemplates {
 
         Rules:
         - For a repeating event, start is the first occurrence.
+        - Put only what the description states in repeat: name a weekday, an end date or a count only if the description does. Never copy them from the examples.
+        - notes holds details no other field covers; do not restate the time or the repeat there.
+        - For a missing value use JSON null, never the string "null".
         - Resolve relative dates ("tomorrow", "next Monday", "in 2 days") against today's date.
         - Use 24-hour time in the ISO 8601 output.
         - Output ONLY the raw JSON object — no markdown code blocks, no explanation.
@@ -119,8 +122,8 @@ public enum BuiltInTemplates {
         Example input: "coffee with Alice tomorrow at 3pm"
         Example output: {"title":"Coffee with Alice","start":"2026-03-08T15:00:00","end":"2026-03-08T16:00:00","location":null,"isAllDay":false,"notes":null,"repeat":null}
 
-        Example input: "standup every Monday and Wednesday at 9am until the end of June"
-        Example output: {"title":"Standup","start":"2026-03-09T09:00:00","end":"2026-03-09T09:30:00","location":null,"isAllDay":false,"notes":null,"repeat":"weekly on mon,wed until 2026-06-30"}
+        Example input: "book club on the 12th of each month at 7pm, 6 meetings, at the library"
+        Example output: {"title":"Book club","start":"2026-03-12T19:00:00","end":"2026-03-12T20:00:00","location":"Library","isAllDay":false,"notes":null,"repeat":"monthly for 6 times"}
         """
     )
 

@@ -292,9 +292,7 @@ public final class CalendarBridge: @unchecked Sendable {
         } else {
             event.calendar = store.defaultCalendarForNewEvents
         }
-        for offset in alertOffsets ?? [] {
-            event.addAlarm(EKAlarm(relativeOffset: -offset))
-        }
+        Self.applyAlerts(alertOffsets, to: event)
         if let repeatRule { try Self.setRecurrence(repeatRule, on: event) }
         do {
             try store.save(event, span: .thisEvent)
@@ -336,14 +334,7 @@ public final class CalendarBridge: @unchecked Sendable {
         if let calendarId {
             event.calendar = try resolveEventCalendar(calendarId)
         }
-        if let alertOffsets {
-            // Alerts are all-or-nothing: the caller's list replaces every
-            // existing alarm, and an empty list clears them all.
-            event.alarms?.forEach { event.removeAlarm($0) }
-            for offset in alertOffsets {
-                event.addAlarm(EKAlarm(relativeOffset: -offset))
-            }
-        }
+        Self.applyAlerts(alertOffsets, to: event)
         do {
             if let repeatRule {
                 if span == .future, Self.isRecurring(event) {
@@ -364,6 +355,17 @@ public final class CalendarBridge: @unchecked Sendable {
         details["title"] = event.title ?? ""
         details["recurrence"] = event.recurrenceRules?.first.map(ReminderFields.formatRecurrence)
         return BridgeActionResult(success: true, action: "update", details: details)
+    }
+
+    /// Alerts are all-or-nothing: a given list replaces every alarm, and an
+    /// empty list (`--alert none`) clears them all; nil leaves them alone.
+    /// A new event picks up its calendar's default alert as soon as its
+    /// calendar is set, so create needs the same replacement as edit
+    /// (pippin-9t40); before this, `--alert none` kept the default and
+    /// `--alert 15m` added to it.
+    static func applyAlerts(_ offsets: [TimeInterval]?, to event: EKEvent) {
+        guard let offsets else { return }
+        event.alarms = offsets.map { EKAlarm(relativeOffset: -$0) }
     }
 
     /// Replace the event's repeat rule; `none` makes it a single event.

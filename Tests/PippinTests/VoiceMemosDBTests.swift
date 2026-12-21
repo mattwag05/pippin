@@ -376,9 +376,26 @@ final class VoiceMemosDBTests: XCTestCase {
         try insertMemo(db: dbQueue, id: "cloud", evictionDate: 725_846_400.0)
         let db = try VoiceMemosDB(dbQueue: dbQueue)
 
-        let memos = try db.listMemos()
+        let memos = try db.listMemos(includeDeleted: true)
         XCTAssertEqual(try XCTUnwrap(memos.first { $0.id == "local" }).isEvicted, false)
         XCTAssertEqual(try XCTUnwrap(memos.first { $0.id == "cloud" }).isEvicted, true)
+    }
+
+    /// pippin-m8ve: Recently Deleted rows carry ZEVICTIONDATE; the app's All
+    /// Recordings hides them, so a default list must too, on every page.
+    func testListMemosLeavesOutRecentlyDeletedByDefault() throws {
+        let dbQueue = try makeTestDB()
+        try insertMemo(db: dbQueue, id: "a-kept", coreDataDate: 725_846_700.0)
+        try insertMemo(db: dbQueue, id: "b-deleted", coreDataDate: 725_846_600.0, evictionDate: 725_846_400.0)
+        try insertMemo(db: dbQueue, id: "c-kept", coreDataDate: 725_846_500.0)
+        let db = try VoiceMemosDB(dbQueue: dbQueue)
+
+        XCTAssertEqual(try db.listMemos().map(\.id), ["a-kept", "c-kept"])
+        let first = try db.listMemos(limit: 1)
+        XCTAssertEqual(try db.listMemos(limit: 5, seekingAfter: VoiceMemosDB.pageAnchor(XCTUnwrap(first.first))).map(\.id), ["c-kept"])
+        XCTAssertEqual(try db.listMemos(since: Date(timeIntervalSinceReferenceDate: 725_846_650.0)).map(\.id), ["a-kept"])
+        XCTAssertEqual(try db.listMemos(includeDeleted: true).map(\.id), ["a-kept", "b-deleted", "c-kept"])
+        XCTAssertNotNil(try db.getMemo(id: "b-deleted"), "info by id still finds a deleted recording")
     }
 
     func testGetMemoSurfacesEvictionFlag() throws {
