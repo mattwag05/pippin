@@ -9,6 +9,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- [feat] Full Disk Access help for macOS 27.3. `pippin doctor`, `pippin permissions`, the `access_denied` `next_step` and the error hints for Voice Memos, Messages and Mail's fast path now give 27.3's steps: click +, add the path, click Bypass System Protections (Voice Memos needs it; Messages and Mail may work with their folder), confirm each item, then Turn On Full Disk Access and Modify Settings. Earlier macOS keeps the old switch wording. The text now names the one process macOS checks, which Pippin asks macOS for: the `pippin` binary at its resolved path, or the launching app with the reason when Pippin is not its own responsible process. Before, it described both cases. README, SKILL.md and docs/gotchas/permissions.md describe the new screens. Closes pippin-5u2a.
+
 ## [2.3.1] - 2026-12-20
 
 ### Fixed

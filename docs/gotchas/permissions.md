@@ -24,6 +24,38 @@ grant to the Homebrew Cellar binary does not cover `~/.local/bin/pippin` or an
 `.mcpb` copy). Add it via System Settings > Privacy & Security > Full Disk
 Access > + > Cmd-Shift-G <resolved pippin path> (pippin-dbz9).
 
+### macOS 27.3 rebuilt the Full Disk Access screens (pippin-5u2a)
+
+Sources: Apple's developer news "Updates to Device Control and Data Access,
+and Full Disk Access in macOS", Apple support article 149699, 27.3 release
+notes (192585326, 194595765), Michael Tsai's Nov 17 2026 roundup.
+
+- Apps are no longer listed in advance and can't be dragged in. The user
+  clicks **+** and picks the item (Cmd-Shift-G still takes a path).
+- macOS then offers a folder choice (the default) or **Bypass System
+  Protections**. The second lists each kind of data and needs a confirm on
+  each before **Turn On Full Disk Access** is enabled, then the password and
+  **Modify Settings**. Folder grants show under Files & Folders, not Full
+  Disk Access. The whole `~/Library` folder can't be chosen.
+- Grants made before 27.3 stay in effect. Only backup and assistive apps get
+  entitlements to keep the old flow; Pippin is neither.
+- The `Privacy_AllFiles` settings link was removed. Pippin never opened it.
+- Since 27.0, other teams' app group containers are denied by default, and a
+  process without a bundle ID can't get a per-container grant (Apple known
+  issue 184660124). `CloudRecordings.db` is in
+  `group.com.apple.VoiceMemos.shared`, so Voice Memos needs Bypass System
+  Protections. Whether a folder grant on `~/Library/Mail` or
+  `~/Library/Messages` is enough for the Envelope Index or chat.db is
+  untested; a community report says the Messages folder grant reads chat.db.
+
+`FullDiskAccessGuide` builds every FDA hint: it asks macOS for the
+responsible process (`responsibility_get_pid_responsible_for_pid` via
+`dlsym`) and names that, so the hint says "the pippin binary at <path>"
+after a respawn and the launching `.app` (with the reason) when the
+respawn didn't run. It gives the 27.3 steps on 27.3 and later and the old
+switch before that. Doctor still decides access by trying each read, so a
+partial folder grant shows up row by row.
+
 ## What an agent does on `access_denied`
 
 1. Stop retrying: `next_step.retryable` is false.
