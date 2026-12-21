@@ -151,6 +151,7 @@ If you raise `AGENT_SCHEMA_VERSION`, the golden tests fail until a new `docs/sch
 - A new `async` bridge call that blocks must go through `detachBlocking`. `make ci` checks this.
 - Do not commit `.env` files, keys or tokens. A CI gitleaks job scans the history for them.
 - `make e2e` is the only place real apps are touched. It is read-only unless you set `E2E_RW=1`, and a human runs it.
+- A few `make e2e` steps run `osascript` directly (the count of Mail's outgoing messages, and the Notes attachment note under `E2E_RW=1`). macOS treats those as your terminal app controlling Mail or Notes, so the first run asks to allow it. Allow it, or grant it in System Settings > Privacy & Security > Automation. A prompt nobody answers within 20 seconds skips that step instead of hanging the run.
 
 ## Issue tracking with Beads
 
