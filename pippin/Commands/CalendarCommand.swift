@@ -506,14 +506,15 @@ public struct CalendarCommand: AsyncParsableCommand {
 
             guard
                 let eventData = extractJSON(from: jsonStr),
-                let parsed = try? JSONDecoder().decode(SmartEventSpec.self, from: eventData)
+                let raw = try? JSONDecoder().decode(SmartEventSpec.self, from: eventData)
             else {
                 throw CalendarBridgeError.aiParseError(jsonStr)
             }
 
-            guard let startDate = parseCalendarDate(parsed.start) else {
-                throw CalendarBridgeError.dateParseError(parsed.start)
+            guard let startDate = parseCalendarDate(raw.start) else {
+                throw CalendarBridgeError.dateParseError(raw.start)
             }
+            let parsed = raw.checked(against: description, startDate: startDate)
             // Never create a one-off when the caller asked for a repeat.
             if let rule = parsed.repeat, !ReminderFields.clears(rule), ReminderFields.recurrence(rule, allowsCount: true) == nil {
                 throw CalendarBridgeError.aiParseError("unsupported repeat rule '\(rule)'")
@@ -998,6 +999,18 @@ private struct SmartEventSpec: Codable {
         AIOutputField("notes", .string, optional: true),
         AIOutputField("repeat", .string, optional: true),
     ])
+}
+
+extension SmartEventSpec {
+    /// Drops what the description does not support; see `SmartCreateCleanup`.
+    func checked(against description: String, startDate: Date) -> SmartEventSpec {
+        let rule = SmartCreateCleanup.repeatRule(self.repeat, description: description, start: startDate)
+        return SmartEventSpec(
+            title: title, start: start, end: SmartCreateCleanup.text(end),
+            location: SmartCreateCleanup.location(location, description: description), isAllDay: isAllDay,
+            notes: SmartCreateCleanup.notes(notes, repeats: rule != nil), repeat: rule
+        )
+    }
 }
 
 /// Extract the first complete JSON object from a text response.
