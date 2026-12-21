@@ -587,6 +587,7 @@ enum MailBridge {
         attachmentPaths: [String] = [],
         dryRun: Bool = false
     ) throws -> BridgeActionResult {
+        try validateAccount(accountName)
         let script = buildSendScript(
             to: to,
             subject: subject,
@@ -597,9 +598,8 @@ enum MailBridge {
             attachmentPaths: attachmentPaths,
             dryRun: dryRun
         )
-        // Send triggers SMTP handshake — use 45s timeout
-        let json = try runScript(script, timeoutSeconds: 45, sending: !dryRun)
-        return try decode(BridgeActionResult.self, from: json)
+        // Send triggers SMTP handshake — runSendScript uses a 45s timeout
+        return try runSendScript(script, from: accountName, dryRun: dryRun)
     }
 
     static func listAttachments(
@@ -688,6 +688,7 @@ enum MailBridge {
         expectMessageId: String? = nil
     ) throws -> BridgeActionResult {
         let (account, mailbox, msgId) = try parseCompoundId(compoundId)
+        try validateAccount(accountName)
         let original = try readMessage(compoundId: compoundId)
         try requireIdentity(of: original, expectMessageId: expectMessageId)
         let replyTo = overrideTo ?? [original.from]
@@ -708,8 +709,7 @@ enum MailBridge {
             ),
             dryRun: dryRun
         )
-        let json = try runScript(script, timeoutSeconds: 45, sending: !dryRun)
-        return try decode(BridgeActionResult.self, from: json)
+        return try runSendScript(script, from: accountName, dryRun: dryRun)
     }
 
     static func forwardMessage(
@@ -724,6 +724,8 @@ enum MailBridge {
         dryRun: Bool = false,
         expectMessageId: String? = nil
     ) throws -> BridgeActionResult {
+        // Before the original's attachments are saved for the forward.
+        try validateAccount(accountName)
         let original = try readMessage(compoundId: compoundId)
         try requireIdentity(of: original, expectMessageId: expectMessageId)
         let fwdSubject = buildForwardSubject(original.subject)
@@ -749,8 +751,7 @@ enum MailBridge {
             attachmentPaths: attachmentPaths + originals.compactMap(\.savedPath),
             dryRun: dryRun
         )
-        let json = try runScript(script, timeoutSeconds: 45, sending: !dryRun)
-        let result = try decode(BridgeActionResult.self, from: json)
+        let result = try runSendScript(script, from: accountName, dryRun: dryRun)
         var details = result.details
         details["forwardedAttachments"] = originals.isEmpty ? nil : originals.map(\.name).joined(separator: ", ")
         return BridgeActionResult(success: result.success, action: result.action, details: details)
