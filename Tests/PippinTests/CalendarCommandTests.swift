@@ -389,6 +389,28 @@ final class CalendarCommandTests: XCTestCase {
         XCTAssertEqual(event.recurrenceRules ?? [], [])
     }
 
+    /// pippin-9t40: a new event already carries its calendar's default alert,
+    /// so `--alert none` and `--alert 15m` on create must replace it.
+    func testApplyAlertsReplacesTheCalendarDefault() {
+        func withDefaultAlert() -> EKEvent {
+            let event = EKEvent(eventStore: EKEventStore())
+            event.addAlarm(EKAlarm(relativeOffset: -1800))
+            return event
+        }
+        let cleared = withDefaultAlert()
+        CalendarBridge.applyAlerts(parseAlertOffsets(["none"]), to: cleared)
+        XCTAssertEqual(cleared.alarms ?? [], [])
+
+        let replaced = withDefaultAlert()
+        CalendarBridge.applyAlerts(parseAlertOffsets(["15m", "1h"]), to: replaced)
+        // EventKit does not keep alarm order.
+        XCTAssertEqual(replaced.alarms?.map(\.relativeOffset).sorted(), [-3600, -900])
+
+        let untouched = withDefaultAlert()
+        CalendarBridge.applyAlerts(parseAlertOffsets([]), to: untouched)
+        XCTAssertEqual(untouched.alarms?.map(\.relativeOffset), [-1800], "no --alert leaves the default alone")
+    }
+
     func testEditRepeatNeedsMoreThanOneOccurrence() {
         XCTAssertNoThrow(try CalendarCommand.Edit.parse(["id", "--repeat", "weekly"]))
         XCTAssertNoThrow(try CalendarCommand.Edit.parse(["id", "--repeat", "none", "--span", "all"]))
