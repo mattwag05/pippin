@@ -64,6 +64,23 @@ final class MailSendScriptBehaviorTests: XCTestCase {
         XCTAssertEqual(result.made, 0)
     }
 
+    /// pippin-cr2j: an explicit --from shows in the preview with the address it sends as.
+    func testPreviewShowsTheChosenAccountAndAddress() throws {
+        let context = try XCTUnwrap(JSContext())
+        context.evaluateScript("var __refuse = false;" + Self.fakeMail)
+        let value = context.evaluateScript(MailBridge.buildSendScript(
+            to: ["a@example.com"], subject: "s", body: "b", from: "Work", dryRun: true
+        ))
+        XCTAssertNil(context.exception?.toString())
+        let output = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: Data(XCTUnwrap(value?.toString()).utf8)) as? [String: Any]
+        )
+        let details = try XCTUnwrap(output["details"] as? [String: String])
+        XCTAssertEqual(details["fromAccount"], "Work")
+        XCTAssertEqual(details["sender"], "me@example.com")
+        XCTAssertNil(details["threaded"])
+    }
+
     func testAnUnknownAccountIsRefusedBeforeAMessageIsMade() throws {
         for dryRun in [true, false] {
             let result = try send([], dryRun: dryRun, from: "Nope")
