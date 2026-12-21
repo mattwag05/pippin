@@ -92,7 +92,7 @@ extension VoiceMemosError: RemediableError {
         case .memoNotFound, .ambiguousId: return .call(tool: "memos_list", argv: ["memos", "list"])
         case .memoEvicted: return .human("In the Voice Memos app, recover this recording from Recently Deleted (or download it from iCloud), then retry.")
         case .accessDenied:
-            return .human("Enable Full Disk Access for the pippin binary at its resolved path (\(ExecutablePath.currentResolved)) via \(ExecutablePath.grantSteps), then re-run.")
+            return .human(FullDiskAccessGuide.humanAction(integration: "Voice Memos"))
         }
     }
 }

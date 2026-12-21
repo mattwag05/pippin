@@ -330,12 +330,16 @@ func checkMailEnvelopeIndex() -> DiagnosticCheck {
 /// The skip row doctor shows whenever the Envelope Index exists but this
 /// binary cannot read it: `.skip` (never `.fail`, per pippin-60x — an
 /// unreadable index must not flag Automation-only setups as broken), with
-/// the FDA grant hint naming the resolved binary path.
-private func mailFastPathFDASkip(name: String) -> DiagnosticCheck {
+/// the FDA grant hint naming the process macOS checks (pippin-5u2a).
+func mailFastPathFDASkip(
+    name: String,
+    target: FullDiskAccessGuide.Target = FullDiskAccessGuide.current,
+    version: OperatingSystemVersion = ProcessInfo.processInfo.operatingSystemVersion
+) -> DiagnosticCheck {
     DiagnosticCheck(
         name: name,
         status: .skip,
-        detail: "Envelope Index unreadable — mail commands use the (slower) JXA path. Grant Full Disk Access to the pippin binary at its resolved path (\(ExecutablePath.currentResolved)) to enable ~1000x faster list/search (\(ExecutablePath.grantSteps))"
+        detail: "Envelope Index unreadable — mail commands use the (slower) JXA path. For ~1000x faster list/search, give \(FullDiskAccessGuide.grantee(target)) Full Disk Access: \(FullDiskAccessGuide.steps(integration: "Mail", target: target, version: version))"
     )
 }
 

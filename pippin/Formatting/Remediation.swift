@@ -35,8 +35,9 @@ public struct Remediation: Codable, Sendable, Equatable {
 /// responsible process, macOS TCC keys a bare binary's Full Disk Access grant
 /// on this exact path: a grant to the Homebrew Cellar binary does not cover
 /// `~/.local/bin/pippin` (nor an `.mcpb` copy) even with the same code
-/// identity. Every FDA remediation surfaces this path so the user can add it
-/// via System Settings' Cmd-Shift-G box.
+/// identity. When pippin is its own responsible process, every FDA
+/// remediation surfaces this path so the user can add it via System
+/// Settings' Cmd-Shift-G box; `FullDiskAccessGuide` decides that (pippin-5u2a).
 public enum ExecutablePath {
     /// `_NSGetExecutablePath`, then `realpath` so symlinks (Homebrew's
     /// `bin/pippin`) are resolved away. Falls back to argv0, then "pippin",
@@ -60,11 +61,6 @@ public enum ExecutablePath {
         defer { free(resolved) }
         return String(cString: resolved)
     }()
-
-    /// One-line add-it-in-System-Settings steps naming `currentResolved`.
-    public static var grantSteps: String {
-        "System Settings > Privacy & Security > Full Disk Access > + > Cmd-Shift-G \(currentResolved)"
-    }
 }
 
 public extension Remediation {
@@ -130,20 +126,20 @@ public extension Remediation {
     /// Remediation for a Full Disk Access permission (Messages / Voice Memos
     /// read their SQLite DBs directly). Unlike EventKit/Contacts/Automation,
     /// FDA has no request API — there is no prompt to trigger, so `pippin
-    /// permissions` can't resolve it; the user must toggle it manually and
-    /// relaunch the launching app.
-    static func fullDiskAccess(integration: String, listCommand: String) -> Remediation {
+    /// permissions` can't resolve it; the user must add it by hand. The text
+    /// names the process macOS actually checks and gives the steps for this
+    /// macOS version (27.3 rebuilt the screens), via `FullDiskAccessGuide`.
+    static func fullDiskAccess(
+        integration: String,
+        listCommand: String,
+        target: FullDiskAccessGuide.Target = FullDiskAccessGuide.current,
+        version: OperatingSystemVersion = ProcessInfo.processInfo.operatingSystemVersion
+    ) -> Remediation {
         Remediation(
             humanHint: """
-            \(integration) needs Full Disk Access, and because pippin relaunches \
-            itself as its own responsible process the grant is keyed on the \
-            pippin binary at its resolved path. Add that exact path: \
-            \(ExecutablePath.grantSteps), then re-run. Full Disk Access has no \
-            prompt, so `pippin permissions` cannot grant it for you. Exception: \
-            with PIPPIN_NO_DISCLAIM=1, or when the disclaimed relaunch is \
-            unavailable, the grant attaches to the app that launches pippin \
-            (your terminal or the agent/MCP client) instead. Verify with \
-            `\(listCommand)`.
+            \(FullDiskAccessGuide.instructions(integration: integration, target: target, version: version)) \
+            Full Disk Access has no prompt, so `pippin permissions` cannot grant \
+            it for you. Verify with `\(listCommand)` or `pippin doctor`.
             """,
             doctorCheck: "\(integration) access"
         )
@@ -257,16 +253,7 @@ public enum RemediationCatalog {
     public static func forCategory(_ category: ErrorCategory) -> Remediation {
         switch category {
         case .accessDenied:
-            return Remediation(
-                humanHint: """
-                Voice Memos requires Full Disk Access, and because pippin \
-                relaunches itself as its own responsible process the grant is \
-                keyed on the pippin binary at its resolved path, not on your \
-                terminal. Add that exact path: \(ExecutablePath.grantSteps), \
-                then re-run.
-                """,
-                doctorCheck: "Voice Memos access"
-            )
+            return .fullDiskAccess(integration: "Voice Memos", listCommand: "pippin memos list")
         case .databaseNotFound:
             return Remediation(
                 humanHint: "Voice Memos database not found. Open the Voice Memos app once to initialize it.",
