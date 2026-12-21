@@ -4,7 +4,10 @@
     "conversation" : {
       "properties" : {
         "display_name" : {
-          "type" : "string"
+          "type" : [
+            "null",
+            "string"
+          ]
         },
         "id" : {
           "type" : "string"
@@ -22,7 +25,10 @@
           "items" : {
             "properties" : {
               "display_name" : {
-                "type" : "string"
+                "type" : [
+                  "null",
+                  "string"
+                ]
               },
               "handle" : {
                 "type" : "string"
@@ -32,6 +38,7 @@
               }
             },
             "required" : [
+              "display_name",
               "handle",
               "service"
             ],
@@ -47,6 +54,7 @@
         }
       },
       "required" : [
+        "display_name",
         "id",
         "is_group",
         "participants",
@@ -79,7 +87,10 @@
             "type" : "string"
           },
           "from_display_name" : {
-            "type" : "string"
+            "type" : [
+              "null",
+              "string"
+            ]
           },
           "from_handle" : {
             "type" : "string"
@@ -103,6 +114,7 @@
         "required" : [
           "conversation_id",
           "date",
+          "from_display_name",
           "id",
           "is_from_me",
           "is_read",
