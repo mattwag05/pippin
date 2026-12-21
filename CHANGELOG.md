@@ -9,6 +9,13 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- [fix] `memos list` (MCP `memos_list`) no longer includes recordings in Voice Memos' Recently Deleted, so it matches the app's All Recordings. Before, they appeared as ordinary memos, and `isEvicted` was visible only with `--fields all`. `memos export --all`, `memos transcribe --all`, `summarize` and the `status` count skip them too; `memos info <id>` still finds one by its id. Closes pippin-m8ve.
+- [fix] `calendar create --alert none` (MCP `calendar_create`) now creates the event with no alerts. Before, the calendar's default alert stayed, and `--alert 15m` was added next to it instead of replacing it. `calendar edit` already worked. Closes pippin-9t40.
+- [fix] `calendar smart-create` keeps only the repeat details the description states. The on-device Apple model had copied the prompt's example, so "every Monday" became `weekly on mon,wed until 2026-06-30`. Weekdays, intervals, end dates and counts the description does not mention are now dropped, an end date before the start is dropped, "for 8 weeks" becomes an end date instead of 8 occurrences, phrasings such as "every mon" are accepted, `weekdays` is corrected when the description names other days, a location or note of "null" or "unknown" is treated as empty, and a location the description never mentions is dropped. Closes pippin-v7nt.
+- [fix] Remote access: when the approval dialog cannot be shown on the Mac (for example AppleScript error -1713 under a background launch), the sign-in no longer counts as a denial. The client gets `temporarily_unavailable`, and the server logs `approval prompt unavailable:` with the cause, without the sign-in code or any token. The 30-second wait still applies. Closes pippin-xqu2.
+
 ## [2.3.0] - 2026-12-20
 
 ### Added
