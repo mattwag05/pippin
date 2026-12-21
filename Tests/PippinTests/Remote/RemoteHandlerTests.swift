@@ -17,6 +17,23 @@ private actor TypedCode {
     }
 }
 
+/// Collects what the handler logs.
+private final class LogLines: @unchecked Sendable {
+    private let lock = NSLock()
+    private var lines: [String] = []
+    func append(_ line: String) {
+        lock.lock()
+        lines.append(line)
+        lock.unlock()
+    }
+
+    var all: [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return lines
+    }
+}
+
 final class RemoteHandlerTests: XCTestCase {
     private var dir: URL!
     private var typed = TypedCode()
@@ -49,9 +66,9 @@ final class RemoteHandlerTests: XCTestCase {
                 return client
             },
             approve: { _ in
-                guard approve else { return nil }
-                guard let code = await typed.wait() else { return nil }
-                return typo ? "ZZZ-ZZZ" : code.lowercased().replacingOccurrences(of: "-", with: " ")
+                guard approve else { return .declined }
+                guard let code = await typed.wait() else { return .declined }
+                return .typed(typo ? "ZZZ-ZZZ" : code.lowercased().replacingOccurrences(of: "-", with: " "))
             },
             dispatch: { request in
                 await MCPDispatcher.handle(request, pippinPath: "/bin/echo", readOnly: !allowsWrites)
@@ -180,6 +197,52 @@ final class RemoteHandlerTests: XCTestCase {
         XCTAssertEqual(again.status, 429, "a failed sign-in must cool down before the next dialog")
     }
 
+    func testAPromptThatCannotShowIsNotADenialAndSaysWhy() async throws {
+        let store = RemoteGrantStore(path: dir.appendingPathComponent("u.json").path)
+        let client = ClientMetadata(clientId: clientId, clientName: "C", redirectURIs: [redirect])
+        let logged = LogLines()
+        let handler = RemoteHandler(
+            publicURL: publicURL, allowsWrites: false, clientHosts: nil, store: store,
+            fetchClient: { _ in client },
+            approve: { _ in MacApprover.answer(scriptOutput: "error:-1713\n", exitStatus: 0) },
+            dispatch: { _ in nil },
+            log: { logged.append($0) }
+        )
+        let page = String(decoding: await get(handler, "/authorize", authorizeQuery()).body, as: UTF8.self)
+        let requestId = try XCTUnwrap(page.range(of: "request=").map { String(page[$0.upperBound...].prefix { $0 != "\"" }) })
+        let pairing = try XCTUnwrap(page.range(of: "class=\"code\">").map { String(page[$0.upperBound...].prefix { $0 != "<" }) })
+        var location: String?
+        for _ in 0 ..< 100 {
+            let next = await get(handler, "/authorize/status", ["request": requestId])
+            if next.status == 302 { location = next.headers["Location"]; break }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        let redirectTo = try XCTUnwrap(location.flatMap(URLComponents.init(string:)))
+        XCTAssertEqual(redirectTo.queryItems?.first { $0.name == "error" }?.value, "temporarily_unavailable",
+                       "a dialog that never showed must not read as Deny")
+        XCTAssertEqual(redirectTo.queryItems?.first { $0.name == "state" }?.value, "xyz")
+        XCTAssertTrue(store.summaries().isEmpty)
+
+        let lines = logged.all
+        XCTAssertEqual(lines.count, 1)
+        XCTAssertTrue(lines[0].hasSuffix("approval prompt unavailable: no user interaction allowed (-1713)"), lines[0])
+        for text in try lines + [XCTUnwrap(location)] {
+            XCTAssertFalse(text.contains(pairing), "the sign-in code must not reach the log or the redirect")
+            XCTAssertFalse(text.contains("pip_"), "no token may reach the log or the redirect")
+        }
+        let again = await get(handler, "/authorize", authorizeQuery())
+        XCTAssertEqual(again.status, 429, "an unshowable dialog still holds the one-at-a-time cooldown")
+    }
+
+    func testMacApproverMapsTheScriptOutput() {
+        XCTAssertEqual(MacApprover.answer(scriptOutput: "code:ABC-123\n", exitStatus: 0), .typed("ABC-123"))
+        XCTAssertEqual(MacApprover.answer(scriptOutput: "\n", exitStatus: 0), .declined, "Deny and give-up print nothing")
+        XCTAssertEqual(MacApprover.answer(scriptOutput: "error:-1713", exitStatus: 0),
+                       .unavailable("no user interaction allowed (-1713)"))
+        XCTAssertEqual(MacApprover.answer(scriptOutput: "error:-2700", exitStatus: 0), .unavailable("AppleScript error -2700"))
+        XCTAssertEqual(MacApprover.answer(scriptOutput: "", exitStatus: 1), .unavailable("osascript exited with status 1"))
+    }
+
     func testTheDialogNeverShowsTheCode() async throws {
         let store = RemoteGrantStore(path: dir.appendingPathComponent("d.json").path)
         let client = ClientMetadata(clientId: clientId, clientName: "C", redirectURIs: [redirect])
@@ -187,7 +250,7 @@ final class RemoteHandlerTests: XCTestCase {
         let handler = RemoteHandler(
             publicURL: publicURL, allowsWrites: false, clientHosts: nil, store: store,
             fetchClient: { _ in client },
-            approve: { prompt in await seen.set(MacApprover.message(prompt)); return nil },
+            approve: { prompt in await seen.set(MacApprover.message(prompt)); return .declined },
             dispatch: { _ in nil }
         )
         let page = String(decoding: await get(handler, "/authorize", authorizeQuery()).body, as: UTF8.self)
@@ -204,7 +267,7 @@ final class RemoteHandlerTests: XCTestCase {
         let handler = RemoteHandler(
             publicURL: publicURL, allowsWrites: false, store: store,
             fetchClient: { _ in await fetched.set("fetched"); throw ClientMetadataError.invalid("x") },
-            approve: { _ in nil }, dispatch: { _ in nil }
+            approve: { _ in .declined }, dispatch: { _ in nil }
         )
         let response = await get(handler, "/authorize", authorizeQuery())
         XCTAssertEqual(response.status, 403)
@@ -269,7 +332,7 @@ final class RemoteHandlerTests: XCTestCase {
         let handler = RemoteHandler(
             publicURL: publicURL, allowsWrites: false, clientHosts: nil, store: store,
             fetchClient: { _ in client },
-            approve: { _ in try? await Task.sleep(nanoseconds: 5_000_000_000); return nil },
+            approve: { _ in try? await Task.sleep(nanoseconds: 5_000_000_000); return .declined },
             dispatch: { _ in nil }
         )
         let first = await get(handler, "/authorize", authorizeQuery())

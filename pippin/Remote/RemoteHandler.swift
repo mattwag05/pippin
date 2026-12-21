@@ -35,6 +35,17 @@ struct HTTPResponse {
     }
 }
 
+/// The Mac owner's answer to the approval dialog.
+enum ApprovalAnswer: Sendable, Equatable {
+    /// They typed this into the dialog.
+    case typed(String)
+    /// They clicked Deny, or let the dialog give up.
+    case declined
+    /// The dialog could not be shown (for example a background launch gets
+    /// AppleScript error -1713), so nobody refused anything.
+    case unavailable(String)
+}
+
 /// What the Mac's owner is asked to approve.
 struct ApprovalPrompt: Sendable, Equatable {
     let clientName: String
@@ -51,8 +62,8 @@ struct ApprovalPrompt: Sendable, Equatable {
 /// the dialog, and the owner sees the dialog but not the stranger's code, so a
 /// stranger can at most raise a dialog (one at a time, with a cooldown).
 actor RemoteHandler {
-    /// Shows the dialog; returns what was typed, or nil for Deny or timeout.
-    typealias Approver = @Sendable (ApprovalPrompt) async -> String?
+    /// Shows the dialog and returns the person's answer.
+    typealias Approver = @Sendable (ApprovalPrompt) async -> ApprovalAnswer
     typealias Dispatch = @Sendable (JSONRPCRequest) async -> JSONRPCResponse?
 
     let issuer: String
@@ -64,6 +75,7 @@ actor RemoteHandler {
     private let approve: Approver
     private let dispatch: Dispatch
     private let now: @Sendable () -> Date
+    private let log: @Sendable (String) -> Void
 
     static let approvalTimeout: TimeInterval = 180
     static let cooldownAfterFailure: TimeInterval = 30
@@ -78,7 +90,14 @@ actor RemoteHandler {
         let codeChallenge: String
         let pairingCode: String
         let created: Date
-        var decision: Bool?
+        var decision: Decision?
+    }
+
+    private enum Decision: Equatable {
+        case approved
+        case denied
+        /// The dialog never reached the person, so nobody said no.
+        case unavailable(String)
     }
 
     private struct IssuedCode {
@@ -104,7 +123,8 @@ actor RemoteHandler {
         fetchClient: @escaping ClientMetadataFetcher.Fetch = ClientMetadataFetcher.live,
         approve: @escaping Approver,
         dispatch: @escaping Dispatch,
-        now: @escaping @Sendable () -> Date = { Date() }
+        now: @escaping @Sendable () -> Date = { Date() },
+        log: @escaping @Sendable (String) -> Void = { MCPStdioWriter.log($0) }
     ) {
         issuer = publicURL.hasSuffix("/") ? String(publicURL.dropLast()) : publicURL
         resource = issuer + "/mcp"
@@ -115,6 +135,7 @@ actor RemoteHandler {
         self.approve = approve
         self.dispatch = dispatch
         self.now = now
+        self.log = log
     }
 
     func handle(_ request: HTTPRequest) async -> HTTPResponse {
@@ -213,8 +234,12 @@ actor RemoteHandler {
         )
         let approve = approve
         Task { [weak self] in
-            let typed = await approve(prompt)
-            await self?.decide(requestId, typed.map { Self.sameCode($0, pairing) } ?? false)
+            let decision: Decision = switch await approve(prompt) {
+            case let .typed(typed): Self.sameCode(typed, pairing) ? .approved : .denied
+            case .declined: .denied
+            case let .unavailable(reason): .unavailable(reason)
+            }
+            await self?.decide(requestId, decision)
         }
         return waitingPage(requestId: requestId, pairing: pairing, clientName: client.clientName)
     }
@@ -225,11 +250,18 @@ actor RemoteHandler {
         return pending.isEmpty && !reserved && current >= cooldownUntil
     }
 
-    private func decide(_ requestId: String, _ allowed: Bool) {
+    private func decide(_ requestId: String, _ decision: Decision) {
         guard pending[requestId] != nil else { return }
-        pending[requestId]?.decision = allowed
-        MCPStdioWriter.log("remote sign-in from \(pending[requestId]?.client.clientId ?? "?"): \(allowed ? "approved" : "not approved")")
-        if !allowed { cooldownUntil = now() + Self.cooldownAfterFailure }
+        pending[requestId]?.decision = decision
+        let outcome = switch decision {
+        case .approved: "approved"
+        case .denied: "not approved"
+        case let .unavailable(reason): "approval prompt unavailable: \(reason)"
+        }
+        log("remote sign-in from \(pending[requestId]?.client.clientId ?? "?"): \(outcome)")
+        // Still one dialog attempt at a time: a launch that cannot show dialogs
+        // must not let a stranger retry without pause.
+        if decision != .approved { cooldownUntil = now() + Self.cooldownAfterFailure }
     }
 
     /// Case, spaces and dashes don't matter; one typo means start over.
@@ -247,7 +279,14 @@ actor RemoteHandler {
         }
         pending[requestId] = nil
         if entry.decision == nil { cooldownUntil = now() + Self.cooldownAfterFailure }
-        guard entry.decision == true else {
+        if case .unavailable = entry.decision {
+            return .redirect(Self.appending(entry.redirectURI, [
+                "error": "temporarily_unavailable",
+                "error_description": "pippin could not show its approval dialog on the Mac.",
+                "state": entry.state, "iss": issuer,
+            ]))
+        }
+        guard entry.decision == .approved else {
             return .redirect(Self.appending(entry.redirectURI, ["error": "access_denied", "state": entry.state, "iss": issuer]))
         }
         let code = RemoteGrantStore.newToken(prefix: "pip_ac_")
