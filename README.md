@@ -22,21 +22,27 @@
 
 ---
 
-## What's new in 2.2
+## What's new in 2.3
 
-New in 2.2.2:
+New in 2.3.0:
+
+- **Repeating events**: `pippin calendar create/edit --repeat` takes the same rules as reminders, such as `weekly on mon,wed until 2027-06-30`, plus `for N times`. `calendar smart-create` understands "every Monday".
+- **New lists and folders**: `pippin reminders lists create` and `pippin notes folders create` make a list or folder, or return the one that already has that name.
+- **Replies stay in the thread**: `pippin mail reply` now shows up in the original conversation and goes out from the account that received the original.
+
+Also new in 2.2.2:
 
 - **Edits keep what you didn't name**: `pippin contacts edit --add-phone/--remove-phone` (and the email pair) changes one entry and keeps the rest. `pippin notes edit --body` refuses to delete a note's images or files unless you pass `--force`.
 - **Forwards carry attachments**: `pippin mail forward` sends the original's attachments, and `--attach` works again on macOS 27.
 - **Previews leave no drafts**: previewing a send, reply or forward no longer saves a copy in Drafts.
 
-New in 2.2.1:
+Also new in 2.2.1:
 
 - **Several calendar alerts**: `pippin calendar create/edit --alert` can be repeated, and `--alert none` clears them. An edit replaces the whole set, so pass every alert you want to keep.
 - **Note titles stay changed**: `pippin notes edit --title` now changes the note's first line, where Notes takes the title from.
 - **`pippin messages show --fields`** returns the message rows instead of empty data.
 
-New in 2.2.0:
+Also new in 2.2.0:
 
 - **The plugin folder**: `plugin/` carries the `pippin-cli` skill, the MCP launcher and per-harness manifests, so one folder installs Pippin into the nine supported harnesses (Claude Code and Cowork, Hermes, Codex and ChatGPT desktop, Gemini CLI, Antigravity, OpenClaw, OpenCode, Pi, T3 Code). See [docs/plugin.md](docs/plugin.md).
 - **Self-hosted marketplaces**: `.claude-plugin/marketplace.json` and `.agents/plugins/marketplace.json` make the repo a marketplace, so `claude plugin marketplace add mattwag05/pippin` and the Codex equivalent work without any directory.

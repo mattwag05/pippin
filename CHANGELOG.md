@@ -9,14 +9,13 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-20
+
 ### Added
 
 - [feat] Calendar events can repeat. `calendar create --repeat` and `calendar edit --repeat` (MCP `calendar_create` and `calendar_edit`: `repeat`) take the same rules as reminders, such as `weekly on mon,wed` or `every 2 weeks until 2027-06-30`, plus `for N times`. `--repeat none` stops a series. Changing the rule of a series needs `--span all`, or `--span future` with `--occurrence` to change it from one date on. `calendar smart-create` understands "every Monday" and similar phrases. Closes pippin-1rm7.
 - [feat] `reminders lists create <name>` and `notes folders create <name> [--folder <parent>]` (MCP `reminders_lists_create` and `notes_folders_create`) make a Reminders list or a Notes folder. If one with that name exists, the command returns it with `created: "false"` and makes nothing. Both take `--dry-run`. Closes pippin-plxk.
-
-### Changed
-
-- [feat] An event's `recurrence` field now gives the whole rule, such as `weekly on mon,wed for 5 times`. Before, it said only `weekly`. A rule Pippin cannot write reads as `custom (...)`.
+- [feat] The `recurrence` field of events and reminders now gives the whole rule, such as `weekly on mon,wed for 5 times`. Before, an event said only `weekly`, and a reminder with a repeat count read as `custom (...)`. A rule Pippin cannot write still reads as `custom (...)`.
 
 ### Fixed
 
@@ -1255,7 +1254,8 @@ Initial beta release. Single arm64 binary, human-readable text output, guided se
      so this is a stable end state, not a backlog item. Don't "fix" it by
      inventing links: check `git tag -l` for both endpoints first. -->
 
-[Unreleased]: https://github.com/mattwag05/pippin/compare/v2.2.2...HEAD
+[Unreleased]: https://github.com/mattwag05/pippin/compare/v2.3.0...HEAD
+[2.3.0]: https://github.com/mattwag05/pippin/compare/v2.2.2...v2.3.0
 [2.2.2]: https://github.com/mattwag05/pippin/compare/v2.2.1...v2.2.2
 [2.2.1]: https://github.com/mattwag05/pippin/compare/v2.2.0...v2.2.1
 [2.2.0]: https://github.com/mattwag05/pippin/compare/v2.1.1...v2.2.0
