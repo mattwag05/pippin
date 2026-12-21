@@ -9,6 +9,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- [fix] `messages list`, `messages search` and `messages show` (MCP `messages_list`, `messages_search`, `messages_show`) now give every row the same keys for a name: `display_name` on participants and conversations, `from_display_name` on messages, as `null` when the name is unknown. Before, a participant with no contact match had no `display_name` key at all, so a `messages list --fields all --limit 60` run gave 9 of 33 participant rows without it. The other nullable keys still omit nil. Closes pippin-gprw.
+
 ## [2.3.1] - 2026-12-20
 
 ### Fixed
