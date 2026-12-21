@@ -3,7 +3,7 @@ name: pippin-cli
 description: Use Pippin through MCP or its command-line interface for Apple mail, calendar, reminders, contacts, notes, memos, messages, audio, browser work, permissions, and diagnostics.
 platforms: [macos]
 metadata:
-  version: "2.3.0"
+  version: "2.3.1"
   "hermes.tags": "macos, mail, calendar, reminders, contacts, notes, messages"
 ---
 

@@ -9,6 +9,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.3.1] - 2026-12-20
+
 ### Fixed
 
 - [fix] `memos list` (MCP `memos_list`) no longer includes recordings in Voice Memos' Recently Deleted, so it matches the app's All Recordings. Before, they appeared as ordinary memos, and `isEvicted` was visible only with `--fields all`. `memos export --all`, `memos transcribe --all`, `summarize` and the `status` count skip them too; `memos info <id>` still finds one by its id. Closes pippin-m8ve.
@@ -1261,7 +1263,8 @@ Initial beta release. Single arm64 binary, human-readable text output, guided se
      so this is a stable end state, not a backlog item. Don't "fix" it by
      inventing links: check `git tag -l` for both endpoints first. -->
 
-[Unreleased]: https://github.com/mattwag05/pippin/compare/v2.3.0...HEAD
+[Unreleased]: https://github.com/mattwag05/pippin/compare/v2.3.1...HEAD
+[2.3.1]: https://github.com/mattwag05/pippin/compare/v2.3.0...v2.3.1
 [2.3.0]: https://github.com/mattwag05/pippin/compare/v2.2.2...v2.3.0
 [2.2.2]: https://github.com/mattwag05/pippin/compare/v2.2.1...v2.2.2
 [2.2.1]: https://github.com/mattwag05/pippin/compare/v2.2.0...v2.2.1

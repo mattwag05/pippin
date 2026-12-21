@@ -24,6 +24,13 @@
 
 ## What's new in 2.3
 
+New in 2.3.1:
+
+- **Recently Deleted stays out of `memos list`**: recordings in Voice Memos' Recently Deleted are no longer listed as ordinary memos, matching the app's All Recordings.
+- **`--alert none` clears a new event's default alert**: `calendar create --alert none` and `--alert 15m` replace the calendar's default alert instead of adding to it, as `calendar edit` already did.
+- **`calendar smart-create` stops copying the example**: weekdays, end dates, repeat counts and locations the description does not mention are dropped.
+- **An approval dialog that cannot open is not a denial**: remote sign-in gets `temporarily_unavailable` and the server log names the cause.
+
 New in 2.3.0:
 
 - **Repeating events**: `pippin calendar create/edit --repeat` takes the same rules as reminders, such as `weekly on mon,wed until 2027-06-30`, plus `for N times`. `calendar smart-create` understands "every Monday".
