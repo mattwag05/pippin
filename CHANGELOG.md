@@ -9,6 +9,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- [feat] Remote access for agents on your own network, such as Hermes on another machine: `pippin remote agent add|list|rotate|revoke` gives each agent its own token (kept on the Mac only as a hash, 90-day expiry by default). An agent sees only the tool groups you name (`--apps`) and is read-only unless you name the write tools it may call (`--allow-write`, never `batch`, `job_run` or `undo`); writes still pass the safety gate. The HTTP server accepts these tokens with `mcp-server --agent-tokens`, and `--no-oauth` turns OAuth sign-in and its Mac dialog off. `pippin remote setup --serve-port <port> --agents-only` publishes with private Tailscale Serve on that port instead of Funnel, refuses a port already in use or public, and turns off what an earlier setup published (Funnel or another Serve port); setup never publishes agent tokens with Funnel. An expired token gets `401` with `token expired`, and the server log names the agent but never a token.
+
 ## [2.3.1] - 2026-12-20
 
 ### Fixed

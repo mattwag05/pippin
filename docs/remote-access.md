@@ -61,6 +61,36 @@ Your Mac's data becomes reachable from the internet, so every layer assumes the 
 
 What it does not protect against: someone who can see your browser and type into your unlocked Mac, and a Claude account that is itself compromised. Revoke clients you no longer use.
 
+## Agents on your own network
+
+Agents that run on another machine in your tailnet, such as [Hermes](https://hermesagent.com) profiles, don't need a browser sign-in. Give each one its own token instead, and publish Pippin only to your tailnet with Tailscale Serve:
+
+```bash
+pippin remote setup --serve-port 8448 --agents-only
+pippin remote agent add agent-a --token-file /tmp/agent-a.token
+pippin remote agent add agent-b --apps calendar,reminders --allow-write reminders_create --token-file /tmp/agent-b.token
+```
+
+Move each token into your password manager and delete the file. Pippin keeps only a hash and shows the token once.
+
+- **Private.** `--serve-port` uses Tailscale Serve, so only devices in your tailnet reach `https://your-mac.your-tailnet.ts.net:8448/mcp`. Setup refuses a port that already serves something or is published with Funnel, turns off what an earlier setup published, and will not publish agent tokens with Funnel at all. The server then answers only requests addressed to that port. Who in the tailnet may reach the port is up to your tailnet's access rules.
+- **One token per agent.** Each agent sees only the tool groups in `--apps` (narrowed further by the server's own `--apps`) and is read-only unless you name write tools with `--allow-write`. `batch`, `job_run` and `undo` can run other commands, so they cannot be granted. Writes still go through the [safety gate](safety-model.md); its confirm token goes back to the same agent.
+- **No dialog.** `--agents-only` serves no OAuth sign-in, so nobody on the network can raise a dialog on the Mac, and OAuth tokens are refused.
+- **Expiry.** Tokens last 90 days (`--days` sets 1 to 365). An expired token gets `401` with `token expired`, and `remote.log` names the agent. `pippin remote agent rotate <name> --token-file <path>` issues a new one at once; the old one stops working.
+- **Revoke.** `pippin remote agent revoke <name>` cuts an agent off on its next request. `pippin remote disable` stops the server, turns Serve off and removes every token.
+
+A Hermes profile points at it in `config.yaml`, with the token in that profile's `.env`:
+
+```yaml
+mcp_servers:
+  pippin:
+    url: "https://your-mac.your-tailnet.ts.net:8448/mcp"
+    headers:
+      Authorization: "Bearer ${PIPPIN_TOKEN}"
+```
+
+The Mac must be awake and online. When it is not, calls fail with a connection error; Pippin has no queue and nothing runs later. Agents should treat a write whose answer never arrived as unknown and check before trying it again (Pippin's idempotency keys make a retried write safe).
+
 ## Another tunnel
 
 Funnel publishes a whole port. If port 443 on your Tailscale name already serves something (`tailscale serve status` shows it), `pippin remote setup` stops rather than publish that service too. Then use any HTTPS tunnel that forwards to `http://127.0.0.1:8790`, such as a [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/) on a domain you own, and pass its address:
@@ -79,4 +109,4 @@ Claude only connects on port 443, so the tunnel must serve the default HTTPS por
 pippin mcp-server --http 8790 --public-url https://your-mac.your-tailnet.ts.net
 ```
 
-Logs go to `~/.config/pippin/remote.log`. The server speaks MCP Streamable HTTP at `/mcp` (protocol versions 2025-03-26 through 2026-07-28; 2024-11-05 clients used the older HTTP+SSE transport, which it does not serve) and serves its OAuth metadata at `/.well-known/oauth-protected-resource` and `/.well-known/oauth-authorization-server`.
+With `--serve-port`, setup publishes with `tailscale serve --bg --https=<port>` instead and adds `--agent-tokens` (and `--no-oauth` with `--agents-only`). Logs go to `~/.config/pippin/remote.log`. The server speaks MCP Streamable HTTP at `/mcp` (protocol versions 2025-03-26 through 2026-07-28; 2024-11-05 clients used the older HTTP+SSE transport, which it does not serve) and serves its OAuth metadata at `/.well-known/oauth-protected-resource` and `/.well-known/oauth-authorization-server`.

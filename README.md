@@ -81,6 +81,7 @@ claude mcp add pippin -- pippin mcp-server --apps calendar,reminders
 | --- | --- |
 | Claude Code / any MCP CLI | `claude mcp add pippin -- pippin mcp-server --apps calendar,reminders` |
 | claude.ai, Claude Duet, cloud Cowork | `pippin remote setup` (over Tailscale Funnel), or `pippin mcp-server --http` behind an HTTPS tunnel of your own; then add the URL as a custom connector ([remote access](docs/remote-access.md)) |
+| Agents on another machine in your tailnet (for example Hermes) | `pippin remote setup --serve-port 8448 --agents-only` (private Tailscale Serve) and a token per agent from `pippin remote agent add` ([details](docs/remote-access.md#agents-on-your-own-network)) |
 | Claude Desktop | download `pippin-<version>.mcpb` from the latest release and double-click it ([details](docs/mcp-server.md#claude-desktop-extension)) |
 
 Any MCP client works; the JSON form is in [docs/agent-integration.md](docs/agent-integration.md#60-second-setup). `--apps` exposes only the tool groups you name, which keeps the tool list small: scoped to one app it costs 1.4k to 6.1k tokens per turn instead of 22.6k for all of them ([measured](docs/competitive/results.md#agent-ergonomics)). Then ask your agent "what's on my calendar tomorrow?".

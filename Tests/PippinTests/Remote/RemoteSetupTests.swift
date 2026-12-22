@@ -101,4 +101,66 @@ final class RemoteSetupTests: XCTestCase {
         XCTAssertNil(remote.loaded())
         XCTAssertFalse(calls.log.contains { $0.contains("off") }, "setup did not turn Funnel on, so disable must not turn it off")
     }
+
+    // MARK: Private Tailscale Serve for agents
+
+    func testServeSetupPublishesOnlyTheChosenPrivatePort() throws {
+        let calls = Calls()
+        let remote = setup(calls)
+        let status = try remote.setup(port: 8790, publicURL: nil, writes: false, apps: nil, servePort: 8448,
+                                      agentTokens: true, noOAuth: true, pippinPath: "/x/pippin")
+        XCTAssertEqual(status.url, "https://mac.example.ts.net:8448/mcp")
+        XCTAssertEqual(status.tunnel, "tailscale-serve")
+        XCTAssertTrue(status.agentTokens)
+        XCTAssertFalse(status.oauth)
+        XCTAssertFalse(calls.log.contains { $0.contains("funnel") }, "Serve setup must never touch Funnel")
+        let serve = try XCTUnwrap(calls.log.first { $0.contains("--bg") })
+        XCTAssertEqual(Array(serve.dropFirst()), ["serve", "--bg", "--https=8448", "http://127.0.0.1:8790"])
+        let args = try XCTUnwrap(remote.loaded()?["ProgramArguments"] as? [String])
+        XCTAssertEqual(args, ["/x/pippin", "mcp-server", "--http", "8790", "--public-url", "https://mac.example.ts.net:8448",
+                              "--agent-tokens", "--no-oauth"])
+
+        let shown = try remote.status(clients: 0)
+        XCTAssertEqual(shown.tunnel, "tailscale-serve")
+        XCTAssertFalse(shown.oauth)
+
+        try remote.disable()
+        let off = try XCTUnwrap(calls.log.last { $0.contains("off") })
+        XCTAssertEqual(Array(off.dropFirst()), ["serve", "--https=8448", "off"])
+    }
+
+    func testServeSetupRefusesAPortInUseOrPublic() throws {
+        let busy = #"{"Web":{"mac.example.ts.net:8443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:3000"}}}}}"#
+        let funnel = #"{"AllowFunnel":{"mac.example.ts.net:8448":true},"Web":{"mac.example.ts.net:8448":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:8790"}}}}}"#
+        let tcp = #"{"TCP":{"8448":{"TCPForward":"127.0.0.1:22"}}}"#
+        for (serve, port) in [(busy, 8443), (funnel, 8448), (tcp, 8448)] {
+            let calls = Calls()
+            let remote = setup(calls, serve: serve)
+            XCTAssertThrowsError(try remote.setup(port: 8790, publicURL: nil, writes: false, apps: nil, servePort: port,
+                                                  agentTokens: true, noOAuth: true, pippinPath: "/x/pippin")) { error in
+                guard case RemoteSetupError.servePortBusy = error else { return XCTFail("\(error)") }
+            }
+            XCTAssertFalse(calls.log.contains { $0.contains("--bg") }, "nothing may be published")
+            XCTAssertFalse(FileManager.default.fileExists(atPath: remote.plistPath))
+        }
+        // Switching takes the old address down: Funnel to Serve, and one Serve port to another.
+        let switching = Calls()
+        let remote = setup(switching)
+        _ = try remote.setup(port: 8790, publicURL: nil, writes: false, apps: nil, pippinPath: "/x/pippin")
+        _ = try remote.setup(port: 8790, publicURL: nil, writes: false, apps: nil, servePort: 8448,
+                             agentTokens: true, noOAuth: true, pippinPath: "/x/pippin")
+        XCTAssertTrue(switching.log.contains { Array($0.dropFirst()) == ["funnel", "--https=443", "off"] })
+        _ = try remote.setup(port: 8790, publicURL: nil, writes: false, apps: nil, servePort: 8449,
+                             agentTokens: true, noOAuth: true, pippinPath: "/x/pippin")
+        XCTAssertTrue(switching.log.contains { Array($0.dropFirst()) == ["serve", "--https=8448", "off"] })
+        let offs = switching.log.filter { $0.contains("off") }.count
+        _ = try remote.setup(port: 8790, publicURL: nil, writes: false, apps: nil, servePort: 8449,
+                             agentTokens: true, noOAuth: true, pippinPath: "/x/pippin")
+        XCTAssertEqual(switching.log.filter { $0.contains("off") }.count, offs, "re-running the same setup turns nothing off")
+
+        // Another port being busy is fine.
+        let calls = Calls()
+        XCTAssertNoThrow(try setup(calls, serve: busy).setup(port: 8790, publicURL: nil, writes: false, apps: nil, servePort: 8448,
+                                                             agentTokens: true, pippinPath: "/x/pippin"))
+    }
 }

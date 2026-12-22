@@ -65,12 +65,19 @@ actor RemoteHandler {
     /// Shows the dialog and returns the person's answer.
     typealias Approver = @Sendable (ApprovalPrompt) async -> ApprovalAnswer
     typealias Dispatch = @Sendable (JSONRPCRequest) async -> JSONRPCResponse?
+    /// Runs a request for an agent that presented its own token, under its grant.
+    typealias AgentDispatch = @Sendable (JSONRPCRequest, AgentAccess) async -> JSONRPCResponse?
 
     let issuer: String
     let resource: String
     let allowsWrites: Bool
     let clientHosts: [String]?
+    /// False serves no OAuth endpoints at all: only agent tokens get in, and
+    /// nobody on the network can raise a sign-in dialog on this Mac.
+    let oauthEnabled: Bool
     private let store: RemoteGrantStore
+    private let agents: AgentTokenStore?
+    private let agentDispatch: AgentDispatch?
     private let fetchClient: ClientMetadataFetcher.Fetch
     private let approve: Approver
     private let dispatch: Dispatch
@@ -120,6 +127,9 @@ actor RemoteHandler {
         allowsWrites: Bool,
         clientHosts: [String]? = RemoteHandler.defaultClientHosts,
         store: RemoteGrantStore,
+        oauthEnabled: Bool = true,
+        agents: AgentTokenStore? = nil,
+        agentDispatch: AgentDispatch? = nil,
         fetchClient: @escaping ClientMetadataFetcher.Fetch = ClientMetadataFetcher.live,
         approve: @escaping Approver,
         dispatch: @escaping Dispatch,
@@ -131,6 +141,9 @@ actor RemoteHandler {
         self.allowsWrites = allowsWrites
         self.clientHosts = clientHosts
         self.store = store
+        self.oauthEnabled = oauthEnabled
+        self.agents = agentDispatch == nil ? nil : agents
+        self.agentDispatch = agentDispatch
         self.fetchClient = fetchClient
         self.approve = approve
         self.dispatch = dispatch
@@ -141,9 +154,11 @@ actor RemoteHandler {
     func handle(_ request: HTTPRequest) async -> HTTPResponse {
         // Only the tunnel's public name reaches this server legitimately; a web
         // page aiming at 127.0.0.1 or a rebound DNS name carries another Host.
-        if let host = request.headers["host"], host != URLComponents(string: issuer)?.host,
-           host != URLComponents(string: issuer).map({ "\($0.host ?? ""):\($0.port ?? 0)" }) {
+        if let host = request.headers["host"], !Self.hostMatches(host, issuer: issuer) {
             return HTTPResponse(status: 421)
+        }
+        if !oauthEnabled, request.path != "/mcp" {
+            return HTTPResponse(status: 404)
         }
         switch (request.method, request.path) {
         case ("GET", "/.well-known/oauth-protected-resource"), ("GET", "/.well-known/oauth-protected-resource/mcp"):
@@ -350,10 +365,34 @@ actor RemoteHandler {
         }
         let auth = request.headers["authorization"]
         let presented = auth.flatMap { $0.lowercased().hasPrefix("bearer ") ? String($0.dropFirst(7)).trimmingCharacters(in: .whitespaces) : nil }
-        guard let presented, store.authorize(accessToken: presented, resource: resource, now: now()) != nil else {
-            let error = auth == nil ? "" : ", error=\"invalid_token\""
-            let challenge = "Bearer resource_metadata=\"\(issuer)/.well-known/oauth-protected-resource/mcp\", scope=\"pippin\"\(error)"
-            return .json(401, ["error": "invalid_token"], headers: ["WWW-Authenticate": challenge])
+        func unauthorized(_ description: String? = nil) -> HTTPResponse {
+            var params: [String] = []
+            if oauthEnabled {
+                params += ["resource_metadata=\"\(issuer)/.well-known/oauth-protected-resource/mcp\"", "scope=\"pippin\""]
+            }
+            if auth != nil { params.append("error=\"invalid_token\"") }
+            if let description { params.append("error_description=\"\(description)\"") }
+            var body: [String: Any] = ["error": "invalid_token"]
+            if let description { body["error_description"] = description }
+            let challenge = params.isEmpty ? "Bearer" : "Bearer " + params.joined(separator: ", ")
+            return .json(401, body, headers: ["WWW-Authenticate": challenge])
+        }
+        var agent: AgentAccess?
+        if let presented, presented.hasPrefix(AgentTokenStore.tokenPrefix), let agents {
+            switch agents.authorize(token: presented, now: now()) {
+            case let .success(access):
+                agent = access
+            case let .failure(.expired(name)):
+                log("agent \(name): token expired; run `pippin remote agent rotate \(name)`")
+                return unauthorized("token expired")
+            case .failure(.unknown):
+                log("agent token not recognized (revoked, rotated or never issued)")
+                return unauthorized()
+            }
+        } else {
+            guard oauthEnabled, let presented, store.authorize(accessToken: presented, resource: resource, now: now()) != nil else {
+                return unauthorized()
+            }
         }
 
         guard let rpc = try? JSONDecoder().decode(JSONRPCRequest.self, from: request.body) else {
@@ -379,7 +418,17 @@ actor RemoteHandler {
             }
         }
 
-        guard let response = await dispatch(rpc) else { return HTTPResponse(status: 202) }
+        let answered: JSONRPCResponse?
+        if let agent, let agentDispatch {
+            // Both come from the client: keep them to one short, plain line.
+            let plain: (String) -> String = { String($0.filter { $0.isASCII && ($0.isLetter || $0.isNumber || "_/".contains($0)) }.prefix(64)) }
+            let tool = rpc.method == "tools/call" ? rpc.params?["name"]?.stringValue.map { " " + plain($0) } ?? "" : ""
+            log("agent \(agent.name): \(plain(rpc.method))\(tool)")
+            answered = await agentDispatch(rpc, agent)
+        } else {
+            answered = await dispatch(rpc)
+        }
+        guard let response = answered else { return HTTPResponse(status: 202) }
         let body = (try? JSONEncoder().encode(response)) ?? Data()
         let unknownMethod = response.error?.code == JSONRPCError.methodNotFound && headerVersion == mcpSupportedVersions[0]
         return HTTPResponse(status: unknownMethod ? 404 : 200, headers: ["Content-Type": "application/json", "Cache-Control": "no-store"], body: body)
@@ -391,6 +440,15 @@ actor RemoteHandler {
     }
 
     // MARK: Helpers
+
+    /// A public URL with a port (a private Serve port) accepts only `host:port`,
+    /// so a request that arrived on the same name's port 443 (a Funnel left on,
+    /// say) is refused. Without a port, the bare host or `host:443` is accepted.
+    static func hostMatches(_ header: String, issuer: String) -> Bool {
+        guard let url = URLComponents(string: issuer), let host = url.host else { return false }
+        if let port = url.port { return header == "\(host):\(port)" }
+        return header == host || header == "\(host):443"
+    }
 
     private func matchesResource(_ asked: String) -> Bool {
         let trimmed = asked.hasSuffix("/") ? String(asked.dropLast()) : asked

@@ -44,6 +44,12 @@ public struct McpServerCommand: AsyncParsableCommand {
     @Option(name: .long, help: "With --http, hosts whose OAuth client metadata documents may sign in, comma-separated, or `*` for any. Default: claude.ai,claude.com.")
     public var clientHosts: String?
 
+    @Flag(name: .long, help: "With --http, also accept agent tokens from `pippin remote agent add`. Each agent gets only its own tool groups and named write tools.")
+    public var agentTokens: Bool = false
+
+    @Flag(name: .long, help: "With --http and --agent-tokens, serve no OAuth sign-in at all, so nobody can raise a sign-in dialog on this Mac.")
+    public var noOauth: Bool = false
+
     public init() {}
 
     /// The groups named by `--apps`, or nil for every tool.
@@ -66,8 +72,14 @@ public struct McpServerCommand: AsyncParsableCommand {
             else {
                 throw ValidationError("--http needs --public-url: an https:// origin with no path (http://127.0.0.1 is accepted for local testing).")
             }
-        } else if publicUrl != nil || allowWrites || clientHosts != nil {
-            throw ValidationError("--public-url, --allow-writes and --client-hosts only apply with --http.")
+            if noOauth {
+                guard agentTokens else { throw ValidationError("--no-oauth needs --agent-tokens, or nothing could connect.") }
+                guard !allowWrites, clientHosts == nil else {
+                    throw ValidationError("--allow-writes and --client-hosts apply to OAuth clients; with --no-oauth, grant writes per agent with `pippin remote agent add --allow-write`.")
+                }
+            }
+        } else if publicUrl != nil || allowWrites || clientHosts != nil || agentTokens || noOauth {
+            throw ValidationError("--public-url, --allow-writes, --client-hosts, --agent-tokens and --no-oauth only apply with --http.")
         }
     }
 
@@ -132,6 +144,9 @@ public struct McpServerCommand: AsyncParsableCommand {
                 : clientHosts.map { $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) } }
                 ?? RemoteHandler.defaultClientHosts,
             store: RemoteGrantStore(),
+            oauthEnabled: !noOauth,
+            agents: agentTokens ? AgentTokenStore() : nil,
+            agentDispatch: agentTokens ? Self.agentDispatch(pippinPath: pippinPath, apps: apps) : nil,
             approve: MacApprover.live,
             dispatch: { request in
                 await MCPDispatcher.handle(request, pippinPath: pippinPath, apps: apps, readOnly: readOnly)
@@ -144,11 +159,29 @@ public struct McpServerCommand: AsyncParsableCommand {
         }
         try await listener.start()
         let count = MCPDispatcher.exposed(MCPToolRegistry.tools, apps: apps, readOnly: readOnly).count
-        MCPStdioWriter.log("pippin mcp-server listening on 127.0.0.1:\(port) for \(handler.resource) (\(count) tools, \(readOnly ? "read-only" : "read-write"), binary: \(pippinPath))")
+        let auth = [noOauth ? nil : "OAuth", agentTokens ? "agent tokens" : nil].compactMap { $0 }.joined(separator: " + ")
+        MCPStdioWriter.log("pippin mcp-server listening on 127.0.0.1:\(port) for \(handler.resource) (\(count) tools, \(readOnly ? "read-only" : "read-write") for OAuth clients, auth: \(auth), binary: \(pippinPath))")
         // Serve until killed; launchd restarts it.
         while true {
             try await Task.sleep(nanoseconds: 3_600_000_000_000)
         }
+    }
+
+    /// An agent sees the server's tool groups narrowed to its own, is otherwise
+    /// read-only, and may call only the write tools it was granted by name.
+    static func agentDispatch(pippinPath: String, apps: Set<String>?) -> RemoteHandler.AgentDispatch {
+        { request, agent in
+            await MCPDispatcher.handle(
+                request, pippinPath: pippinPath, apps: agentGroups(server: apps, agent: agent.apps),
+                readOnly: true, writeAllowlist: agent.writeTools
+            )
+        }
+    }
+
+    static func agentGroups(server: Set<String>?, agent: Set<String>?) -> Set<String>? {
+        guard let server else { return agent }
+        guard let agent else { return server }
+        return server.intersection(agent)
     }
 
     private func sendParseError(id: JSONRPCID, message: String) {

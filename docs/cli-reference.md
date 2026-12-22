@@ -98,7 +98,11 @@ Not listed here: `audio` and `browser` (registered only with `PIPPIN_EXPERIMENTA
 | `pippin remote status` | Show the remote URL, whether the server runs, and how many clients are connected. |
 | `pippin remote list` | List remote clients you approved. |
 | `pippin remote revoke` | Disconnect a remote client; it must sign in and be approved again. |
-| `pippin remote disable` | Stop the server, turn off Funnel if setup turned it on, and disconnect every client. |
+| `pippin remote disable` | Stop the server, turn off Funnel or Serve if setup turned it on, and disconnect every client and agent. |
+| `pippin remote agent add` | Issue a token for a new agent. |
+| `pippin remote agent list` | List agents with tokens, their grants and expiry dates. |
+| `pippin remote agent rotate` | Replace an agent's token. The old one stops working at once. |
+| `pippin remote agent revoke` | Remove an agent's token. Its next request is refused. |
 | `pippin batch` | Execute multiple Pippin commands concurrently from a JSON array. |
 | `pippin job run` | Fork a detached Pippin sub-command; returns a job_id immediately. |
 | `pippin job schedule` | Run a Pippin command on a recurring schedule (a LaunchAgent that starts `job run`). |
