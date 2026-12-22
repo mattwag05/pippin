@@ -9,6 +9,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- [fix] Calendar events now return every alarm in `alerts`, one typed object each: `type` is `relative`, `absolute` or `location`, with `offsetSeconds` (signed seconds from the start; negative is before, zero at the start, positive after), `date` for an absolute alarm, `proximity` (`enter` or `leave`) for a location alarm, and a `display` string. Before, `alerts` was an array of English strings, so an agent could not round-trip it, and only relative alarms before the start survived: alarms at the start, after the start, at an absolute date and at a location vanished. Display now reads `at event time` for zero and names every unit (`1 hour 30 minutes before`, not `1 hour before`). Closes pippin-0atj.
+
 ## [2.3.1] - 2026-12-20
 
 ### Fixed
