@@ -166,13 +166,17 @@ final class CalendarModelsTests: XCTestCase {
             startDate: "2026-03-07T09:00:00Z",
             endDate: "2026-03-07T09:30:00Z",
             isAllDay: false,
-            alerts: ["15 minutes before", "1 hour before"]
+            alerts: [
+                CalendarAlert(type: "relative", offsetSeconds: -900, display: "15 minutes before"),
+                CalendarAlert(type: "relative", offsetSeconds: -3600, display: "1 hour before"),
+            ]
         )
         let data = try JSONEncoder().encode(event)
         let decoded = try JSONDecoder().decode(CalendarEvent.self, from: data)
         XCTAssertEqual(decoded.alerts?.count, 2)
-        XCTAssertEqual(decoded.alerts?.first, "15 minutes before")
-        XCTAssertEqual(decoded.alerts?.last, "1 hour before")
+        XCTAssertEqual(decoded.alerts?.first?.type, "relative")
+        XCTAssertEqual(decoded.alerts?.first?.offsetSeconds, -900)
+        XCTAssertEqual(decoded.alerts?.last?.display, "1 hour before")
     }
 
     func testCalendarEventAlertsNilByDefault() throws {

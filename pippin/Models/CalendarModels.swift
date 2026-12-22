@@ -34,7 +34,7 @@ public struct CalendarEvent: Codable, Sendable {
     public let attendees: [Attendee]?
     public let recurrence: String?
     public let status: String
-    public let alerts: [String]?
+    public let alerts: [CalendarAlert]?
     /// Whether the event belongs to a recurring series. Every occurrence of a
     /// series shares `id`, so edit/delete also need `occurrenceDate`.
     public let isRecurring: Bool?
@@ -56,7 +56,7 @@ public struct CalendarEvent: Codable, Sendable {
         attendees: [Attendee]? = nil,
         recurrence: String? = nil,
         status: String = "none",
-        alerts: [String]? = nil,
+        alerts: [CalendarAlert]? = nil,
         isRecurring: Bool? = nil,
         occurrenceDate: String? = nil
     ) {
@@ -76,6 +76,35 @@ public struct CalendarEvent: Codable, Sendable {
         self.alerts = alerts
         self.isRecurring = isRecurring
         self.occurrenceDate = occurrenceDate
+    }
+}
+
+/// One alert on a calendar event, in a form an agent can round-trip.
+/// `type` is `relative`, `absolute` or `location`.
+public struct CalendarAlert: Codable, Sendable {
+    public let type: String
+    /// `relative`: signed seconds from the event start; negative fires before,
+    /// zero at the start, positive after. Absent for absolute alerts.
+    public let offsetSeconds: Int?
+    /// `absolute`: ISO 8601 date and time the alert fires.
+    public let date: String?
+    /// `location`: `enter` or `leave` the alarm's structured location.
+    public let proximity: String?
+    /// Human-readable summary for display only.
+    public let display: String
+
+    public init(
+        type: String,
+        offsetSeconds: Int? = nil,
+        date: String? = nil,
+        proximity: String? = nil,
+        display: String
+    ) {
+        self.type = type
+        self.offsetSeconds = offsetSeconds
+        self.date = date
+        self.proximity = proximity
+        self.display = display
     }
 }
 

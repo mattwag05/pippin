@@ -7,7 +7,28 @@
           "properties" : {
             "alerts" : {
               "items" : {
-                "type" : "string"
+                "properties" : {
+                  "date" : {
+                    "type" : "string"
+                  },
+                  "display" : {
+                    "type" : "string"
+                  },
+                  "offsetSeconds" : {
+                    "type" : "integer"
+                  },
+                  "proximity" : {
+                    "type" : "string"
+                  },
+                  "type" : {
+                    "type" : "string"
+                  }
+                },
+                "required" : [
+                  "display",
+                  "type"
+                ],
+                "type" : "object"
               },
               "type" : "array"
             },

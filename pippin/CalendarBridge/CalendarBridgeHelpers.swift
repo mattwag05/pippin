@@ -109,17 +109,57 @@ func parseAlertDuration(_ s: String) -> TimeInterval? {
     }
 }
 
-/// Format an alert offset (positive seconds before event) as a human-readable string.
+/// Format an alert offset for display: positive seconds fire before the
+/// event start, zero fires at the start, negative fires after.
 func formatAlertOffset(_ seconds: TimeInterval) -> String {
-    if seconds < 3600 {
-        let mins = Int(seconds / 60)
-        return "\(mins) minute\(mins == 1 ? "" : "s") before"
-    } else if seconds < 86400 {
-        let hours = Int(seconds / 3600)
-        return "\(hours) hour\(hours == 1 ? "" : "s") before"
-    } else {
-        let days = Int(seconds / 86400)
-        return "\(days) day\(days == 1 ? "" : "s") before"
+    if seconds == 0 { return "at event time" }
+    let direction = seconds < 0 ? "after" : "before"
+    var rest = Int(abs(seconds))
+    var parts: [String] = []
+    for (unit, name) in [(86400, "day"), (3600, "hour"), (60, "minute"), (1, "second")] {
+        let count = rest / unit
+        if count > 0 {
+            parts.append("\(count) \(name)\(count == 1 ? "" : "s")")
+            rest -= count * unit
+        }
+    }
+    return "\(parts.joined(separator: " ")) \(direction)"
+}
+
+/// Turn an event's alarms into the wire shape: one typed object per alarm,
+/// relative, absolute date and location alarms all kept. Nil when there are
+/// no alarms so the key is omitted.
+func mapCalendarAlerts(_ alarms: [EKAlarm]?) -> [CalendarAlert]? {
+    guard let alarms, !alarms.isEmpty else { return nil }
+    return alarms.map { alarm in
+        if let date = alarm.absoluteDate {
+            return CalendarAlert(
+                type: "absolute",
+                date: formatEventDate(date),
+                display: formatEventDate(date)
+            )
+        }
+        if alarm.structuredLocation != nil {
+            let proximity: String
+            switch alarm.proximity {
+            case .enter: proximity = "enter"
+            case .leave: proximity = "leave"
+            default: proximity = "none"
+            }
+            let place = alarm.structuredLocation?.title ?? "location"
+            let verb = proximity == "leave" ? "on departure from" : "on arrival at"
+            return CalendarAlert(
+                type: "location",
+                offsetSeconds: alarm.relativeOffset != 0 ? Int(alarm.relativeOffset) : nil,
+                proximity: proximity,
+                display: "\(verb) \(place)"
+            )
+        }
+        return CalendarAlert(
+            type: "relative",
+            offsetSeconds: Int(alarm.relativeOffset),
+            display: formatAlertOffset(-alarm.relativeOffset)
+        )
     }
 }
 
