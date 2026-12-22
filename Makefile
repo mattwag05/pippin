@@ -55,6 +55,7 @@ ci:
 	python3 scripts/check-version-sync.py --self-test
 	python3 scripts/check-version-sync.py
 	bash scripts/test-pre-commit.sh
+	zsh scripts/e2e-smoke.sh --self-test
 
 # Full CI gate run inside an isolated, ephemeral macOS VM (Tart + Cirrus Xcode
 # image) — local parity with the macos-15 GitHub runner, zero hosted minutes,

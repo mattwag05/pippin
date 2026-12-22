@@ -792,6 +792,7 @@ extension MailBridge {
         let safeBcc = jsStringArray(bcc)
         let safeFrom = jsEscapeOptional(accountName)
         let safeAttachPaths = jsStringArray(attachmentPaths)
+        let originalAccount = original.map { "'\(jsEscape($0.account))'" } ?? "null"
 
         return """
         var mail = Application('Mail');
@@ -879,15 +880,27 @@ extension MailBridge {
             msg.send();
         }
 
-        JSON.stringify({
-            success: true,
-            action: 'send',
-            details: {
-                to: toAddrs.join(', '),
-                subject: '\(safeSubject)',
-                dryRun: String(isDryRun)
-            }
-        });
+        var details = {
+            to: toAddrs.join(', '),
+            subject: '\(safeSubject)',
+            dryRun: String(isDryRun)
+        };
+        // So a preview shows what --confirm will do (pippin-cr2j): the account
+        // it goes out from and, for a reply, the message it threads under.
+        // Without --from a reply goes out from the account that received the
+        // original; a plain send leaves the choice to Mail.
+        var fromAccount = fromAcct !== null ? fromAcct : \(originalAccount);
+        if (fromAccount !== null) { details.fromAccount = fromAccount; }
+        if (sender !== null) { details.sender = String(sender); }
+        if (original !== null) {
+            details.threaded = 'true';
+            try {
+                var inReplyTo = original.messageId();
+                if (inReplyTo) { details.inReplyTo = String(inReplyTo); }
+            } catch (e) {}
+        }
+
+        JSON.stringify({success: true, action: 'send', details: details});
         """
     }
 

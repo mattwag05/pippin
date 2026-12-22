@@ -13,6 +13,12 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 - [feat] Remote access for agents on your own network, such as Hermes on another machine: `pippin remote agent add|list|rotate|revoke` gives each agent its own token (kept on the Mac only as a hash, 90-day expiry by default). An agent sees only the tool groups you name (`--apps`) and is read-only unless you name the write tools it may call (`--allow-write`, never `batch`, `job_run` or `undo`); writes still pass the safety gate. The HTTP server accepts these tokens with `mcp-server --agent-tokens`, and `--no-oauth` turns OAuth sign-in and its Mac dialog off. `pippin remote setup --serve-port <port> --agents-only` publishes with private Tailscale Serve on that port instead of Funnel, refuses a port already in use or public, and turns off what an earlier setup published (Funnel or another Serve port); setup never publishes agent tokens with Funnel. An expired token gets `401` with `token expired`, and the server log names the agent but never a token.
 
+### Fixed
+
+- [fix] `mail send`, `reply` and `forward` (MCP `mail_send`, `mail_reply`, `mail_forward`) with an unknown `--from` now fail with `account_not_found` (exit 3), naming the real accounts, as `--account` does on `mail list`. Before, they failed with `script_failed` (exit 5) and a raw `MAILBRIDGE_ERR_ACCT_NOT_FOUND` error. The account is checked before anything else, so a forward no longer saves the original's attachments first. Closes pippin-ce2x.
+- [fix] The result of `mail reply`, its preview included, now says how the reply will go out: `fromAccount` (the `--from` account, or else the account that received the original), `sender` (the address, when `--from` chose it), `threaded: "true"` and `inReplyTo` (the original's Message-ID). `mail send` and `mail forward` show `fromAccount` and `sender` when `--from` is given. `action` is still `send`. Closes pippin-cr2j.
+- [fix] `make e2e`: the raw `osascript` steps (the Notes attachment note under `E2E_RW=1`, and the count of Mail's outgoing messages) give up after 20 seconds and skip, instead of waiting forever on a macOS Automation prompt for the terminal app. `make ci` checks the time limit with `scripts/e2e-smoke.sh --self-test`. Closes pippin-45g4.
+
 ## [2.3.1] - 2026-12-20
 
 ### Fixed

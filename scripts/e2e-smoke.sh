@@ -81,6 +81,25 @@ print('PASS')
   esac
 }
 
+# capped <seconds> <command...>: for raw osascript run from this terminal,
+# which macOS attributes to the terminal app. Where that app lacks Automation
+# access, macOS shows a prompt and the call blocks until someone answers it.
+# macOS has no timeout(1); perl's alarm survives the exec. Exit 142 (SIGALRM)
+# means the command was cut off (pippin-45g4).
+capped() { local secs="$1"; shift; perl -e 'alarm shift; exec @ARGV' "$secs" "$@"; }
+
+# --self-test checks capped and nothing else (no app is touched); make ci runs it.
+if [[ "${1:-}" == "--self-test" ]]; then
+  capped 1 sleep 5; rc=$?
+  [[ $rc -eq 142 ]] || { echo "e2e-smoke self-test: capped 1 sleep 5 exited $rc, wanted 142"; exit 1; }
+  out="$(capped 5 echo ok)"; rc=$?
+  [[ $rc -eq 0 && "$out" == ok ]] || { echo "e2e-smoke self-test: capped 5 echo exited $rc with '$out'"; exit 1; }
+  out="$(printf note-id | capped 5 cat)"
+  [[ "$out" == note-id ]] || { echo "e2e-smoke self-test: stdin did not reach the command: '$out'"; exit 1; }
+  echo "e2e-smoke self-test: capped ok"
+  exit 0
+fi
+
 echo "e2e smoke: $BIN ($("$BIN" --version 2>/dev/null))"
 
 # --- Calendar / Reminders / Contacts (EventKit + CNContactStore, in-process MCP set)
@@ -117,7 +136,7 @@ run "mail search date-bounded body scan returns (#23)" "isinstance(d['data'], (l
   -- mail search "the" --body --after 2026-07-01 --limit 3
 # pippin-dbr6: Mail saves every outgoing message it is given to Drafts, so a
 # preview must not make one.
-outgoing() { osascript -l JavaScript -e 'Application("Mail").outgoingMessages.length' 2>/dev/null; }
+outgoing() { capped 20 osascript -l JavaScript -e 'Application("Mail").outgoingMessages.length' 2>/dev/null; }
 OUT_BEFORE="$(outgoing)"
 run "mail send preview is a dry run" "d['data']['details']['dryRun'] == 'true'" \
   -- mail send --to nobody@example.com --subject pippin-e2e-preview --body x
@@ -659,7 +678,9 @@ if [[ $RW -eq 1 ]]; then
   # pippin-ujfj: Notes deletes images and files from any note whose body is
   # written, so an append must be refused and leave the attachment in place.
   ATT_FILE="$(mktemp -t pippin-e2e-attachment)"; echo e2e > "$ATT_FILE"
-  ATT_NOTE="$(osascript - "$ATT_FILE" 2>/dev/null <<'APPLESCRIPT'
+  # Raw osascript, so it needs this terminal's Automation access to Notes:
+  # capped, so a prompt nobody answers skips the check instead of hanging the run.
+  ATT_NOTE="$(capped 20 osascript - "$ATT_FILE" 2>/dev/null <<'APPLESCRIPT'
 on run argv
   tell application "Notes"
     set n to make new note with properties {body:"<div>pippin-e2e-attachment</div><div>line</div>"}
@@ -669,7 +690,7 @@ on run argv
   end tell
 end run
 APPLESCRIPT
-)"
+)"; ATT_RC=$?
   if [[ -n "$ATT_NOTE" ]]; then
     run "notes edit --dry-run counts the attachment it would lose (pippin-ujfj)" "d['data']['attachmentsLost'] == 1" \
       -- notes edit "$ATT_NOTE" --append --body tail --dry-run
@@ -678,6 +699,8 @@ APPLESCRIPT
     run "refused notes edit left the attachment (pippin-ujfj)" "d['data']['attachmentsLost'] == 1" \
       -- notes edit "$ATT_NOTE" --append --body tail --dry-run
     "$BIN" notes delete "$ATT_NOTE" --force --format agent >/dev/null 2>&1
+  elif [[ $ATT_RC -eq 142 ]]; then
+    SKIP=$((SKIP+1)); echo "  SKIP  notes attachment guard (osascript to Notes gave no answer in 20 s: this terminal likely needs Automation access to Notes, see CONTRIBUTING; check Notes for a leftover pippin-e2e-attachment note)"
   else
     SKIP=$((SKIP+1)); echo "  SKIP  notes attachment guard (could not make a note with an attachment)"
   fi

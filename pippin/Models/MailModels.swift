@@ -37,6 +37,9 @@ public enum MailBridgeError: LocalizedError, Sendable {
         case .messageNotFound:
             return "Message not found. The id may be stale — re-run `pippin mail list` or `mail search` to get current ids."
         case let .accountNotFound(name, available):
+            guard !available.isEmpty else {
+                return "Mail account not found: '\(name)'. Run `pippin mail accounts` to see the account names."
+            }
             return "Mail account not found: '\(name)'. Available accounts: \(available.joined(separator: ", "))."
         case .searchIncomplete:
             return "Mail search timed out before examining a complete result set. Narrow with --account, --mailbox, --after, or --before and retry."

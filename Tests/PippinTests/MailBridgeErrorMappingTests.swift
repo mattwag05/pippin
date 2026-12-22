@@ -37,6 +37,51 @@ final class MailBridgeErrorMappingTests: XCTestCase {
         assertScriptFailed("execution error: Error: Error: MAILBRIDGE_ERR_ACCT_NOT_FOUND (-2700)")
     }
 
+    // MARK: - Unknown --from on send/reply/forward (pippin-ce2x)
+
+    private let acctRefusal = MailBridgeError.scriptFailed(
+        "execution error: Error: Error: MAILBRIDGE_ERR_ACCT_NOT_FOUND (-2700)"
+    )
+
+    func testSendScriptRefusingTheAccountIsTypedWithTheRealNames() throws {
+        let error = MailBridge.unknownSenderError(acctRefusal, from: "no-such-account") { ["iCloud", "Work"] }
+        guard case let MailBridgeError.accountNotFound(name, available) = error else {
+            return XCTFail("Expected .accountNotFound, got \(error)")
+        }
+        XCTAssertEqual(name, "no-such-account")
+        XCTAssertEqual(available, ["iCloud", "Work"])
+        XCTAssertEqual(agentErrorCode(for: error), "account_not_found")
+        XCTAssertEqual(PippinExitCode.from(error), 3)
+        let desc = try XCTUnwrap((error as? MailBridgeError)?.errorDescription)
+        XCTAssertFalse(desc.contains("MAILBRIDGE_ERR"), "raw JXA signature leaked: \(desc)")
+    }
+
+    func testOtherSendFailuresAreLeftAsTheyAre() {
+        var asked = false
+        let names = { asked = true; return ["iCloud"] }
+        for error in [
+            MailBridgeError.scriptFailed("execution error: Error: Error: MAILBRIDGE_ERR_ATTACH_FAILED (-2700)"),
+            MailBridgeError.sendOutcomeUnknown,
+            MailBridgeError.messageNotFound("gone"),
+        ] {
+            if case MailBridgeError.accountNotFound = MailBridge.unknownSenderError(error, from: "Work", availableNames: names) {
+                XCTFail("\(error) must not become accountNotFound")
+            }
+        }
+        // No --from: the script cannot have refused an account, whatever the text says.
+        guard case MailBridgeError.scriptFailed = MailBridge.unknownSenderError(acctRefusal, from: nil, availableNames: names) else {
+            return XCTFail("Expected the error unchanged without --from")
+        }
+        XCTAssertFalse(asked, "account names are fetched only for an account refusal")
+    }
+
+    func testAccountNotFoundWithoutTheNamesPointsAtMailAccounts() throws {
+        let desc = try XCTUnwrap(MailBridgeError.accountNotFound("Nope", available: []).errorDescription)
+        XCTAssertTrue(desc.contains("'Nope'"))
+        XCTAssertTrue(desc.contains("pippin mail accounts"))
+        XCTAssertFalse(desc.contains("Available accounts: ."), desc)
+    }
+
     func testGenericFailureStaysScriptFailed() {
         assertScriptFailed("execution error: Mail got an error: AppleEvent timed out. (-1712)")
     }

@@ -46,7 +46,9 @@ extension MailBridge {
     /// here gives every call site `message_not_found` (exit 3) instead of the
     /// generic `script_failed` (exit 5) with a raw JXA dump.
     /// `MAILBRIDGE_ERR_TARGET_NOT_FOUND` / `_ACCT_NOT_FOUND` are different
-    /// resources and deliberately stay `scriptFailed`.
+    /// resources and stay `scriptFailed` here: this has no account name to
+    /// report. `runSendScript`, which knows the `--from` name, types the
+    /// account one.
     static func mapScriptFailure(_ msg: String) -> MailBridgeError {
         if msg.contains("MAILBRIDGE_ERR_IDENTITY_MISMATCH") { return .messageIdentityMismatch }
         let notFoundSignatures = ["MAILBRIDGE_ERR_MSG_NOT_FOUND", "MAILBRIDGE_ERR_NOT_FOUND", "Message not found"]
@@ -54,6 +56,33 @@ extension MailBridge {
             return .messageNotFound(msg)
         }
         return .scriptFailed(msg)
+    }
+
+    /// Runs a send, reply or forward script. The script refuses an unknown
+    /// `--from` before any message exists; that refusal comes back as a typed
+    /// `accountNotFound` naming the real accounts (`account_not_found`, exit 3),
+    /// not a raw `script_failed` dump (pippin-ce2x).
+    static func runSendScript(_ script: String, from accountName: String?, dryRun: Bool) throws -> BridgeActionResult {
+        do {
+            let json = try runScript(script, timeoutSeconds: 45, sending: !dryRun)
+            return try decode(BridgeActionResult.self, from: json)
+        } catch {
+            throw unknownSenderError(error, from: accountName) {
+                (try? fetchAccountRecords().map(\.name)) ?? []
+            }
+        }
+    }
+
+    /// Pure core of `runSendScript`'s mapping (unit-testable without Mail.app).
+    /// `availableNames` runs only when the script refused the account.
+    static func unknownSenderError(
+        _ error: Error, from accountName: String?, availableNames: () -> [String]
+    ) -> Error {
+        guard let accountName,
+              case let MailBridgeError.scriptFailed(msg) = error,
+              msg.contains("MAILBRIDGE_ERR_ACCT_NOT_FOUND")
+        else { return error }
+        return MailBridgeError.accountNotFound(accountName, available: availableNames())
     }
 
     // MARK: - Decoder

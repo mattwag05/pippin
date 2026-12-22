@@ -50,3 +50,4 @@ jobs:
           python3 scripts/check-version-sync.py --self-test
           python3 scripts/check-version-sync.py
           bash scripts/test-pre-commit.sh
+          zsh scripts/e2e-smoke.sh --self-test

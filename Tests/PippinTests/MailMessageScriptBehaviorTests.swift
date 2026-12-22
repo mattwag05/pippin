@@ -334,6 +334,31 @@ final class MailMessageScriptBehaviorTests: XCTestCase {
         XCTAssertEqual(try run(replyScript(dryRun: true), rows: rows).log, [])
     }
 
+    private func details(_ script: String) throws -> [String: String] {
+        let output = try XCTUnwrap(try run(script, rows: rows).output as? [String: Any])
+        return try XCTUnwrap(output["details"] as? [String: String])
+    }
+
+    /// pippin-cr2j: before --confirm, the preview names the sending account and
+    /// the message the reply threads under. Same details after the send.
+    func testReplyPreviewShowsTheSendingAccountAndThreading() throws {
+        for dryRun in [true, false] {
+            let shown = try details(replyScript(dryRun: dryRun))
+            XCTAssertEqual(shown["fromAccount"], "A", "a reply goes out from the account that received the original")
+            XCTAssertEqual(shown["threaded"], "true")
+            XCTAssertEqual(shown["inReplyTo"], "m7@example.com")
+            XCTAssertNil(shown["sender"], "no --from, so no address was chosen by Pippin")
+            XCTAssertEqual(shown["dryRun"], String(dryRun))
+        }
+    }
+
+    func testAPlainSendPreviewClaimsNoThreadingOrAccount() throws {
+        let shown = try details(MailBridge.buildSendScript(to: ["a@example.com"], subject: "s", body: "b", dryRun: true))
+        XCTAssertNil(shown["threaded"])
+        XCTAssertNil(shown["inReplyTo"])
+        XCTAssertNil(shown["fromAccount"], "without --from Mail picks the account")
+    }
+
     // MARK: - Repeated headers (first occurrence wins)
 
     func testReadScriptKeepsTheTopmostOfARepeatedHeader() throws {
