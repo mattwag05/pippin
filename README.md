@@ -195,7 +195,16 @@ Run `pippin permissions` or `pippin init` from a terminal so each macOS prompt g
 | Contacts | Contacts | `pippin permissions` |
 | Automation > Mail | Mail | `pippin permissions` |
 | Automation > Notes | Notes | `pippin permissions` |
-| Full Disk Access | Voice Memos, Messages, and Mail's fast path (optional) | System Settings, by hand. macOS has no prompt for it |
+| Full Disk Access | Voice Memos, Messages, and Mail's fast path (optional) | System Settings, by hand. macOS has no prompt for it. `pippin doctor` gives the steps |
+
+**Full Disk Access.** macOS checks the process it holds responsible for Pippin. Pippin relaunches itself as its own responsible process, so the grant goes on the `pippin` binary at its resolved path, not on your terminal or agent app. `pippin doctor` asks macOS which process that is and prints the path. On macOS 27.3 and later:
+
+1. Open System Settings > Privacy & Security > Full Disk Access and click **+**. Apps are no longer listed in advance or dragged in.
+2. Press Cmd-Shift-G, enter the path `pippin doctor` printed, and click **Open**.
+3. When macOS asks how much to allow, click **Bypass System Protections** and confirm each item. Voice Memos needs this, because its database sits in another app's protected container. For Messages or Mail's fast path alone, choosing the `~/Library/Messages` or `~/Library/Mail` folder may be enough.
+4. Click **Turn On Full Disk Access**, enter your password, and click **Modify Settings**.
+
+Run `pippin doctor` again. It tries each read (Mail's index, the Messages database, the Voice Memos database), so it shows which ones a folder grant covers. Grants made before 27.3 keep working. On earlier macOS, add the same path with **+** and turn its switch on.
 
 Grants survive rebuilds and upgrades only if the binary has a stable signature. `make install` and the Homebrew formula use a **Developer ID Application** certificate when one is available, which keeps grants even through certificate renewal. An **Apple Development** certificate also works, but grants reset when it renews, about once a year. An ad-hoc build asks again after every build. Signed builds use the hardened runtime. The **Code signing** row in `pippin doctor` tells you which one you have. If the signing identity changes, run `pippin permissions` once more.
 
@@ -345,7 +354,7 @@ pippin contacts edit <id> --add-phone home:555-010-0199   # keeps the other numb
 
 ### Messages
 
-Reads `~/Library/Messages/chat.db`, and can send only behind explicit gates. The `pippin` binary needs Full Disk Access at its resolved path (System Settings > Privacy & Security > Full Disk Access); `pippin doctor` prints that path.
+Reads `~/Library/Messages/chat.db`, and can send only behind explicit gates. The `pippin` binary needs Full Disk Access at its resolved path (System Settings > Privacy & Security > Full Disk Access); `pippin doctor` prints that path and the steps for your macOS version.
 
 ```bash
 pippin messages list --since-hours 48

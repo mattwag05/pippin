@@ -319,6 +319,8 @@ To avoid this, `main()` re-executes Pippin as its own responsible process before
 
 Because of this, TCC grants attach to the Pippin binary itself (identity `com.mattwag05.pippin`), not to the launcher. One grant then works under every launcher. A new grant is needed if the binary's code identity changes.
 
+[FullDiskAccessGuide](../pippin/Permissions/FullDiskAccessGuide.swift) asks macOS which process is responsible right now, through the private `responsibility_get_pid_responsible_for_pid` (resolved with `dlsym`), so the Full Disk Access text in doctor rows, `next_step` and remediations names that process: the Pippin binary when the respawn ran, otherwise the launching app's `.app`. It also picks the steps for the macOS version, since 27.3 rebuilt the Full Disk Access screens.
+
 Code signing decides whether the identity survives a rebuild. A default SwiftPM build is ad-hoc signed, so its identity is its content hash and every build looks like a new app. `scripts/sign.sh` signs with a stable identity and the fixed identifier `com.mattwag05.pippin`; `make install` calls it. If no identity is available it warns and leaves the ad-hoc signature. `pippin doctor` reports the state.
 
 The embedded `pippin-entry/Info.plist` supplies the usage-description strings that the EventKit and Contacts requests need. `Package.swift` links it into the binary.

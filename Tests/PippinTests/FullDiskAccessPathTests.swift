@@ -1,12 +1,17 @@
 @testable import PippinLib
 import XCTest
 
-/// pippin-dbz9: pippin disclaims and re-execs as its own responsible process,
-/// so the Full Disk Access grant is keyed on the pippin binary at its resolved
-/// path — not on the terminal that launches it. Every FDA remediation surface
-/// (error hint, next_step, catalog) must name that path and give the
-/// Cmd-Shift-G steps, and must not tell the user to grant "your terminal".
+/// pippin-dbz9, pippin-5u2a: every Full Disk Access remediation surface
+/// (error hint, next_step, catalog) names the process macOS checks, which is
+/// the pippin binary at its resolved path when pippin is its own responsible
+/// process, and gives the Cmd-Shift-G steps. In the test host pippin is not
+/// the responsible process, so these compare against
+/// `FullDiskAccessGuide.current`; `FullDiskAccessGuideTests` covers each target.
 final class FullDiskAccessPathTests: XCTestCase {
+    private let pippinTarget = FullDiskAccessGuide.Target(
+        kind: .pippin, path: ExecutablePath.currentResolved, name: "pippin"
+    )
+
     /// The resolved executable path is absolute and symlink-free, so it can be
     /// pasted into System Settings' Cmd-Shift-G box and matches the path TCC
     /// keys a bare-binary FDA grant on.
@@ -17,54 +22,62 @@ final class FullDiskAccessPathTests: XCTestCase {
         XCTAssertEqual(path, resolving, "resolved executable path must be symlink-free, got: \(path)")
     }
 
-    func testCatalogAccessDeniedNamesExecutablePathNotTerminal() throws {
+    func testCatalogAccessDeniedNamesTheCheckedProcess() throws {
         let remediation = try XCTUnwrap(RemediationCatalog.forCode("access_denied"))
         XCTAssertTrue(
-            remediation.humanHint.contains(ExecutablePath.currentResolved),
-            "Voice Memos FDA hint must name the resolved executable path, got: \(remediation.humanHint)"
+            remediation.humanHint.contains(FullDiskAccessGuide.current.path),
+            "Voice Memos FDA hint must name the process macOS checks, got: \(remediation.humanHint)"
         )
-        XCTAssertFalse(
-            remediation.humanHint.contains("grant access to your terminal"),
-            "FDA hint must not tell the user to grant the terminal, got: \(remediation.humanHint)"
-        )
-        XCTAssertTrue(remediation.humanHint.contains("Cmd-Shift-G"))
+        XCTAssertTrue(remediation.humanHint.contains("Cmd-Shift-G") || !FullDiskAccessGuide.current.confirmed)
+        XCTAssertEqual(remediation.doctorCheck, "Voice Memos access")
     }
 
-    func testFullDiskAccessFactoryNamesExecutablePathNotTerminal() {
+    func testFullDiskAccessFactoryForPippinNamesExecutablePathNotTerminal() {
         let remediation = Remediation.fullDiskAccess(
-            integration: "Messages", listCommand: "pippin messages list"
+            integration: "Messages", listCommand: "pippin messages list", target: pippinTarget
         )
         XCTAssertTrue(remediation.humanHint.contains(ExecutablePath.currentResolved))
         XCTAssertTrue(remediation.humanHint.contains("Cmd-Shift-G"))
+        XCTAssertTrue(remediation.humanHint.contains("not your terminal"))
         XCTAssertFalse(remediation.humanHint.contains("grant access to your terminal"))
-        // The PIPPIN_NO_DISCLAIM exception must survive: without the re-exec the
-        // grant attaches to the launching app after all.
-        XCTAssertTrue(remediation.humanHint.contains("PIPPIN_NO_DISCLAIM"))
     }
 
-    func testMessagesAccessDeniedDescriptionsNameExecutablePath() throws {
+    func testMessagesAccessDeniedDescriptionsNameTheCheckedProcess() throws {
         let action = try XCTUnwrap(MessagesError.accessDenied("raw detail").nextStep.humanAction)
         XCTAssertTrue(
-            action.contains(ExecutablePath.currentResolved),
-            "Messages access_denied next_step must name the resolved executable path, got: \(action)"
+            action.contains(FullDiskAccessGuide.grantee()),
+            "Messages access_denied next_step must name the process macOS checks, got: \(action)"
         )
         let description = try XCTUnwrap(MessagesError.accessDenied("raw detail").errorDescription)
-        XCTAssertTrue(description.contains(ExecutablePath.currentResolved))
+        XCTAssertTrue(description.contains(FullDiskAccessGuide.grantee()))
     }
 
-    func testVoiceMemosAccessDeniedNextStepNamesExecutablePath() throws {
+    func testVoiceMemosAccessDeniedNextStepNamesTheCheckedProcess() throws {
         let action = try XCTUnwrap(VoiceMemosError.accessDenied("raw detail").nextStep.humanAction)
         XCTAssertTrue(
-            action.contains(ExecutablePath.currentResolved),
-            "Voice Memos access_denied next_step must name the resolved executable path, got: \(action)"
+            action.contains(FullDiskAccessGuide.grantee()),
+            "Voice Memos access_denied next_step must name the process macOS checks, got: \(action)"
         )
     }
 
-    func testMailEnvelopeIndexAccessDeniedNextStepNamesExecutablePath() throws {
+    func testMailEnvelopeIndexAccessDeniedNextStepNamesTheCheckedProcess() throws {
         let action = try XCTUnwrap(MailEnvelopeIndexError.accessDenied("").nextStep.humanAction)
         XCTAssertTrue(
-            action.contains(ExecutablePath.currentResolved),
-            "Envelope Index access_denied next_step must name the resolved executable path, got: \(action)"
+            action.contains(FullDiskAccessGuide.grantee()),
+            "Envelope Index access_denied next_step must name the process macOS checks, got: \(action)"
         )
+    }
+
+    /// Doctor's Mail fast-path skip row carries the 27.3 steps on 27.3.
+    func testMailFastPathSkipGivesNewStepsOn27_3() {
+        let check = mailFastPathFDASkip(
+            name: "Mail fast path (Envelope Index)",
+            target: pippinTarget,
+            version: OperatingSystemVersion(majorVersion: 27, minorVersion: 3, patchVersion: 0)
+        )
+        XCTAssertEqual(check.status, .skip)
+        XCTAssertTrue(check.detail.contains(ExecutablePath.currentResolved), check.detail)
+        XCTAssertTrue(check.detail.contains("~/Library/Mail"), check.detail)
+        XCTAssertTrue(check.detail.contains("Turn On Full Disk Access"), check.detail)
     }
 }

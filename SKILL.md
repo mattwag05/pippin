@@ -213,7 +213,7 @@ pippin contacts edit <contact-id> --add-phone home:555-010-0199 --remove-email o
 
 ### Messages
 
-Read-only access and gated-autonomous send for Apple Messages (`~/Library/Messages/chat.db`). Requires **Full Disk Access** for your terminal.
+Read-only access and gated-autonomous send for Apple Messages (`~/Library/Messages/chat.db`). Requires **Full Disk Access** for the `pippin` binary, not your terminal; `pippin doctor` names the path and gives the steps.
 
 ```bash
 pippin messages list --since-hours 48
