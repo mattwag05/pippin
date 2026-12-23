@@ -460,6 +460,73 @@ final class CalendarBridgeTests: XCTestCase {
         XCTAssertEqual(formatAlertOffset(172_800), "2 days before")
     }
 
+    // pippin-0atj: rounding and sign
+
+    func testFormatAlertOffsetMixedUnits() {
+        XCTAssertEqual(formatAlertOffset(90 * 60), "1 hour 30 minutes before")
+        XCTAssertEqual(formatAlertOffset(90000), "1 day 1 hour before")
+        XCTAssertEqual(formatAlertOffset(45), "45 seconds before")
+    }
+
+    func testFormatAlertOffsetAtEventTime() {
+        XCTAssertEqual(formatAlertOffset(0), "at event time")
+    }
+
+    func testFormatAlertOffsetAfterEvent() {
+        XCTAssertEqual(formatAlertOffset(-300), "5 minutes after")
+        XCTAssertEqual(formatAlertOffset(-3600), "1 hour after")
+    }
+
+    // MARK: - mapCalendarAlerts (pippin-0atj)
+
+    func testMapCalendarAlertsRelativeBeforeAtAndAfter() {
+        let alarms = [
+            EKAlarm(relativeOffset: -900),
+            EKAlarm(relativeOffset: 0),
+            EKAlarm(relativeOffset: 300),
+        ]
+        let mapped = mapCalendarAlerts(alarms)
+        XCTAssertEqual(mapped?.count, 3)
+        XCTAssertEqual(mapped?[0].type, "relative")
+        XCTAssertEqual(mapped?[0].offsetSeconds, -900)
+        XCTAssertEqual(mapped?[0].display, "15 minutes before")
+        XCTAssertEqual(mapped?[1].type, "relative")
+        XCTAssertEqual(mapped?[1].offsetSeconds, 0)
+        XCTAssertEqual(mapped?[1].display, "at event time")
+        XCTAssertEqual(mapped?[2].type, "relative")
+        XCTAssertEqual(mapped?[2].offsetSeconds, 300)
+        XCTAssertEqual(mapped?[2].display, "5 minutes after")
+    }
+
+    func testMapCalendarAlertsAbsoluteDate() {
+        let when = Date(timeIntervalSince1970: 1_800_000_000)
+        let mapped = mapCalendarAlerts([EKAlarm(absoluteDate: when)])
+        XCTAssertEqual(mapped?.count, 1)
+        XCTAssertEqual(mapped?[0].type, "absolute")
+        XCTAssertNil(mapped?[0].offsetSeconds)
+        XCTAssertEqual(mapped?[0].date, formatEventDate(when))
+        XCTAssertNotNil(mapped?[0].display)
+    }
+
+    func testMapCalendarAlertsLocation() {
+        let alarm = EKAlarm()
+        alarm.structuredLocation = EKStructuredLocation(title: "Office")
+        alarm.proximity = .enter
+        let mapped = mapCalendarAlerts([alarm])
+        XCTAssertEqual(mapped?.count, 1)
+        XCTAssertEqual(mapped?[0].type, "location")
+        XCTAssertEqual(mapped?[0].proximity, "enter")
+        XCTAssertNil(mapped?[0].date)
+        XCTAssertNil(mapped?[0].offsetSeconds)
+        alarm.relativeOffset = -600
+        XCTAssertEqual(mapCalendarAlerts([alarm])?[0].offsetSeconds, -600)
+    }
+
+    func testMapCalendarAlertsEmptyIsNil() {
+        XCTAssertNil(mapCalendarAlerts(nil))
+        XCTAssertNil(mapCalendarAlerts([]))
+    }
+
     // MARK: - formatEventDay (all-day date-only serialization)
 
     func testFormatEventDayEmitsLocalCalendarDay() {

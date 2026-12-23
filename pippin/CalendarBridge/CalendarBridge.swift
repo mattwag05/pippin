@@ -526,13 +526,7 @@ public final class CalendarBridge: @unchecked Sendable {
         default: statusStr = "none"
         }
 
-        let alerts: [String]? = {
-            guard let alarms = event.alarms, !alarms.isEmpty else { return nil }
-            let relative = alarms
-                .filter { $0.relativeOffset < 0 }
-                .map { formatAlertOffset(-$0.relativeOffset) }
-            return relative.isEmpty ? nil : relative
-        }()
+        let alerts = mapCalendarAlerts(event.alarms)
 
         return CalendarEvent(
             id: event.calendarItemIdentifier,
