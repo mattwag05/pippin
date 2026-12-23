@@ -181,13 +181,13 @@ enum ReminderFields {
 
         if let url = extras.url {
             let new = clears(url) ? nil : url
-            reminder.notes = notes(reminder.notes, replacingURL: reminder.url?.absoluteString, with: new)
+            var parsed: URL?
             if let new {
-                guard let parsed = URL(string: new) else { throw invalid("bad URL '\(new)'") }
-                reminder.url = parsed
-            } else {
-                reminder.url = nil
+                guard let candidate = parseURLArgument(new) else { throw invalid("--url \(urlArgumentHint)") }
+                parsed = candidate
             }
+            reminder.notes = notes(reminder.notes, replacingURL: reminder.url?.absoluteString, with: new)
+            reminder.url = parsed
         }
 
         if !extras.alerts.isEmpty {

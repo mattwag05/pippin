@@ -260,6 +260,9 @@ public struct RemindersCommand: AsyncParsableCommand {
             if let priority, parseReminderPriority(priority) == nil {
                 throw ValidationError("--priority must be: high, medium, low, none (or 0, 1, 5, 9).")
             }
+            if let url, !ReminderFields.clears(url), parseURLArgument(url) == nil {
+                throw ValidationError("--url \(urlArgumentHint), or none to clear it.")
+            }
         }
 
         public mutating func execute() async throws -> AgentResult {
@@ -334,6 +337,9 @@ public struct RemindersCommand: AsyncParsableCommand {
             }
             if let priority, parseReminderPriority(priority) == nil {
                 throw ValidationError("--priority must be: high, medium, low, none (or 0, 1, 5, 9).")
+            }
+            if let url, !ReminderFields.clears(url), parseURLArgument(url) == nil {
+                throw ValidationError("--url \(urlArgumentHint), or none to clear it.")
             }
         }
 

@@ -92,6 +92,61 @@ final class CalendarCommandTests: XCTestCase {
         ]))
     }
 
+    // MARK: - URL validation (pippin-bw8f)
+
+    func testCreateRejectsURLLikeText() {
+        // `URL(string: "not a url")` percent-encodes the spaces and succeeds, so
+        // EventKit stored "not%20a%20url" on a create that reported ok.
+        XCTAssertThrowsError(try CalendarCommand.Create.parse([
+            "--title", "Meeting", "--start", "2026-03-07", "--url", "not a url",
+        ])) { error in
+            XCTAssertTrue("\(error)".contains("--url"), "error should name --url: \(error)")
+        }
+    }
+
+    func testCreateRejectsSchemelessURL() {
+        XCTAssertThrowsError(try CalendarCommand.Create.parse([
+            "--title", "Meeting", "--start", "2026-03-07", "--url", "example.com/event",
+        ]))
+    }
+
+    func testCreateRejectsHttpURLWithoutHost() {
+        XCTAssertThrowsError(try CalendarCommand.Create.parse([
+            "--title", "Meeting", "--start", "2026-03-07", "--url", "https://",
+        ]))
+    }
+
+    func testCreateAcceptsAbsoluteURLs() {
+        // Any scheme with something after it passes: Pippin stores the string it
+        // is given, so mailto:, tel: and app links are as legitimate as https:.
+        for url in [
+            "https://example.com/event",
+            "http://localhost:8080/x",
+            "mailto:person@example.com",
+            "tel:+15555550100",
+            "zoomus://zoom.us/join?confno=123",
+        ] {
+            XCTAssertNoThrow(
+                try CalendarCommand.Create.parse([
+                    "--title", "Meeting", "--start", "2026-03-07", "--url", url,
+                ]),
+                "should accept \(url)"
+            )
+        }
+    }
+
+    func testEditRejectsURLLikeText() {
+        XCTAssertThrowsError(try CalendarCommand.Edit.parse(["some-event-id", "--url", "not a url"])) { error in
+            XCTAssertTrue("\(error)".contains("--url"), "error should name --url: \(error)")
+        }
+    }
+
+    func testEditAcceptsAbsoluteURL() {
+        XCTAssertNoThrow(try CalendarCommand.Edit.parse([
+            "some-event-id", "--url", "https://example.com/event",
+        ]))
+    }
+
     // MARK: - Delete: --force required
 
     func testDeleteWithoutForceFails() {
