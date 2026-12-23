@@ -533,6 +533,15 @@ len(d['data']) == 0 or (
   and 'modificationDate' not in d['data'][0])" \
   -- notes list --limit 3 --fields all
 
+# pippin-q19p: Notes can report one note id twice in a bulk read, so a search
+# used to return the same note twice and count it against --limit. A 100-row
+# window reaches the older notes that repeat in this vault; 25 does not. The
+# row count floor keeps a filter that empties the set from passing vacuously.
+run "notes search returns each note once (pippin-q19p)" "
+len(d['data']) > 0 and
+len({n.get('id') for n in d['data']}) == len(d['data'])" \
+  -- notes search "the" --limit 100 --fields id
+
 # --- Messages (FDA) — v2 bare array + no tapback rows (pippin-4ke)
 run "messages list is bare array (v2)" "isinstance(d['data'], list)"   -- messages list --since-hours 168
 run "messages list drops tapbacks (pippin-4ke)" "

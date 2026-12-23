@@ -606,6 +606,15 @@ final class NotesScriptBehaviorTests: XCTestCase {
         XCTAssertEqual(notes[0].plainText, "Title 5 body text 5")
     }
 
+    /// The list has the same duplicate-id exposure as search: one note reported
+    /// twice must appear once, and must not shorten a page (pippin-q19p).
+    func testAListRowIsNeverTheSameNoteTwice() throws {
+        let context = try makeContext(setup: "__rows.push(__mk(3, 'Work'));")
+        let notes = try list(limit: 3, in: context).results
+        XCTAssertEqual(ids(notes), [5, 3, 2])
+        XCTAssertEqual(notes.count, Set(notes.map(\.id)).count)
+    }
+
     func testListReadsOnlyTheFieldsTheCallerKeeps() throws {
         let context = try makeContext()
         let notes = try list(fields: ["id", "title", "folder", "modifiedAt"], in: context).results
@@ -776,6 +785,40 @@ final class NotesScriptBehaviorTests: XCTestCase {
         XCTAssertEqual(notes.map(\.folder), ["Work", "Notes"])
         XCTAssertEqual(try ids(search("title", limit: 2, in: context).results), [5, 3])
         XCTAssertEqual(try ids(search("title", folder: "Work", in: context).results), [5, 2])
+    }
+
+    /// Notes can hand back the same note id twice in one bulk read (a note that
+    /// reached two collections, or a collection listed twice). The row loop used
+    /// to key on the column index, so the note came back twice and `limit`
+    /// counted it twice (pippin-q19p).
+    func testASearchRowIsNeverTheSameNoteTwice() throws {
+        let context = try makeContext(setup: "__rows.push(__mk(3, 'Work'));")
+        let notes = try search("title", in: context).results
+        XCTAssertEqual(ids(notes), [5, 3, 2, 1], "the repeating note yields one row")
+        XCTAssertEqual(notes.count, Set(notes.map(\.id)).count)
+    }
+
+    /// The duplicate must not eat the page either: a caller asking for two
+    /// results gets two different notes.
+    func testDuplicateRowsDoNotConsumeTheSearchLimit() throws {
+        let context = try makeContext(setup: "__rows.push(__mk(5, 'Work'), __mk(5, 'Work'), __mk(3, 'Notes'));")
+        let notes = try search("title", limit: 2, in: context).results
+        XCTAssertEqual(ids(notes), [5, 3])
+    }
+
+    /// A note that is trashed in one collection and live in another keeps the
+    /// live row rather than being dropped with the trashed duplicate, whichever
+    /// of the two the bulk read puts first.
+    func testADuplicateInTheTrashDoesNotHideTheLiveNote() throws {
+        let duplicateLast = try makeContext(setup: "__rows.push(__mk(1, 'Recently Deleted'));")
+        let notes = try search("title", in: duplicateLast).results
+        XCTAssertEqual(ids(notes), [5, 3, 2, 1])
+        XCTAssertEqual(notes.last?.folder, "Notes")
+
+        let duplicateFirst = try makeContext(setup: "__rows.unshift(__mk(1, 'Recently Deleted'));")
+        let reordered = try search("title", in: duplicateFirst).results
+        XCTAssertEqual(ids(reordered), [5, 3, 2, 1])
+        XCTAssertEqual(reordered.last?.folder, "Notes")
     }
 
     func testSearchOmitsPlaintextFromRowsThatWillNotCarryIt() throws {
