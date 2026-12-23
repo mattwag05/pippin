@@ -3,7 +3,10 @@
   "items" : {
     "properties" : {
       "display_name" : {
-        "type" : "string"
+        "type" : [
+          "null",
+          "string"
+        ]
       },
       "id" : {
         "type" : "string"
@@ -21,7 +24,10 @@
         "items" : {
           "properties" : {
             "display_name" : {
-              "type" : "string"
+              "type" : [
+                "null",
+                "string"
+              ]
             },
             "handle" : {
               "type" : "string"
@@ -31,6 +37,7 @@
             }
           },
           "required" : [
+            "display_name",
             "handle",
             "service"
           ],

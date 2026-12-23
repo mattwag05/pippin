@@ -16,6 +16,19 @@ public struct MessageParticipant: Codable, Sendable, Equatable {
         case service
         case displayName = "display_name"
     }
+
+    /// `display_name` is always present: an unknown contact is `null`, never a
+    /// missing key, so every participant row has the same keys (pippin-gprw).
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(handle, forKey: .handle)
+        try container.encode(service, forKey: .service)
+        if let displayName {
+            try container.encode(displayName, forKey: .displayName)
+        } else {
+            try container.encodeNil(forKey: .displayName)
+        }
+    }
 }
 
 extension MessageConversation: EssentialRow {
@@ -61,6 +74,24 @@ public struct MessageConversation: Codable, Sendable, Equatable {
         case lastMessageAt = "last_message_at"
         case lastMessagePreview = "last_message_preview"
         case unreadCount = "unread_count"
+    }
+
+    /// `display_name` is always present, `null` when the conversation has no
+    /// name (pippin-gprw). The other nullable keys keep omitting nil.
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(service, forKey: .service)
+        if let displayName {
+            try container.encode(displayName, forKey: .displayName)
+        } else {
+            try container.encodeNil(forKey: .displayName)
+        }
+        try container.encode(participants, forKey: .participants)
+        try container.encode(isGroup, forKey: .isGroup)
+        try container.encodeIfPresent(lastMessageAt, forKey: .lastMessageAt)
+        try container.encodeIfPresent(lastMessagePreview, forKey: .lastMessagePreview)
+        try container.encode(unreadCount, forKey: .unreadCount)
     }
 }
 
@@ -130,6 +161,26 @@ public struct MessageItem: Codable, Sendable, Equatable {
         case isRead = "is_read"
         case service
         case attachments
+    }
+
+    /// `from_display_name` is always present, `null` when the sender has no
+    /// contact match (pippin-gprw). The other nullable keys keep omitting nil.
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(conversationId, forKey: .conversationId)
+        try container.encode(date, forKey: .date)
+        try container.encodeIfPresent(text, forKey: .text)
+        try container.encodeIfPresent(fromHandle, forKey: .fromHandle)
+        if let fromDisplayName {
+            try container.encode(fromDisplayName, forKey: .fromDisplayName)
+        } else {
+            try container.encodeNil(forKey: .fromDisplayName)
+        }
+        try container.encode(isFromMe, forKey: .isFromMe)
+        try container.encode(isRead, forKey: .isRead)
+        try container.encode(service, forKey: .service)
+        try container.encodeIfPresent(attachments, forKey: .attachments)
     }
 }
 
