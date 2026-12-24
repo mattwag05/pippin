@@ -8,8 +8,8 @@ import XCTest
 final class SchemaGoldenTests: XCTestCase {
     // MARK: - Output payloads
 
-    /// What each tool puts under `data`, as samples from the real encoder: each
-    /// level of `Filler.fillLevels`, from every optional set to none.
+    /// What each tool puts under `data`, as samples from the real encoder: from
+    /// every optional set to none, one nesting level at a time (`Filler.samples`).
     static var outputs: [String: () throws -> [JSONValue]] { [
         "mail_accounts": rows(MailAccount.self),
         "mail_mailboxes": rows(Mailbox.self),
@@ -56,7 +56,7 @@ final class SchemaGoldenTests: XCTestCase {
         "contacts_delete": object(BridgeActionResult.self),
         "notes_list": rows(NoteInfo.self),
         "notes_search": rows(NoteInfo.self),
-        "notes_show": { try [encoded(NoteAgentView(note: Filler.make(NoteInfo.self, full: true)))] },
+        "notes_show": { try Filler.samples(NoteInfo.self) { try encoded(NoteAgentView(note: $0)) } },
         "notes_folders": rows(NoteFolder.self),
         "notes_folders_create": object(BridgeActionResult.self),
         "notes_create": object(BridgeActionResult.self),
@@ -83,9 +83,7 @@ final class SchemaGoldenTests: XCTestCase {
         "job_wait": object(Job.self),
         "policy_show": object(PolicyReport.self),
         "job_show": {
-            try Filler.fillLevels.map { fill in
-                try encoded(JobView(job: Filler.make(Job.self, fill: fill), stdoutTail: "text", stderrTail: "text"))
-            }
+            try Filler.samples(Job.self) { try encoded(JobView(job: $0, stdoutTail: "text", stderrTail: "text")) }
         },
     ] }
 
@@ -108,11 +106,11 @@ final class SchemaGoldenTests: XCTestCase {
     }
 
     static func object<T: Codable>(_ type: T.Type) -> () throws -> [JSONValue] {
-        { try Filler.fillLevels.map { try encoded(Filler.make(type, fill: $0)) } }
+        { try Filler.samples(type) { try encoded($0) } }
     }
 
     static func rows<T: Codable>(_ type: T.Type) -> () throws -> [JSONValue] {
-        { try Filler.fillLevels.map { try encoded([Filler.make(type, fill: $0)]) } }
+        { try Filler.samples(type) { try encoded([$0]) } }
     }
 
     /// The schema for a tool's `data`. Rows of a tool that takes `fields` carry
@@ -172,8 +170,29 @@ final class SchemaGoldenTests: XCTestCase {
         }
     }
 
+    private struct Leaf: Codable {
+        let always: Int
+        let sometimes: Int?
+    }
+
+    private struct Nest<Element: Codable>: Codable {
+        let next: [Element]?
+    }
+
+    /// An optional is never `required`, however deep it sits. Here it is eight
+    /// levels down, deeper than in any tool's payload.
+    func testSamplesUnsetOptionalsAtEveryDepth() throws {
+        var schema = try JSONSchema.infer(Self.object(Nest<Nest<Nest<Nest<Leaf>>>>.self)())
+        for depth in 1 ... 4 {
+            XCTAssertNil(schema["required"], "level \(depth)")
+            schema = try XCTUnwrap(schema["properties"]?["next"]?["items"], "level \(depth)")
+        }
+        XCTAssertEqual(schema["required"], .array([.string("always")]))
+        XCTAssertNotNil(schema["properties"]?["sometimes"])
+    }
+
     /// The checked-in schema, read back from disk, accepts what the encoder
-    /// emits for the fullest and the barest value of each model.
+    /// emits for every sample of each model, from the fullest to the barest.
     func testRealEncoderOutputValidatesAgainstCheckedInSchemas() throws {
         for tool in MCPToolRegistry.tools {
             guard let samples = try Self.outputs[tool.name]?() else { continue }

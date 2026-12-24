@@ -26,10 +26,7 @@
                     }
                   },
                   "required" : [
-                    "date",
                     "display",
-                    "offsetSeconds",
-                    "proximity",
                     "type"
                   ],
                   "type" : "object"
@@ -50,8 +47,6 @@
                     }
                   },
                   "required" : [
-                    "email",
-                    "name",
                     "status"
                   ],
                   "type" : "object"
@@ -138,10 +133,7 @@
                     }
                   },
                   "required" : [
-                    "date",
                     "display",
-                    "offsetSeconds",
-                    "proximity",
                     "type"
                   ],
                   "type" : "object"
@@ -162,8 +154,6 @@
                     }
                   },
                   "required" : [
-                    "email",
-                    "name",
                     "status"
                   ],
                   "type" : "object"
@@ -273,8 +263,6 @@
                         "required" : [
                           "mimeType",
                           "name",
-                          "saveError",
-                          "savedPath",
                           "size"
                         ],
                         "type" : "object"
@@ -475,8 +463,6 @@
                   }
                 },
                 "required" : [
-                  "latitude",
-                  "longitude",
                   "on",
                   "radius",
                   "title"
@@ -566,8 +552,6 @@
                   }
                 },
                 "required" : [
-                  "latitude",
-                  "longitude",
                   "on",
                   "radius",
                   "title"

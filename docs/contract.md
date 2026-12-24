@@ -86,7 +86,7 @@ The MCP server does not forward the exit code: an MCP client sees `isError` and 
 | --- | --- | --- |
 | `envelope.schema.json` | Written by hand. | the two envelope tests above |
 | `tools/<tool>.input.schema.json` | Generated from `MCPToolRegistry`. | `SchemaGoldenTests.testInputSchemasMatchRegistry` |
-| `tools/<tool>.output.schema.json` | Generated from the payload model: the real encoder's output for a value with every optional field set and one with none. | `SchemaGoldenTests.testOutputSchemasMatchModels`, `testRealEncoderOutputValidatesAgainstCheckedInSchemas` |
+| `tools/<tool>.output.schema.json` | Generated from the payload model: the real encoder's output for a value with every optional field set, and for one with the optional fields unset from each nesting level down. | `SchemaGoldenTests.testOutputSchemasMatchModels`, `testSamplesUnsetOptionalsAtEveryDepth`, `testRealEncoderOutputValidatesAgainstCheckedInSchemas`, `DigestSchemaTests` |
 | `index.json` | Generated from the registry and the drift probe. | `SchemaGoldenTests.testIndexMatchesRegistry` |
 
 `testEveryToolHasAnOutputSchemaOrAReason` requires each tool to have an output schema or a written reason for lacking one; the reason is in `index.json`. `testNoOrphanSchemaFiles` fails on a schema file whose tool is gone.

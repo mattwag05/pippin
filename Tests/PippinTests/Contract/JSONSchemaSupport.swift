@@ -132,13 +132,10 @@ enum JSONSchema {
 
 /// Builds a value of any `Decodable` model without a fixture: every field gets
 /// a placeholder. Optionals are filled at nesting depths below `fill` and left
-/// nil from there down. `fillLevels` gives the widest and the narrowest output
-/// and, between them, each nested optional object present with its own
-/// optionals unset, so a field inside one is not wrongly marked required.
+/// nil from there down.
 struct Filler: Decoder {
     let fill: Int
     let depth: Int
-    static let fillLevels = [Int.max, 0, 1, 2, 3]
     var codingPath: [CodingKey] { [] }
     var userInfo: [CodingUserInfoKey: Any] { [:] }
 
@@ -146,8 +143,21 @@ struct Filler: Decoder {
         let what: String
     }
 
-    static func make<T: Decodable>(_ type: T.Type, full: Bool) throws -> T {
-        try make(type, fill: full ? Int.max : 0)
+    /// `type` as `encode` writes it, first with every optional set, then with
+    /// `fill` at 0, 1, 2 and so on until the output is the full one. The model's
+    /// own depth ends the loop, so at every level some sample has the enclosing
+    /// objects present and that level's optionals unset. A fixed list of levels
+    /// marks the optionals of anything nested deeper as required (pippin-dr6w).
+    static func samples<T: Decodable>(_ type: T.Type, encode: (T) throws -> JSONValue) throws -> [JSONValue] {
+        let full = try encode(make(type, fill: Int.max))
+        var samples = [full]
+        var fill = 0
+        while true {
+            let sample = try encode(make(type, fill: fill))
+            if sample == full { return samples }
+            samples.append(sample)
+            fill += 1
+        }
     }
 
     static func make<T: Decodable>(_ type: T.Type, fill: Int, depth: Int = 0) throws -> T {
