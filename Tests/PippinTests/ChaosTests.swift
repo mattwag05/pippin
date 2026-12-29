@@ -28,6 +28,16 @@ final class ChaosTests: XCTestCase {
         kill(pid, 0) == -1 && errno == ESRCH
     }
 
+    /// `isReaped` for a grandchild: launchd reaps it, not us, so a killed one
+    /// is a zombie for a moment. One that survived the kill still fails.
+    private func isReapedByLaunchd(_ pid: pid_t) -> Bool {
+        let deadline = Date().addingTimeInterval(3)
+        while !isReaped(pid), Date() < deadline {
+            usleep(50000)
+        }
+        return isReaped(pid)
+    }
+
     private func recordedPid(_ file: URL, line: UInt = #line) throws -> pid_t {
         let text = try String(contentsOf: file, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
         return try XCTUnwrap(pid_t(text), "child did not record its pid", line: line)
@@ -149,7 +159,7 @@ final class ChaosTests: XCTestCase {
         let grandchild = try recordedPid(pidFile)
         defer { kill(grandchild, SIGKILL) }
         XCTAssertLessThan(elapsed, 4, "returned \(elapsed)s after a 1s deadline")
-        XCTAssertTrue(isReaped(grandchild), "grandchild outlived the deadline")
+        XCTAssertTrue(isReapedByLaunchd(grandchild), "grandchild outlived the deadline")
     }
 
     func testDeadlineHoldsWhenASigtermDeafGrandchildKeepsThePipeOpen() throws {
