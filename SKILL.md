@@ -246,7 +246,7 @@ pippin memos transcribe <memo-id>             # speech-to-text (requires mlx-aud
 pippin memos summarize <memo-id>              # AI summarization
 pippin memos summarize <memo-id> --provider claude
 pippin memos templates list                   # list AI prompt templates
-pippin memos delete <memo-id>
+pippin memos delete <memo-id> --force         # moves to Recently Deleted; quit Voice Memos first
 ```
 
 ### Digest

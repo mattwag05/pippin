@@ -38,9 +38,11 @@ public enum VoiceMemosError: LocalizedError, Sendable {
     /// `memos delete` edits Voice Memos' own store, which is only safe while
     /// the app is not running against it.
     case voiceMemosRunning
-    /// A delete stopped partway. The associated value says what state the
-    /// recording was left in.
+    /// A delete could not be saved. The associated value says why and what
+    /// state the recording was left in.
     case deleteFailed(String)
+    /// The recording is already in Recently Deleted.
+    case memoInTrash(String)
 
     public var errorDescription: String? {
         switch self {
@@ -64,6 +66,8 @@ public enum VoiceMemosError: LocalizedError, Sendable {
             return "Voice Memos is running. Quit the app before deleting a recording; nothing was changed."
         case let .deleteFailed(detail):
             return "Delete failed: \(detail)"
+        case let .memoInTrash(id):
+            return "Recording \(id) is already in Voice Memos' Recently Deleted; nothing was changed."
         }
     }
 }
@@ -81,6 +85,7 @@ extension VoiceMemosError: RemediableError {
         case .accessDenied: return "access_denied"
         case .voiceMemosRunning: return "voice_memos_running"
         case .deleteFailed: return "delete_failed"
+        case .memoInTrash: return "memo_in_trash"
         }
     }
 
@@ -91,6 +96,7 @@ extension VoiceMemosError: RemediableError {
         case .voiceMemosRunning: return .human("Quit the Voice Memos app, then retry the delete.")
         case .memoNotFound, .ambiguousId: return .call(tool: "memos_list", argv: ["memos", "list"])
         case .memoEvicted: return .human("In the Voice Memos app, recover this recording from Recently Deleted (or download it from iCloud), then retry.")
+        case .memoInTrash: return .human("Recover the recording from Recently Deleted in the Voice Memos app if it should be kept.")
         case .accessDenied:
             return .human(FullDiskAccessGuide.humanAction(integration: "Voice Memos"))
         }
@@ -385,111 +391,29 @@ public final class VoiceMemosDB: Sendable {
         !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.VoiceMemos").isEmpty
     }
 
-    /// Move a file to the user's Trash and return where it landed.
-    public static func moveToUserTrash(_ url: URL) throws -> URL {
-        var trashed: NSURL?
-        try FileManager.default.trashItem(at: url, resultingItemURL: &trashed)
-        return (trashed as URL?) ?? url
-    }
-
-    /// Delete a memo: move its audio to the Trash, then remove its DB row.
+    /// Move a memo to Voice Memos' Recently Deleted, where the app can recover it.
     ///
-    /// The row is removed with raw SQL from a store Voice Memos owns, so this
-    /// refuses while the app is running. The audio goes to the Trash FIRST, so
-    /// the recording stays recoverable, and each failure leaves a consistent
-    /// state: if the move fails nothing has changed, and if the row delete
-    /// fails the audio is moved back before the error is thrown.
-    /// `isAppRunning` and `trash` are parameters so tests never touch the real
-    /// app state or the real Trash.
+    /// The recording's audio, folder and other data stay as they are; see
+    /// `VoiceMemosStore`. Refuses while the app is running, and refuses a memo
+    /// that is already in Recently Deleted. A failure leaves nothing changed.
+    /// `isAppRunning` is a parameter so tests never depend on the real app.
     /// - Parameters:
     ///   - id: Full UUID of the memo to delete.
     ///   - dbPath: Path to CloudRecordings.db (defaults to system path).
-    /// - Returns: The audio file's original path and where it was trashed
-    ///   (`audioPath` empty when the row has no path; `trashedTo` nil when no
-    ///   local file existed).
-    @discardableResult
-    public static func deleteMemo(
+    static func deleteMemo(
         id: String,
         dbPath: String? = nil,
         isAppRunning: () -> Bool = voiceMemosIsRunning,
-        trash: (URL) throws -> URL = moveToUserTrash
-    ) throws -> (audioPath: String, trashedTo: String?) {
+        now: Date = Date()
+    ) throws {
         let path = dbPath ?? defaultDBPath()
-        let dbURL = URL(fileURLWithPath: path)
-        let dir = dbURL.deletingLastPathComponent().path
-
-        // Ensure the database exists before opening a writable connection,
-        // to avoid creating a new empty database at an incorrect path.
-        guard FileManager.default.fileExists(atPath: path) else {
-            throw VoiceMemosError.databaseNotFound(path)
-        }
+        // Opening read-only first gives the typed errors for a missing store,
+        // a denied one and an unknown schema, before anything can write.
+        let db = try VoiceMemosDB(dbPath: path)
         guard !isAppRunning() else { throw VoiceMemosError.voiceMemosRunning }
-        let writableQueue = try openQueue(path: path, readonly: false)
-
-        // Fetch the file path before deleting
-        let filePath: String = try writableQueue.read { db in
-            guard let row = try Row.fetchOne(
-                db,
-                sql: "SELECT ZPATH FROM ZCLOUDRECORDING WHERE ZUNIQUEID = ?",
-                arguments: [id]
-            ) else {
-                throw VoiceMemosError.memoNotFound(id)
-            }
-            // ZPATH can be NULL (e.g. an iCloud recording not yet downloaded).
-            // Decode optionally so a NULL doesn't trap; the empty-path guard
-            // below then skips the file rather than targeting `dir` itself.
-            return (row["ZPATH"] as String?) ?? ""
-        }
-
-        // Guard against an empty path: appendingPathComponent("") returns
-        // `dir`, so an unguarded move would trash the entire memos directory.
-        let audioPath = filePath.isEmpty ? "" : (dir as NSString).appendingPathComponent(filePath)
-        var trashedTo: URL?
-        if !audioPath.isEmpty, FileManager.default.fileExists(atPath: audioPath) {
-            do {
-                trashedTo = try trash(URL(fileURLWithPath: audioPath))
-            } catch {
-                throw VoiceMemosError.deleteFailed(
-                    "could not move \(audioPath) to the Trash (\(error.localizedDescription)); nothing was changed."
-                )
-            }
-        }
-
-        do {
-            try writableQueue.write { db in
-                // The store's triggers keep derived columns (a folder's count)
-                // current themselves, then call functions only Core Data
-                // registers to refresh its in-memory objects. The app is not
-                // running, so those are no-ops here; without them the DELETE
-                // fails with "no such function".
-                let triggers = try String.fetchAll(db, sql: "SELECT sql FROM sqlite_master WHERE type = 'trigger' AND sql IS NOT NULL")
-                    .joined(separator: " ")
-                let names = Set(triggers.matches(of: /\b(NSCoreData\w+)\s*\(/).map { String($0.1) })
-                for name in names {
-                    db.add(function: DatabaseFunction(name) { _ in nil })
-                }
-                try db.execute(
-                    sql: "DELETE FROM ZCLOUDRECORDING WHERE ZUNIQUEID = ?",
-                    arguments: [id]
-                )
-            }
-        } catch {
-            guard let trashedTo else {
-                throw VoiceMemosError.deleteFailed("could not remove the recording's row (\(error.localizedDescription)); nothing was changed.")
-            }
-            do {
-                try FileManager.default.moveItem(at: trashedTo, to: URL(fileURLWithPath: audioPath))
-            } catch {
-                throw VoiceMemosError.deleteFailed(
-                    "could not remove the recording's row, and its audio could not be moved back: it is at \(trashedTo.path)."
-                )
-            }
-            throw VoiceMemosError.deleteFailed(
-                "could not remove the recording's row (\(error.localizedDescription)); the audio was moved back and nothing was changed."
-            )
-        }
-
-        return (audioPath, trashedTo?.path)
+        guard let memo = try db.getMemo(id: id) else { throw VoiceMemosError.memoNotFound(id) }
+        guard !memo.isEvicted else { throw VoiceMemosError.memoInTrash(id) }
+        try VoiceMemosStore.moveToRecentlyDeleted(id: id, storeURL: URL(fileURLWithPath: path), date: now)
     }
 
     /// Transcribe a memo's audio to text without copying the audio file.

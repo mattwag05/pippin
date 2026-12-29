@@ -416,7 +416,7 @@ public struct MemosCommand: AsyncParsableCommand {
     public struct Delete: AgentCommand {
         public static let configuration = CommandConfiguration(
             commandName: "delete",
-            abstract: "Delete a voice memo: its audio file moves to the Trash and its DB row is removed. Quit Voice Memos first."
+            abstract: "Move a voice memo to Recently Deleted, where the Voice Memos app can recover it. Quit Voice Memos first."
         )
 
         @Argument(help: "Memo UUID or unambiguous prefix to delete.")
@@ -434,7 +434,7 @@ public struct MemosCommand: AsyncParsableCommand {
 
         public mutating func validate() throws {
             guard force || dryRun else {
-                throw ValidationError("--force is required. The audio file moves to the Trash, but the recording's entry cannot be restored.")
+                throw ValidationError("--force is required. The recording moves to Recently Deleted in Voice Memos.")
             }
         }
 
@@ -445,12 +445,9 @@ public struct MemosCommand: AsyncParsableCommand {
                 throw VoiceMemosError.memoNotFound(id)
             }
 
-            // Warn if iCloud-synced
-            if try db.isEvicted(id: memo.id) {
-                fputs("Warning: '\(memo.title)' has been evicted to iCloud. Deleting the DB row only.\n", stderr)
-            }
-
             if dryRun {
+                // A real delete refuses this too, so the preview must not promise it.
+                guard !memo.isEvicted else { throw VoiceMemosError.memoInTrash(memo.id) }
                 return AgentResult(BridgeActionResult(
                     success: true, action: "would_delete",
                     details: [
@@ -460,16 +457,20 @@ public struct MemosCommand: AsyncParsableCommand {
                 ))
             }
 
-            let deleted = try VoiceMemosDB.deleteMemo(id: memo.id)
+            try VoiceMemosDB.deleteMemo(id: memo.id)
 
             // Clear cached transcript
             if let cache = try? TranscriptCache() {
                 try? cache.delete(memoId: memo.id)
             }
 
-            var details = ["id": memo.id, "title": memo.title, "audioPath": deleted.audioPath]
-            details["trashedTo"] = deleted.trashedTo
-            return AgentResult(BridgeActionResult(success: true, action: "deleted", details: details))
+            return AgentResult(BridgeActionResult(
+                success: true, action: "deleted",
+                details: [
+                    "id": memo.id, "title": memo.title, "audioPath": memo.filePath,
+                    "movedTo": "Recently Deleted",
+                ]
+            ))
         }
     }
 }

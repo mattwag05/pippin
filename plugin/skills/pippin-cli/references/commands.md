@@ -76,8 +76,8 @@ pippin memos export <id> | --all --output <dir> [--transcribe] [--format txt|srt
 pippin memos transcribe <id> | --all [--output <dir>]
 # Transcribe audio to text using parakeet-mlx or SFSpeechRecognizer.
 
-pippin memos delete <id> --force
-# Delete memo (DB row + audio file). Irreversible.
+pippin memos delete <id> --force [--dry-run]
+# Move memo to Recently Deleted. Recover it in the Voice Memos app. Quit Voice Memos first.
 
 pippin memos templates
 # List built-in summarization prompt templates.

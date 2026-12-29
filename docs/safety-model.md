@@ -121,7 +121,7 @@ Redaction goes by argument name: `body`, `text`, `notes`, `content`, `message`, 
 
 ### Voice Memos
 
-Voice Memos are a separate data source with their own gates. `memos delete` is a mutating tool under MCP: it needs the gate's confirm path (and `--force` on the CLI), the audio file moves to the Trash, and its database row is removed, so the deletion is not undoable (`memos_delete` has no inverse plan). The command refuses while the Voice Memos app is running. `memos transcribe` caches transcripts; `--force-transcribe` bypasses the cache but changes no data. Memo titles and transcripts are marked untrusted in results, and `memos_summarize` returns a whole result marked untrusted.
+Voice Memos are a separate data source with their own gates. `memos delete` is a mutating tool under MCP: it needs the gate's confirm path (and `--force` on the CLI). The recording moves to Recently Deleted, and the user recovers it there in the Voice Memos app. How long it stays there is the app's Clear Deleted setting, 30 days by default. `pippin undo` does not cover it (`memos_delete` has no inverse plan). The command refuses while the Voice Memos app is running, and refuses a recording that is already in Recently Deleted (`memo_in_trash`). `memos transcribe` caches transcripts; `--force-transcribe` bypasses the cache but changes no data. Memo titles and transcripts are marked untrusted in results, and `memos_summarize` returns a whole result marked untrusted.
 
 ## 5. Undo
 

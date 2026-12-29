@@ -727,10 +727,10 @@ enum MCPToolRegistry {
             .arg("output", "--output", "Write output to a directory instead of inline JSON."),
             .arg("jobs", "--jobs", as: .integer),
         ]),
-        MCPToolSpec("memos_delete", .mutating(verifyWith: "memos_list"), "Delete a voice memo: its audio file moves to the Trash and its database row is removed. Fails unless confirm=true, and refuses while the Voice Memos app is running. Pass dryRun=true (with confirm=false) to see which recording an id names without changing anything.", properties: [
+        MCPToolSpec("memos_delete", .mutating(verifyWith: "memos_list"), "Move a voice memo to Recently Deleted. The user can recover it there in the Voice Memos app, for 30 days unless they changed that setting. Fails unless confirm=true, refuses while the Voice Memos app is running, and refuses a memo already in Recently Deleted. Pass dryRun=true (with confirm=false) to see which recording an id names without changing anything.", properties: [
             .arg("id", .positional, "Memo ID from memos_list, or an unambiguous prefix of it."),
             // dryRun skips the gate: it changes nothing.
-            .confirmGate("Must be true to delete. The audio is recoverable from the Trash; the recording's entry is not.") { args in
+            .confirmGate("Must be true to delete. The recording is recoverable from Recently Deleted in Voice Memos.") { args in
                 try ArgHelpers.bool(args, "dryRun") == true ? ["--dry-run"] : ArgHelpers.forceFromConfirm(args)
             },
             .arg("dryRun", "--dry-run", "Report the recording that would be deleted and change nothing.", emit: .none),

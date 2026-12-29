@@ -254,7 +254,7 @@ Limits:
 
 ### Voice Memos (SQLite and files)
 
-[VoiceMemosDB](../pippin/MemosBridge/VoiceMemosDB.swift) reads `CloudRecordings.db` read-only. It needs Full Disk Access. `memos delete` is the one write: it refuses while Voice Memos is running, moves the audio file to the Trash first, then deletes the row, and moves the audio back if the row delete fails. Transcription backends are in [Transcriber.swift](../pippin/MemosBridge/Transcriber.swift) (Apple's Speech framework is imported there), summaries use the providers in [AIProvider](../pippin/AIProvider), and transcripts are cached.
+[VoiceMemosDB](../pippin/MemosBridge/VoiceMemosDB.swift) reads `CloudRecordings.db` read-only. It needs Full Disk Access. `memos delete` is the one write, in [VoiceMemosStore](../pippin/MemosBridge/VoiceMemosStore.swift). It refuses while Voice Memos is running, then sets the recording's `evictionDate`, which is all the app's own delete does. It writes through Core Data, because iCloud sync reads Core Data's change history and an SQL write leaves none. The data model comes from the copy inside the store itself, so it always matches. If that copy cannot be read, the delete fails and changes nothing. Transcription backends are in [Transcriber.swift](../pippin/MemosBridge/Transcriber.swift) (Apple's Speech framework is imported there), summaries use the providers in [AIProvider](../pippin/AIProvider), and transcripts are cached.
 
 ### JXA and ScriptRunner
 

@@ -151,40 +151,6 @@ final class VoiceMemosDBTests: XCTestCase {
         XCTAssertEqual(pending.durationSeconds, 0)
     }
 
-    /// Data-loss guard: a NULL ZPATH must not cause deleteMemo to remove the
-    /// parent directory. `appendingPathComponent("")` returns `dir` itself, so
-    /// an unguarded delete would wipe the whole recordings folder.
-    func testDeleteMemoWithNullPathDoesNotDeleteParentDirectory() throws {
-        let tmpDir = NSTemporaryDirectory() as NSString
-        let workDir = tmpDir.appendingPathComponent("pippin-delete-null-\(getpid())")
-        try FileManager.default.createDirectory(atPath: workDir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(atPath: workDir) }
-        let dbPath = (workDir as NSString).appendingPathComponent("CloudRecordings.db")
-
-        // Build a DB with the schema and one NULL-ZPATH row.
-        let setup = try DatabaseQueue(path: dbPath)
-        try setup.write { db in
-            try db.execute(sql: """
-            CREATE TABLE ZCLOUDRECORDING (
-                ZUNIQUEID TEXT, ZCUSTOMLABELFORSORTING TEXT, ZDURATION REAL,
-                ZDATE REAL, ZPATH TEXT, ZEVICTIONDATE REAL
-            );
-            INSERT INTO ZCLOUDRECORDING (ZUNIQUEID, ZPATH) VALUES ('nullpath', NULL);
-            """)
-        }
-
-        let deleted = try VoiceMemosDB.deleteMemo(
-            id: "nullpath", dbPath: dbPath, isAppRunning: { false },
-            trash: { url in XCTFail("nothing to trash for a NULL path"); return url }
-        )
-        XCTAssertEqual(deleted.audioPath, "", "NULL path → no file deleted, returns empty")
-        XCTAssertNil(deleted.trashedTo)
-        XCTAssertTrue(
-            FileManager.default.fileExists(atPath: workDir),
-            "parent recordings directory must still exist after deleting a NULL-path memo"
-        )
-    }
-
     // MARK: - Access-denied error surface
 
     /// The `accessDenied` case carries the underlying SQLite/GRDB message and

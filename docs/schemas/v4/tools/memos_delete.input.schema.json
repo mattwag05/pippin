@@ -1,11 +1,11 @@
 {
   "$schema" : "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties" : false,
-  "description" : "Delete a voice memo: its audio file moves to the Trash and its database row is removed. Fails unless confirm=true, and refuses while the Voice Memos app is running. Pass dryRun=true (with confirm=false) to see which recording an id names without changing anything.",
+  "description" : "Move a voice memo to Recently Deleted. The user can recover it there in the Voice Memos app, for 30 days unless they changed that setting. Fails unless confirm=true, refuses while the Voice Memos app is running, and refuses a memo already in Recently Deleted. Pass dryRun=true (with confirm=false) to see which recording an id names without changing anything.",
   "properties" : {
     "confirm" : {
       "default" : false,
-      "description" : "Must be true to delete. The audio is recoverable from the Trash; the recording's entry is not.",
+      "description" : "Must be true to delete. The recording is recoverable from Recently Deleted in Voice Memos.",
       "type" : "boolean"
     },
     "confirmToken" : {

@@ -33,7 +33,7 @@ Not listed here: `audio` and `browser` (registered only with `PIPPIN_EXPERIMENTA
 | `pippin memos info` | Show full metadata for a single recording. |
 | `pippin memos export` | Copy recording(s) to a directory. |
 | `pippin memos transcribe` | Transcribe voice memo audio to text. |
-| `pippin memos delete` | Delete a voice memo: its audio file moves to the Trash and its DB row is removed. Quit Voice Memos first. |
+| `pippin memos delete` | Move a voice memo to Recently Deleted, where the Voice Memos app can recover it. Quit Voice Memos first. |
 | `pippin memos templates list` | List all available templates. |
 | `pippin memos templates show` | Print the system prompt for a template. |
 | `pippin memos templates add` | Copy a .md template file into ~/.config/pippin/templates/. |
