@@ -31,7 +31,7 @@ Status key: **self-host** works from this repo today with no review. **Listing**
 | Harness | Install from this repo | Public listing |
 |---|---|---|
 | Claude Code | `claude plugin marketplace add mattwag05/pippin` then `claude plugin install pippin@pippin` | Claude plugin directory (submit `plugin/` at claude.ai/directory/manage) |
-| Cowork | Customize > Plugins > Upload plugin with `pippin-plugin-X.Y.Z.zip` (from `scripts/build-plugin.sh`). Works when the session runs on your Mac. | same listing as above |
+| Cowork | Customize > Plugins > Upload plugin with `pippin-plugin-X.Y.Z.zip` (on each GitHub release). Works when the session runs on your Mac. | same listing as above |
 | Codex, ChatGPT desktop | `codex plugin marketplace add mattwag05/pippin` | OpenAI desktop-only path, limited to approved partners |
 | Gemini CLI | Download the release asset `pippin-plugin-X.Y.Z.tar.gz` and install it as a local extension. (`gemini extensions install <repo url>` would not find the manifest, which lives in `plugin/`.) | geminicli.com gallery (needs a root manifest or release archive) |
 | Antigravity | `agy plugin install ./plugin` from a checkout | Marketplace partner intake form |
@@ -68,7 +68,7 @@ The list is enforced, not just documented: the `HARNESSES` table in `scripts/che
 
 ## Release procedure
 
-The plugin versions with Pippin. `pippin/Version.swift` is the source of truth, and the release skill's step 3 bumps every manifest under `plugin/`. `scripts/build-plugin.sh X.Y.Z` builds `pippin-plugin-X.Y.Z.tar.gz` and `.zip`, attached to the GitHub and Forgejo releases next to the `.mcpb`. Directories that track a branch or tag (Claude, Gemini) pick up the change on the next push or tag.
+The plugin versions with Pippin. `pippin/Version.swift` is the source of truth, and the release skill's step 3 bumps every manifest under `plugin/`. `make candidate` builds `pippin-plugin-X.Y.Z.tar.gz` and `.zip`, attached to the GitHub release next to the `.mcpb`. Directories that track a branch or tag (Claude, Gemini) pick up the change on the next push or tag.
 
 ## Local checks before submitting anywhere
 

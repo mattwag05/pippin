@@ -379,7 +379,7 @@ Remote clients get the 45 read-only tools by default; `--allow-writes` opts in a
 
 The suite is XCTest, more than 2,600 tests (`make test` prints the count). Tests never need a live Apple app. A test that needs a permission or a service the machine lacks skips itself.
 
-**Fakes.** Bridges take injected collaborators: the app launcher, the Automation check and the app-running check on `ScriptRunner.run`; `isAppRunning` and `trash` on `VoiceMemosDB.deleteMemo`; a database path on the SQLite bridges. `MessagesFixture` ([MessagesTestSupport.swift](../Tests/PippinTests/MessagesTestSupport.swift)) builds a `chat.db` stand-in. AI code uses small fakes such as `FakeAIProvider` and `MockTranscriber`.
+**Fakes.** Bridges take injected collaborators: the app launcher, the Automation check and the app-running check on `ScriptRunner.run`; `isAppRunning` on `VoiceMemosDB.deleteMemo`; a database path on the SQLite bridges. `MessagesFixture` ([MessagesTestSupport.swift](../Tests/PippinTests/MessagesTestSupport.swift)) builds a `chat.db` stand-in. AI code uses small fakes such as `FakeAIProvider` and `MockTranscriber`.
 
 **JavaScriptCore script tests.** The JXA that bridges generate is run inside JavaScriptCore against a fake app object. The tests then assert which Apple Events and writes the script issues, not how its source reads. See `NotesScriptBehaviorTests`, `MailBulkScriptBehaviorTests`, `MailMessageScriptBehaviorTests` and `JXAScriptBuilderTests` in [Tests/PippinTests](../Tests/PippinTests).
 

@@ -13,12 +13,30 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 - [breaking] Calendar events return every alarm in `alerts` as one typed object each, instead of English strings. Agents that read `alerts` as plain strings must now read the objects. `type` is `relative`, `absolute` or `location`, with `offsetSeconds` (signed seconds from the start; negative is before, zero at the start, positive after), `date` for an absolute alarm, `proximity` (`enter` or `leave`) for a location alarm, and a `display` string. The old strings could not be round-tripped, and only relative alarms before the start survived: alarms at the start, after the start, at an absolute date and at a location were lost. `display` now reads `at event time` for zero and names every unit (`1 hour 30 minutes before`, not `1 hour before`). Closes pippin-0atj.
 
+  For an event with one alarm 30 minutes before the start and one at the start, `alerts` was:
+
+  ```json
+  ["30 minutes before"]
+  ```
+
+  and is now:
+
+  ```json
+  [
+    {"type": "relative", "offsetSeconds": -1800, "display": "30 minutes before"},
+    {"type": "relative", "offsetSeconds": 0, "display": "at event time"}
+  ]
+  ```
+
+  To show an alert, read its `display`. To compare or recompute one, use `offsetSeconds`.
+
 ### Added
 
 - [feat] Remote access for agents on your own network, such as Hermes on another machine: `pippin remote agent add|list|rotate|revoke` gives each agent its own token (kept on the Mac only as a hash, 90-day expiry by default). An agent sees only the tool groups you name (`--apps`) and is read-only unless you name the write tools it may call (`--allow-write`, never `batch`, `job_run` or `undo`); writes still pass the safety gate. The HTTP server accepts these tokens with `mcp-server --agent-tokens`, and `--no-oauth` turns OAuth sign-in and its Mac dialog off. `pippin remote setup --serve-port <port> --agents-only` publishes with private Tailscale Serve on that port instead of Funnel, refuses a port already in use or public, and turns off what an earlier setup published (Funnel or another Serve port); setup never publishes agent tokens with Funnel. An expired token gets `401` with `token expired`, and the server log names the agent but never a token.
 
 ### Changed
 
+- [build] Every download of a release now holds the same signed binary. `make candidate` signs once and packs that file into the tarball and the Claude Desktop extension, with checksums, so the files that were tested are the files that are published. Before, the binary was signed again for each, and Forgejo built one more copy of its own on every tag; it now posts release notes only. `make candidate` replaces `make release`, `make tarball` and `make plugin`. `make mcpb` still builds an extension for your own Mac, now in `.build/local-mcpb/`.
 - [feat] Full Disk Access help for macOS 27.3. `pippin doctor`, `pippin permissions`, the `access_denied` `next_step` and the error hints for Voice Memos, Messages and Mail's fast path now give 27.3's steps: click +, add the path, click Bypass System Protections (Voice Memos needs it; Messages and Mail may work with their folder), confirm each item, then Turn On Full Disk Access and Modify Settings. Earlier macOS keeps the old switch wording. The text now names the one process macOS checks, which Pippin asks macOS for: the `pippin` binary at its resolved path, or the launching app with the reason when Pippin is not its own responsible process. Before, it described both cases. README, SKILL.md and docs/gotchas/permissions.md describe the new screens. Closes pippin-5u2a.
 
 ### Fixed
@@ -28,7 +46,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - [fix] The result of `mail reply`, its preview included, now says how the reply will go out: `fromAccount` (the `--from` account, or else the account that received the original), `sender` (the address, when `--from` chose it), `threaded: "true"` and `inReplyTo` (the original's Message-ID). `mail send` and `mail forward` show `fromAccount` and `sender` when `--from` is given. `action` is still `send`. Closes pippin-cr2j.
 - [fix] `make e2e`: the raw `osascript` steps (the Notes attachment note under `E2E_RW=1`, and the count of Mail's outgoing messages) give up after 20 seconds and skip, instead of waiting forever on a macOS Automation prompt for the terminal app. `make ci` checks the time limit with `scripts/e2e-smoke.sh --self-test`. Closes pippin-45g4.
 - [fix] `notes search` and `notes list` return each note once. Notes can report one note id twice in a bulk read, and the row loop keyed on the column position, so a repeated note came back twice and `--limit` counted it twice: a 100-row search on this Mac returned 85 distinct notes. Closes pippin-q19p.
-- [fix] A `--url` that is not a URL is now a usage error instead of being stored percent-encoded. `calendar create --url "not a url"` and `calendar edit --url "example.com/event"` used to report `ok`: `URL(string:)` turns prose into `not%20a%20url` and a bare host into a relative link, so the event kept a URL that goes nowhere. The same value on `reminders create` and `reminders edit` was saved the same way. All four now reject a value that has no scheme (or, for `http`/`https`, no host), and `--url none` still clears it. Closes pippin-bw8f.
+- [fix] A `--url` that is not a URL is now a usage error instead of being stored percent-encoded. `calendar create --url "not a url"` and `calendar edit --url "example.com/event"` used to report `ok`: `URL(string:)` turns prose into `not%20a%20url` and a bare host into a relative link, so the event kept a URL that goes nowhere. The same value on `reminders create` and `reminders edit` was saved the same way. All four now reject a value that has no scheme (or, for `http`/`https`, no host). `reminders edit --url none` still clears the URL; the calendar commands have no way to clear one, so they refuse `none` too. Closes pippin-bw8f.
 - [fix] `messages list`, `messages search` and `messages show` (MCP `messages_list`, `messages_search`, `messages_show`) now give every row the same keys for a name: `display_name` on participants and conversations, `from_display_name` on messages, as `null` when the name is unknown. Before, a participant with no contact match had no `display_name` key at all, so a `messages list --fields all --limit 60` run gave 9 of 33 participant rows without it. The other nullable keys still omit nil. Closes pippin-gprw.
 - [fix] The published schema for `digest` (`docs/schemas/v4/tools/digest.output.schema.json`) no longer rejects valid output. It listed optional fields as required: `name` and `email` of an event's attendees, `latitude` and `longitude` of a reminder's location, and `savedPath` and `saveError` of a mail attachment. It now also accepts every kind of the new typed calendar alerts, where only `type` and `display` are always present. The output of `digest` itself has not changed. Closes pippin-dr6w.
 

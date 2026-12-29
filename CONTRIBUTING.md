@@ -29,7 +29,7 @@ A debug build (`.build/debug/pippin`) has no permission grants. Argument-parsing
 | `make ci` | Release build, tests, SwiftFormat lint, and the two repo lint scripts. Run it before you open a PR. |
 | `make e2e` | Read-only smoke test of the installed binary against your real Apple apps. Run it when you change Apple-app behavior. `E2E_RW=1 make e2e` adds write round-trips. |
 | `make install` | Build, sign and install to `~/.local/bin/pippin`. |
-| `make mcpb` | Build the Claude Desktop extension (`.mcpb`) from a release build. A release step, not a dev gate; see [docs/skills/release](docs/skills/release). |
+| `make mcpb` | Build the Claude Desktop extension (`.mcpb`) for your own Mac. Releases use `make candidate`, which packs every download from one signed binary; see [docs/skills/release](docs/skills/release). |
 | `make ci-vm` | The CI gate in a Tart macOS VM. Needs one-time setup; see [docs/local-ci.md](docs/local-ci.md). |
 
 `make ci` runs these steps, which you can also run alone:
@@ -143,7 +143,7 @@ If you raise `AGENT_SCHEMA_VERSION`, the golden tests fail until a new `docs/sch
 
 ## Test rules
 
-- **Never touch real user data.** Tests must not read or write a real mailbox, message store, contact, calendar, note, reminder or voice memo. Use fakes: a temporary SQLite file shaped like the real schema (see `MessagesFixture` in `Tests/PippinTests/MessagesTestSupport.swift`), injected closures for the app launcher, the running-app check and the Trash, and fake AI providers.
+- **Never touch real user data.** Tests must not read or write a real mailbox, message store, contact, calendar, note, reminder or voice memo. Use fakes: a temporary SQLite file shaped like the real schema (see `MessagesFixture` in `Tests/PippinTests/MessagesTestSupport.swift`), injected closures for the app launcher and the running-app check, and fake AI providers.
 - **Test generated JXA in JavaScriptCore against a fake app object**, as `NotesScriptBehaviorTests` does. Assert what the script does, not what its text looks like.
 - **Use temporary directories** for caches and job stores. Remove them in `tearDown`.
 - A test that needs a permission or a service the machine lacks must skip itself with `XCTSkip`, not fail.

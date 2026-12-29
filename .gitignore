@@ -2,6 +2,9 @@
 .build/
 .swiftpm/
 
+# Release candidates (make candidate)
+/dist/
+
 # macOS
 .DS_Store
 .AppleDouble

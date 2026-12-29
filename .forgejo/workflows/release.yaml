@@ -1,5 +1,10 @@
 name: Release
 
+# A tag gets a Forgejo release with notes only. The downloads are the files that
+# were built, signed and tested on the maintainer's Mac (docs/skills/release) and
+# published on GitHub. This job must not build its own: the runner has no signing
+# identity, so its binary would be a second, ad-hoc signed one nobody tested.
+
 on:
   push:
     tags:
@@ -18,56 +23,22 @@ jobs:
       - name: Run tests
         run: PIPPIN_HEADLESS_CI=1 swift test
 
-      - name: Build release tarball
-        run: make tarball
-
-      - name: Extract version
-        id: version
-        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
-
-      - name: Extract changelog section
-        run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          awk "/^## \[$VERSION\]/{found=1; next} found && /^## \[/{exit} found{print}" CHANGELOG.md > release-notes.md
-
-      - name: Determine pre-release
-        id: prerelease
-        run: |
-          if [[ "$GITHUB_REF_NAME" == *"-alpha"* || "$GITHUB_REF_NAME" == *"-beta"* ]]; then
-            echo "is_prerelease=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "is_prerelease=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Create Forgejo release
-        id: create_release
+      - name: Create Forgejo release (notes only)
         env:
           FORGEJO_TOKEN: ${{ secrets.FJ_API_TOKEN }}
+          API: ${{ vars.FJ_API_BASE }}/repos/${{ github.repository }}/releases
           TAG_NAME: ${{ github.ref_name }}
-          VERSION: ${{ steps.version.outputs.version }}
-          IS_PRERELEASE: ${{ steps.prerelease.outputs.is_prerelease }}
         run: |
-          NOTES=$(cat release-notes.md)
-          RESPONSE=$(curl -s -X POST \
-            "${{ vars.FJ_API_BASE }}/repos/${{ github.repository }}/releases" \
+          VERSION="${TAG_NAME#v}"
+          {
+            echo "Downloads: https://github.com/mattwag05/pippin/releases/tag/$TAG_NAME"
+            awk "/^## \[$VERSION\]/{found=1; next} found && /^## \[/{exit} found{print}" CHANGELOG.md
+          } > release-notes.md
+          # Any suffix (-rc1, -beta) is a pre-release.
+          case "$TAG_NAME" in *-*) PRERELEASE=true ;; *) PRERELEASE=false ;; esac
+          jq -n --arg tag "$TAG_NAME" --rawfile body release-notes.md --argjson pre "$PRERELEASE" \
+            '{tag_name: $tag, name: "\($tag): pippin", body: $body, prerelease: $pre}' > release.json
+          curl -sS --fail-with-body -X POST "$API" \
             -H "Content-Type: application/json" \
             -H "Authorization: token $FORGEJO_TOKEN" \
-            -d "{
-              \"tag_name\": \"$TAG_NAME\",
-              \"name\": \"$TAG_NAME — pippin\",
-              \"body\": $(echo "$NOTES" | jq -Rs .),
-              \"prerelease\": $IS_PRERELEASE
-            }")
-          echo "release_id=$(echo "$RESPONSE" | jq -r '.id')" >> "$GITHUB_OUTPUT"
-
-      - name: Upload tarball to Forgejo release
-        env:
-          FORGEJO_TOKEN: ${{ secrets.FJ_API_TOKEN }}
-          RELEASE_ID: ${{ steps.create_release.outputs.release_id }}
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          TARBALL=".build/release-artifacts/pippin-${VERSION}-arm64-macos.tar.gz"
-          curl -s -X POST \
-            "${{ vars.FJ_API_BASE }}/repos/${{ github.repository }}/releases/${RELEASE_ID}/assets" \
-            -H "Authorization: token $FORGEJO_TOKEN" \
-            -F "attachment=@$TARBALL"
+            --data-binary @release.json

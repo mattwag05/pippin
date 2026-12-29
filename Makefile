@@ -1,7 +1,7 @@
 INSTALL_DIR := $(HOME)/.local/bin
 VERSION := $(shell grep 'static let version' pippin/Version.swift | sed 's/.*"\(.*\)"/\1/')
 
-.PHONY: build test lint e2e ci ci-vm install sign completions version release tarball mcpb plugin clean link-skills
+.PHONY: build test lint e2e ci ci-vm install sign completions version candidate mcpb clean link-skills
 
 build:
 	xcrun --sdk macosx swift build -c release
@@ -56,6 +56,7 @@ ci:
 	python3 scripts/check-version-sync.py
 	bash scripts/test-pre-commit.sh
 	zsh scripts/e2e-smoke.sh --self-test
+	bash scripts/package-release.sh --self-test
 
 # Full CI gate run inside an isolated, ephemeral macOS VM (Tart + Cirrus Xcode
 # image) — local parity with the macos-15 GitHub runner, zero hosted minutes,
@@ -92,24 +93,19 @@ install: build completions sign
 version:
 	@echo $(VERSION)
 
-release: build sign
-	@mkdir -p .build/release-artifacts
-	cp "$$(swift build -c release --show-bin-path)/pippin" ".build/release-artifacts/pippin-$(VERSION)-arm64-macos"
-	@echo "Release binary: .build/release-artifacts/pippin-$(VERSION)-arm64-macos"
+# Every file of a release, in dist/<version>-<commit>/: one binary, signed once,
+# packed into the tarball and the .mcpb, plus the plugin archives, server.json
+# and checksums. Test these files, then publish these files: another run gives
+# another signature. TRIAL=1 packs uncommitted work and is never published.
+candidate: build
+	bash scripts/package-release.sh "$(VERSION)" "$$(swift build -c release --show-bin-path)/pippin"
 
-tarball: release
-	cd .build/release-artifacts && tar czf pippin-$(VERSION)-arm64-macos.tar.gz pippin-$(VERSION)-arm64-macos
-	@echo "Tarball: .build/release-artifacts/pippin-$(VERSION)-arm64-macos.tar.gz"
-
-mcpb: release
-	scripts/build-mcpb.sh "$(VERSION)" ".build/release-artifacts/pippin-$(VERSION)-arm64-macos" .build/release-artifacts
-
-plugin:
-	scripts/build-plugin.sh "$(VERSION)" .build/release-artifacts
+# A Claude Desktop extension for your own Mac. Releases use `make candidate`.
+mcpb: sign
+	scripts/build-mcpb.sh "$(VERSION)" "$$(swift build -c release --show-bin-path)/pippin" .build/local-mcpb
 
 clean:
 	swift package clean
-	rm -rf .build/release-artifacts
 
 link-skills:
 	@mkdir -p .claude/skills

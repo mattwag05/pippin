@@ -2,10 +2,10 @@
 # Pack plugin/ into release assets: pippin-plugin-X.Y.Z.tar.gz and .zip.
 # Both hold the plugin folder's contents at the archive root, which is what
 # Gemini CLI (release archive), OpenClaw/ClawHub upload and the Claude
-# "Upload plugin" button expect. Usage: scripts/build-plugin.sh X.Y.Z [outdir]
+# "Upload plugin" button expect. Usage: scripts/build-plugin.sh X.Y.Z <outdir>
 set -eu
-version="${1:?usage: build-plugin.sh X.Y.Z [outdir]}"
-out="${2:-.build/release-artifacts}"
+version="${1:?usage: build-plugin.sh X.Y.Z <outdir>}"
+out="${2:?usage: build-plugin.sh X.Y.Z <outdir>}"
 root="$(cd "$(dirname "$0")/.." && pwd)"
 mkdir -p "$out"
 out="$(cd "$out" && pwd)"

@@ -100,7 +100,7 @@ Fix: sign with a **stable identity** (a Developer ID Application cert) and a
 fixed `--identifier com.mattwag05.pippin`. That gives a content-independent
 Designated Requirement, so a grant given once survives rebuilds and is shared
 across both install paths. `scripts/sign.sh` does this; `make install` /
-`make release` and the Homebrew formula call it.
+`make candidate` and the Homebrew formula call it.
 
 - **Guarded**: `sign.sh` resolves the first "Developer ID Application" identity,
   falling back to the first "Apple Development" identity (override either with
@@ -109,11 +109,12 @@ across both install paths. `scripts/sign.sh` does this; `make install` /
   also `File.exist?`-guards the call for tags predating the script.
 - **The ad-hoc fallback is silent at exit-code level.** After the 2026-09-27 Mac
   reset the login keychain had no signing identity, so every `make install` and
-  `make tarball` on 2026-10-18 produced ad-hoc binaries with only a warning line
+  release build on 2026-10-18 produced ad-hoc binaries with only a warning line
   (`sign.sh: no 'Developer ID Application' or 'Apple Development' identity
   found`). `security find-identity -v -p codesigning` reporting `0 valid
   identities` means the identity is missing from the keychain itself, not hidden
   by a Claude session sandbox (the same result appeared in Terminal.app).
+  `make candidate` now refuses such a binary; `make install` still only warns.
   Reissue it in Xcode > Settings > Accounts > Manage Certificates, then rebuild
   and re-grant once with `pippin permissions`.
 - **Apple Development is a usable fallback for LOCAL TCC persistence** (pippin-ink):
@@ -143,7 +144,7 @@ across both install paths. `scripts/sign.sh` does this; `make install` /
 - **Homebrew (pippin-jt9):** `brew install/upgrade` builds in a sandbox with no
   login-keychain access, so it *cannot* Developer-ID-sign a from-source build.
   Resolved by having the formula install the **pre-signed release tarball** (the
-  `make tarball` asset, signed on a real machine at release time) for tagged
+  `make candidate` asset, signed on a real machine at release time) for tagged
   versions, so `brew install pippin` lands a Developer-ID-signed binary with
   persistent grants. Only `brew install --HEAD` builds from source and is
   ad-hoc. **Release implication:** the asset must be built+signed+uploaded to the

@@ -6,7 +6,7 @@ CI runs on Forgejo. Every push to `main` and every PR runs four workflows from `
 | --- | --- |
 | `ci.yaml` | Build and Test: `swift build`, `PIPPIN_HEADLESS_CI=1 swift test`, release build, `swiftformat --lint`, both lint scripts (each with a `--self-test` first). |
 | `quality.yaml` | Fuzz, Chaos and SBOM: the fuzz and chaos suites as named steps, plus the CycloneDX SBOM from `Package.resolved`. |
-| `release.yaml` | Release build, signing and artifacts, on tag push. |
+| `release.yaml` | On tag push: the test suite, then a Forgejo release with notes only. It builds no download; those come from `make candidate` (see [skills/release](skills/release/SKILL.md)). |
 | `gitleaks.yml` | Secret scan over full history, on the `ubuntu-latest` runner. |
 
 GitHub (`.github/workflows/`) holds only the mirror-side scans: `codeql.yml` and `unicode-scan.yml`. Build and test do not run there.

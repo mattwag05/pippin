@@ -98,6 +98,7 @@ ssh_vm 'set -euo pipefail; export PATH="/opt/homebrew/bin:$PATH"; cd ~/pippin
     echo "== lint (paginated-emit) =="; python3 scripts/lint-paginated-emit.py --self-test && python3 scripts/lint-paginated-emit.py
     echo "== version sync =="; python3 scripts/check-version-sync.py --self-test && python3 scripts/check-version-sync.py
     echo "== pre-commit self-test =="; bash scripts/test-pre-commit.sh
-    echo "== e2e capped self-test =="; zsh scripts/e2e-smoke.sh --self-test'
+    echo "== e2e capped self-test =="; zsh scripts/e2e-smoke.sh --self-test
+    echo "== release packaging self-test =="; bash scripts/package-release.sh --self-test'
 
 log "CI passed in isolated VM ✅"
