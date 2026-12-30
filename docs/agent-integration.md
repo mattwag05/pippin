@@ -98,7 +98,7 @@ Rows carry the essential fields and a short id. Use `fields` to pick other keys,
 
 ## Writes under the default policy
 
-Every tool that changes something goes through one gate ([safety-model.md](safety-model.md)). Without a policy file, reads and most writes run. Some actions are **protected**: they need a yes from a person at the Mac, in a dialog the server opens. Protected by default: `mail_send`, `mail_reply`, `mail_forward`, `mail_apply_rules` with `--live`, `mail_move` into trash or junk, `contacts_create`, `contacts_edit`, `notes_edit` with `--force`, `memos_export`, `messages_exclude_remove`, `calendar_edit` on an event with invitees, and every `*_delete` tool. A policy file can deny them or add a token, but cannot switch the dialog off.
+Every tool that changes something goes through one gate ([safety-model.md](safety-model.md)). Without a policy file, reads and most writes run. Some actions are **protected**: they need a yes from a person at the Mac, in a dialog the server opens. Protected by default: `mail_send`, `mail_reply`, `mail_forward`, `mail_apply_rules` with `confirm: true`, `mail_move` into trash or junk, `contacts_create`, `contacts_edit`, `notes_edit` with `force: true`, `memos_export`, `messages_exclude_remove`, `calendar_edit` on an event with invitees, and every `*_delete` tool. A policy file can deny them, but cannot switch the dialog off.
 
 **1. Preview with `dryRun`.** Every mutating tool accepts it. It needs no token, opens no dialog and changes nothing.
 

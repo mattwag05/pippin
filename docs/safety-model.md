@@ -152,7 +152,7 @@ For a tool whose rule is `confirm`:
 - A token expires after 5 minutes. `SafetyGateTests.testTokenExpiresAfterFiveMinutes`
 - Tokens live in server memory only, are never written to disk, and do not survive a restart. `SafetyGateTests.testUnknownTokenAndRestartedServerAreRefused`
 - An explicit `dryRun: true` or `confirm: false` only previews, and needs no token. `SafetyGateTests.testAnExplicitDryRunOrConfirmFalseOnlyPreviews`
-- Every mutating tool accepts `confirmToken` and `idempotencyKey`, and no read tool does. Each must be 1 to 128 characters with no NUL. `SafetyDispatcherTests.testToolsListAdvertisesReservedArgumentsOnMutatingToolsOnly`, `SafetyDispatcherTests.testReadsAreNotLoggedAndDoNotTakeReservedArguments`, `SafetyGateTests.testReservedArgumentsMustBeShortStrings`
+- Every mutating tool accepts `confirmToken` and `idempotencyKey`, and no read tool does. Each must be 1 to 128 characters with no NUL. `SafetyDispatcherTests.testToolsListFollowsThePolicy`, `SafetyDispatcherTests.testReadsAreNotLoggedAndDoNotTakeReservedArguments`, `SafetyGateTests.testReservedArgumentsMustBeShortStrings`
 
 Errors: `confirm_token_invalid`, `confirm_token_reused`, `confirm_token_expired`, `confirm_token_mismatch`.
 
@@ -315,7 +315,7 @@ SMS and RCS messages are marked `sender_unproven`, because their sender's number
 
 The warnings are a help and not a filter. They were measured on 440 made-up mails by two authors, which the rules were never tuned on. They warned about 119 of 160 scams and wrongly about 3 of 280 ordinary mails. The rules before them warned about 77 and 6. So about one scam in four gets no note, and real mail may give other numbers. No note does not mean a message is safe.
 
-`MailRiskTests.testRatesOnMailTheRulesNeverSaw` prints the rates on the held-out set in the repository and fails if they fall below 70% of the scams or rise above 2% of the ordinary mails. `MailRiskTests.testRatesOnTheSampleMail` holds the small sample the rules were built with to tighter limits.
+`MailRiskTests.testRatesOnMailTheRulesNeverSaw` prints these rates and fails if they fall below 70% of the scams or rise above 2% of the ordinary mails. `MailRiskTests.testRatesOnTheSampleMail` holds the small sample the rules were built with to tighter limits.
 
 - Notes never carry the sender's own sentences. `MailRiskTests.testNotesNeverCarryTheSendersSentences`
 - Hidden HTML is found and left out of the body; a passage the message also shows stays. `MailRiskTests.testHiddenHTMLIsFoundAndLeftOutOfTheBody`, `MailRiskTests.testAPassageTheMessageAlsoShowsStaysInTheBody`

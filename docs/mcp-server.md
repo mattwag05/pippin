@@ -45,11 +45,16 @@ any command that has a tool, so list them only if you want that. Tests:
 `AppFilterTests.testListShowsOnlyTheNamedGroups`, `AppFilterTests.testAHiddenToolCannotBeCalled`.
 For wiring a client end to end, see [agent-integration.md](agent-integration.md).
 
-### What a policy hides
+### What an agent does not see
 
 `tools/list` leaves out the tools the policy file denies, and shows a `confirmToken` argument only on
 a tool whose rule is `confirm` (`messages_send` by default). Test:
 `SafetyDispatcherTests.testToolsListFollowsThePolicy`.
+
+The `messages_*` tools return nothing until the owner names a conversation, with
+`pippin messages visible add <id>` for clients on this Mac or `--chat` for an agent with its own token.
+An agent with its own token can also be held to named accounts, mailboxes, calendars, reminder lists and
+read tools ([safety-model.md section 8](safety-model.md#8-agent-limits)).
 
 ### Writes
 
@@ -137,7 +142,7 @@ Modern macOS stores most message bodies only in a `attributedBody` typedstream b
 
 The `data` payload therefore carries two extra fields so a caller can tell "definitely absent" from "outside the scanned window":
 
-- `scan_truncated` (bool): `true` when the blob decode-scan hit its cap (more blob-only messages existed than were scanned). **When `true`, an empty or partial match set is NOT authoritative**: older matches may exist beyond the scanned window. Narrow with `--since` (it bounds both query paths) or treat "no match" as inconclusive.
+- `scan_truncated` (bool): `true` when the blob decode-scan hit its cap (more blob-only messages existed than were scanned). **When `true`, an empty or partial match set is NOT authoritative**: older matches may exist beyond the scanned window. Narrow with `sinceHours` (it bounds both query paths) or treat "no match" as inconclusive.
 - `scanned_attributed_cap` (int): the cap that bounded the scan (the number of most-recent blob-only messages examined).
 
 ## How it works

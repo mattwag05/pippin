@@ -50,7 +50,7 @@ Every command writes exactly one JSON document, the envelope, and a newline to s
 
 Rows from list and search tools default to essential fields. `fields` selects keys or `all` for whole rows; paginated tools also take `cursor`, `pageSize` and `page`. `partial` (additive since 2026-07-30) is `true` only when a result set is incomplete, and omitted on complete results. `warnings` are non-fatal advisories, omitted when empty. `next_cursor` is present only when a pagination flag was passed and more results remain; its absence is the end-of-results signal.
 
-**Ids.** Rows of a list or search carry a short id: a note `p1200`, a reminder or a voice memo the first 13 characters, an event four characters of its calendar's id, a colon and its own id. Every command and tool takes the short form and the full one. `--fields all`, `--fields id` and the `show` commands print the full id. Treat every id as opaque and pass it on unchanged.
+**Ids.** Rows of a list or search carry a short id: a note `p1200`, a reminder or a voice memo the first 13 characters, an event four characters of its calendar's id, a colon and its own id. Every command and tool takes the short form and the full one. The `show` commands print the full id, and so does a list when you pass `--fields`. Treat every id as opaque and pass it on unchanged.
 
 **Times.** A time is local time with its offset from UTC, for example `2027-01-08T15:00:00-05:00`. An all-day event has dates only (`2027-01-08`).
 
