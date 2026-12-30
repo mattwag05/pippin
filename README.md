@@ -19,6 +19,7 @@
   <img src="https://img.shields.io/badge/arch-arm64-lightgrey?style=flat-square" alt="arm64" />
   <a href="https://modelcontextprotocol.io"><img src="https://img.shields.io/badge/protocol-MCP-black?style=flat-square" alt="MCP" /></a>
   <a href="https://github.com/mattwag05/pippin/actions/workflows/codeql.yml"><img src="https://github.com/mattwag05/pippin/actions/workflows/codeql.yml/badge.svg" alt="CodeQL" /></a>
+  <a href="https://github.com/mattwag05/pippin/actions/workflows/codeql-swift.yml"><img src="https://github.com/mattwag05/pippin/actions/workflows/codeql-swift.yml/badge.svg" alt="CodeQL Swift" /></a>
 </p>
 
 - **You approve what matters.** Sending mail and deleting anything opens a dialog on your Mac. No click, no action.
