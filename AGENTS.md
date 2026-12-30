@@ -6,7 +6,6 @@ Pippin is a macOS command line tool that automates Apple's apps for AI agents: M
 
 - [README.md](README.md): the product, the 60-second setup, the current release headlines.
 - [docs/README.md](docs/README.md): the full docs index, one row per page.
-- [docs/MISSION.md](docs/MISSION.md): what this project is for and how work is tracked.
 - [CONTRIBUTING.md](CONTRIBUTING.md): build, test and release expectations.
 
 ## Ground rules
@@ -15,7 +14,7 @@ Pippin is a macOS command line tool that automates Apple's apps for AI agents: M
 - [docs/contract.md](docs/contract.md) owns the wire format: envelope, exit codes and error codes. Link to it, never restate it.
 - [docs/safety-model.md](docs/safety-model.md) owns the safety story. A new write path needs a gate there and a test that proves the gate.
 - [docs/gotchas/README.md](docs/gotchas/README.md) holds the traps. When you hit one, add the row.
-- Superseded material moves under [docs/archive/](docs/archive/README.md) with a dated banner. Nothing is deleted silently.
+- A finished plan or superseded page is deleted, not kept: git holds the history. Say so in the commit.
 
 ## Commands
 
@@ -33,4 +32,4 @@ You need an arm64 Mac on macOS 15 or later and Xcode 16 or later. To iterate on 
 
 Work one item at a time: reproduce, fix, check, commit. Issues are tracked with Beads (`bd ready`, `bd create`); see "Issue tracking with Beads" in [CONTRIBUTING.md](CONTRIBUTING.md) and mention the bead id in the commit or CHANGELOG line.
 
-Agents calling Pippin as an MCP client should read [docs/agent-integration.md](docs/agent-integration.md). Agents working on the code should also read [docs/agents/workflow-bindings.md](docs/agents/workflow-bindings.md).
+Agents calling Pippin as an MCP client should read [docs/agent-integration.md](docs/agent-integration.md). Branches, pushes and releases are covered in [CONTRIBUTING.md](CONTRIBUTING.md#pushes-and-releases).

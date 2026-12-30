@@ -36,8 +36,8 @@ Edit `pippin/Version.swift`: bump the version constant. Semantic versioning: pat
 `pippin/Version.swift` is the source of truth; nothing else follows it on its own, which is how the README was left saying 2.0.0 after 2.1.1 shipped.
 
 - README.md: change the "What's new in X.Y" heading and bullets to the release being cut (a patch release can keep the MAJOR.MINOR heading), and add any new commands or subcommands to the command table or examples.
-- Root `SKILL.md`: set the frontmatter `version:` to the new version (and update the body if the CLI surface changed).
-- Every manifest under `plugin/` (`.claude-plugin/plugin.json`, `plugin.json`, `gemini-extension.json`, `package.json`) must be the new version, and `plugin/skills/pippin-cli/SKILL.md`'s `metadata.version` too. `mcpb/manifest.json` must be the new version or the `0.0.0` placeholder (`scripts/build-mcpb.sh` stamps the real version at pack time). Update the plugin skill body if the CLI or MCP surface changed.
+- Root `SKILL.md`: set the frontmatter `version:` to the new version. Its body only points to the plugin skill.
+- Every manifest under `plugin/` (`.claude-plugin/plugin.json`, `plugin.json`, `gemini-extension.json`, `package.json`) must be the new version, and `plugin/skills/pippin-cli/SKILL.md`'s `metadata.version` too. `mcpb/manifest.json` must be the new version or the `0.0.0` placeholder (`scripts/build-mcpb.sh` stamps the real version at pack time). Update the plugin skill and its `references/` if the CLI or MCP surface changed.
 - Run `python3 scripts/check-version-sync.py`. It must print ✅ before you commit; `make ci` and the Forgejo CI run it too, so a stale reference fails the build. It checks only current references: leave old versions in CHANGELOG sections, archive docs and "since vX" prose alone.
 
 ### 3b. Walk the harness checklist
@@ -186,7 +186,7 @@ PIPPIN_EXT="$HOME/Library/Application Support/Claude/Claude Extensions/local.mcp
 - If the Pippin plugin (`plugin/`) already provides the server, recommend removing the extension instead: installed together they duplicate every tool.
 - The extension binary is its own path and needs its own Full Disk Access grant (grants are keyed per binary path, see pippin-dbz9). Without a grant the extension copy cannot read chat.db even when `~/.local/bin/pippin` can.
 
-**Plugin and directory listings.** The plugin now lives in this repo (`plugin/`), so step 3 already bumped it. Directories that track a branch or tag (the Claude directory, the Gemini gallery) pick up the release by themselves once listed: check the portal's Versions tab after the push, and publish the new version if the listing is set to manual publish. Listings that pin a commit (Hermes Plugin Catalog) need a follow-up PR with the new SHA. Also tell the mw-plugins repo to drop or redirect its `plugins/pippin` copy if it has not yet.
+**Plugin and directory listings.** The plugin now lives in this repo (`plugin/`), so step 3 already bumped it. Directories that track a branch or tag (the Claude directory, the Gemini gallery) pick up the release by themselves once listed: check the portal's Versions tab after the push, and publish the new version if the listing is set to manual publish. Listings that pin a commit (Hermes Plugin Catalog) need a follow-up PR with the new SHA.
 
 ### 10. Resolve dual-install shadow
 

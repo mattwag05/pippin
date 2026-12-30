@@ -2,7 +2,7 @@
 
 Skills live here so they're version-controlled and reviewable. Claude Code discovers skills from `.claude/skills/`, which is gitignored, so each clone needs to symlink them into place once.
 
-Two kinds of skill mention Pippin. The skills here are **maintainer skills**: procedures for working on this repo (the release procedure, and anything else that needs the checkout). The repo root's [SKILL.md](../../SKILL.md) is the **consumer skill**: the agent-discovery manifest for anyone using Pippin as a tool. It documents the CLI surface; these document the work on it. The plugin skill, [`plugin/skills/pippin-cli`](../../plugin/skills/pippin-cli/SKILL.md), is the compact version that ships in the cross-harness plugin (see [docs/plugin.md](../plugin.md)). It lives in this repo and is version-checked with the root SKILL.md; the old copy in the mw-plugins repo is retired.
+The skills here are for **maintaining** Pippin and need a checkout. The skill that teaches an agent to **use** Pippin is [`plugin/skills/pippin-cli`](../../plugin/skills/pippin-cli/SKILL.md), which ships in the plugin ([docs/plugin.md](../plugin.md)). The root [SKILL.md](../../SKILL.md) is a short pointer to it.
 
 ## One-time setup
 

@@ -47,7 +47,11 @@ python3 scripts/lint-invisible-unicode.py
 python3 scripts/check-version-sync.py --self-test
 python3 scripts/check-version-sync.py
 bash scripts/test-pre-commit.sh
+zsh scripts/e2e-smoke.sh --self-test
+bash scripts/package-release.sh --self-test
 ```
+
+`./verify` runs `make ci` and then a secret scan with gitleaks. It exits 0 when everything passed, 1 on a failure and 2 when a check was skipped because a tool is missing.
 
 `lint-detach-blocking.py` fails when an `async` function makes a blocking call (waiting on a process, a semaphore, a synchronous request) outside `detachBlocking { }`. `lint-paginated-emit.py` fails when a command hands a `Page` to `AgentResult(...)` or `.emit` instead of `.page` or `.emitPage`. `lint-invisible-unicode.py` fails when a tracked file holds a character you cannot see, such as a zero-width space; in a test, write its escape instead. `check-version-sync.py` fails when the root SKILL.md `version:`, the README's "What's new in X" heading, a plugin or `.mcpb` manifest version, or the newest CHANGELOG section disagrees with `pippin/Version.swift`. It also checks `plugin/`: the manifests, the launcher, and that every supported agent harness (the `HARNESSES` table in the script) has its files and is named in the README, `docs/plugin.md`, `plugin/README.md` and the release skill. To add a harness, add a row to that table, its files under `plugin/`, and a mention in each of those docs.
 
@@ -85,7 +89,7 @@ Do not trust the tail of `swift test` output for the pass count. See [docs/gotch
 
 ## Branches and commits
 
-- Work on a branch and open a pull request against `main`. Branch names in the history look like `claude/<topic>` or `docs/<topic>`. Use a short topic.
+- Work on a branch and open a pull request against `main`. In a clone with several worktrees, leave the other branches and worktrees alone. Branch names in the history look like `claude/<topic>` or `docs/<topic>`. Use a short topic.
 - Write commit subjects as Conventional Commits with an optional scope: `feat:`, `fix:`, `perf:`, `refactor:`, `docs:`, `test:`, `chore:`, `ci:`, `build:`. Examples from the log: `fix(mail): treat --after and --before as whole local days`, `docs(changelog): Mail and do fixes`. Mark a breaking change with `!`, as in `feat!:`.
 - Keep each commit to one change. Put the reason in the body when the subject cannot carry it.
 - Mention the Beads issue id (`pippin-xxxx`) in the commit body or the CHANGELOG line when there is one.
@@ -169,17 +173,20 @@ bd create "title"            # file an out-of-scope bug or debt you found
 bd close <id>                # when the work is merged
 ```
 
+The labels in use are needs-triage, needs-info, ready-for-agent, ready-for-human and wontfix. A label sorts an issue; it approves nothing. Run `bd` from the main checkout, because `.beads/` in a linked worktree holds no database. Do not start a second tracker.
+
 Issue ids look like `pippin-xxxx`. Use them in commit bodies and CHANGELOG lines. If you file work you are not doing, create an issue for it instead of leaving a comment in the code. You do not need `bd` to send a pull request.
 
 ## Pull requests
 
 - One change per PR, with a test for new logic.
-- Run `make ci` and make sure it passes.
+- Run `make ci` and make sure it passes. A missing tool or a skipped check is an open question, not a pass: say so in the PR.
+- When you change how a command works with an Apple app, run `make e2e` on a Mac that has the permissions, or say that you could not.
 - Every command returns an `AgentResult` and never prints to stdout. Every error needs an authored `next_step`. See [docs/gotchas/swift.md](docs/gotchas/swift.md) and [docs/mcp-server.md](docs/mcp-server.md).
 - Add the CHANGELOG line.
 
 ## Pushes and releases
 
-Pushes to the shared repository and releases need the maintainer's approval. Do not push to `main`, tag a version, or publish a release yourself. The release steps (version bump, tag, signed tarball, Homebrew tap update) are in [docs/skills/release](docs/skills/release) and are run by the maintainer.
+Pushes to the shared repository and releases need the maintainer's approval. Do not push to `main`, tag a version, or publish a release yourself. The release steps (version bump, tag, signed tarball, Homebrew tap update) are in [docs/skills/release](docs/skills/release) and are run by the maintainer. That holds for coding agents too: nothing in this repository approves a push, a merge or a deploy.
 
 The GitHub repository is a one-way mirror of the primary repository, so a pull request opened on GitHub cannot be merged there directly. Open it anyway. The maintainer applies accepted changes to the primary repository, and they appear on GitHub at the next sync.

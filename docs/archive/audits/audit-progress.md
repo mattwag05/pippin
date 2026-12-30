@@ -2,7 +2,7 @@
 
 > Archived 2026-12-08: the audit closed with Wave 7 complete and every P0/P1 fixed. Kept as the running log of the 2026-11-09 audit. Links may be stale.
 
-Running log for the mission in [../../MISSION.md](../../MISSION.md). Branch: `claude/pippin-apple-automation-3b11b3`. Nothing here is pushed.
+Running log for the 2026-11 audit mission. Branch: `claude/pippin-apple-automation-3b11b3`. Nothing here is pushed.
 
 ## 2026-11-09
 
