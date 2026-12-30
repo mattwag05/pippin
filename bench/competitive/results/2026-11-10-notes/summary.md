@@ -1,6 +1,6 @@
 # Notes re-run, 2026-11-10
 
-A targeted re-run of the Notes speed stage after pippin-ai5s, with the same harness, fixture and method as [2026-11-09-final](../2026-11-09-final/summary.md): `harness/run.py --only pippin,sweetrb-notes --stages manifest,speed`, then `harness/checks.py --only pippin --stages correctness`. Pippin built from branch `claude/registry-generation` inside the `pippin-bench` VM (macOS 26.6.2, [environment.json](environment.json)). Only the two Notes tools were run; the other tools' results stand as published.
+A targeted re-run of the Notes speed stage after pippin-ai5s, with the same harness, fixture and method as the superseded 2026-11-09-final run (in git history): `harness/run.py --only pippin,sweetrb-notes --stages manifest,speed`, then `harness/checks.py --only pippin --stages correctness`. Pippin built from branch `claude/registry-generation` inside the `pippin-bench` VM (macOS 26.6.2, [environment.json](environment.json)). Only the two Notes tools were run; the other tools' results stand as published.
 
 ## Warm p50, ms (30 runs each)
 

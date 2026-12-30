@@ -1,6 +1,6 @@
 # Mail re-run, 2026-11-10
 
-A targeted re-run of the Mail speed stage after pippin-k177, with the same harness, fixture and method as [2026-11-10-amend4](../2026-11-10-amend4/summary.md): `harness/run.py --only pippin,apple-pim,sweetrb-mail,pf-mail --stages manifest,speed`, then `harness/checks.py --only pippin --stages correctness`. Pippin built from commit `402816c` inside the `pippin-bench` VM (macOS 26.6.2, [environment.json](environment.json)). The fixture was reseeded and checked by `fixtures/verify.py` (24 messages) before the run. Only the four Mail tools were run; the other operations' results stand as published.
+A targeted re-run of the Mail speed stage after pippin-k177, with the same harness, fixture and method as the superseded 2026-11-10-amend4 run (in git history): `harness/run.py --only pippin,apple-pim,sweetrb-mail,pf-mail --stages manifest,speed`, then `harness/checks.py --only pippin --stages correctness`. Pippin built from commit `402816c` inside the `pippin-bench` VM (macOS 26.6.2, [environment.json](environment.json)). The fixture was reseeded and checked by `fixtures/verify.py` (24 messages) before the run. Only the four Mail tools were run; the other operations' results stand as published.
 
 ## Warm p50, ms (30 runs each)
 
