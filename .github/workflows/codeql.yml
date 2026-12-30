@@ -26,7 +26,7 @@ jobs:
         include:
           - language: swift
             runner: macos-15
-            build-mode: autobuild
+            build-mode: manual
           - language: python
             runner: ubuntu-latest
             build-mode: none
@@ -42,7 +42,8 @@ jobs:
         if: matrix.language == 'swift'
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
         with:
-          xcode-version: latest-stable
+          # CodeQL reads Swift up to 6.3, and cannot watch an Xcode 27 build.
+          xcode-version: '26.3'
 
       # Cache the SwiftPM repositories store keyed on Package.resolved.
       # Without this, SPM walks GRDB's full tag graph on every run (~7.6 min).
@@ -54,8 +55,7 @@ jobs:
           key: spm-${{ runner.os }}-${{ hashFiles('Package.resolved') }}
           restore-keys: spm-${{ runner.os }}-
 
-      # Pre-resolve before CodeQL init so the resolved state is in cache
-      # and autobuild can skip the expensive version-computation step.
+      # Before CodeQL starts, so it does not watch the package downloads.
       - name: Resolve SPM dependencies
         if: matrix.language == 'swift'
         run: swift package resolve
@@ -67,11 +67,31 @@ jobs:
           build-mode: ${{ matrix.build-mode }}
           dependency-caching: true
 
-      - name: Autobuild
-        if: matrix.build-mode == 'autobuild'
-        uses: github/codeql-action/autobuild@e46ed2cbd01164d986452f91f178727624ae40d7 # v4.35.3
+      # Not autobuild: it picks a project inside the GRDB checkout.
+      - name: Build Pippin
+        if: matrix.language == 'swift'
+        run: swift build --product pippin
 
       - name: Perform CodeQL Analysis
+        id: analyze
         uses: github/codeql-action/analyze@e46ed2cbd01164d986452f91f178727624ae40d7 # v4.35.3
         with:
           category: /language:${{ matrix.language }}
+
+      # CodeQL only reads Swift files that it saw compiled, and passes when it saw none of ours.
+      - name: Check that every Pippin file was read
+        if: matrix.language == 'swift'
+        env:
+          DATABASES: ${{ steps.analyze.outputs.db-locations }}
+        run: |
+          set -euo pipefail
+          database=$(jq -er .swift <<<"$DATABASES")
+          unzip -Z1 "$database/src.zip" | sed "s|^/*${GITHUB_WORKSPACE#/}/||" | sort >"$RUNNER_TEMP/read"
+          git ls-files 'pippin/*.swift' 'pippin-entry/*.swift' | sort >"$RUNNER_TEMP/ours"
+          test -s "$RUNNER_TEMP/ours"
+          missing=$(comm -13 "$RUNNER_TEMP/read" "$RUNNER_TEMP/ours")
+          if [ -n "$missing" ]; then
+            printf 'CodeQL did not read these files:\n%s\n' "$missing" >&2
+            exit 1
+          fi
+          echo "CodeQL read all $(wc -l <"$RUNNER_TEMP/ours" | tr -d ' ') Pippin files."
