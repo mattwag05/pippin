@@ -68,11 +68,12 @@ final class ScriptRunnerTests: XCTestCase {
     /// call computed a negative budget and failed before osascript even
     /// started, which NotesBridge reported as "Notes automation timed out.
     /// Ensure Notes.app is running." Age this process like a server between
-    /// requests: the first call works, then idle past the whole 55s budget,
-    /// and the second call must still run.
+    /// requests: once it is older than the whole 55s budget, a call must still
+    /// run. In a full run the process is usually old enough without waiting.
     func testSecondCommandAfterLongIdleStillRunsUnderMCP() throws {
         XCTAssertEqual(try ScriptRunner.run("'first'", timeoutSeconds: 10, underMCP: true), "first")
-        Thread.sleep(forTimeInterval: 56) // more than mcpCommandBudgetSeconds
+        let age = try Date().timeIntervalSince(XCTUnwrap(ProcessTable.startTime(of: getpid())))
+        Thread.sleep(forTimeInterval: max(0, ScriptRunner.mcpCommandBudgetSeconds + 1 - age))
         XCTAssertEqual(try ScriptRunner.run("'second'", timeoutSeconds: 10, underMCP: true), "second")
     }
 

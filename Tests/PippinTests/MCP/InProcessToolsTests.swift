@@ -144,19 +144,29 @@ final class InProcessToolsTests: XCTestCase {
         }
     }
 
+    /// A made-up card stands in for the store: in the xctest host the real one
+    /// stalls on contactsd until the 25s deadline.
+    /// `testCLIAndInProcessEnvelopesAreEquivalent` covers the real command.
     func testContactsSearchInProcessEnvelopeShape() async throws {
-        let (text, isError) = try await callTool(
-            "contacts_search",
-            arguments: #"{"query":"zz-no-such-contact"}"#
+        let card = ContactInfo(
+            id: "C1", fullName: "Ana Example", givenName: "Ana", familyName: "Example",
+            emails: [LabeledValue(label: "work", value: "ana@example.com")], phones: []
         )
-        let payload = try assertEnvelopeV1(text, isError: isError)
-        if let payload {
-            let data = try JSONSerialization.data(withJSONObject: payload)
-            XCTAssertNoThrow(
-                try JSONDecoder().decode([ContactInfo].self, from: data),
-                "contacts_search data must decode as the CLI's [ContactInfo] payload"
-            )
-        }
+        let real = try XCTUnwrap(MCPToolRegistry.tool(named: "contacts_search"))
+        let fake = MCPTool(
+            name: real.name, effect: real.effect, description: real.description,
+            inputSchema: real.inputSchema, buildArgs: real.buildArgs,
+            inProcess: { argv in
+                let command = try MCPInProcessTools.parse(argv)
+                return try command.output.render(AgentResult([card]))
+            }
+        )
+        let (text, isError) = try await callTool(
+            "contacts_search", arguments: #"{"query":"ana","fields":"all"}"#, tools: [fake]
+        )
+        let payload = try XCTUnwrap(assertEnvelopeV1(text, isError: isError))
+        let data = try JSONSerialization.data(withJSONObject: payload)
+        XCTAssertEqual(try JSONDecoder().decode([ContactInfo].self, from: data).map(\.id), ["C1"])
     }
 
     func testCalendarEventsRejectsBadDateWithErrorEnvelope() async throws {
