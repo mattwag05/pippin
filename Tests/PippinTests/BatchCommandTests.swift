@@ -145,7 +145,7 @@ final class BatchCommandTests: XCTestCase {
     func testRunOneSyntheticErrorOnUnreachableBinary() {
         let entry = BatchEntry(cmd: "calendar", args: ["today"])
         let result = BatchCommand.runOne(entry: entry, pippinPath: "/nonexistent/pippin-binary-\(UUID().uuidString)")
-        XCTAssertEqual(BatchCommand.statusString(result), "error")
+        XCTAssertEqual(result["status"]?.stringValue, "error")
         // Cause = launch failure, not malformed JSON.
         if case let .object(dict) = result, case let .object(err) = dict["error"] ?? .null {
             XCTAssertEqual(err["code"]?.stringValue, "child_launch_failed")

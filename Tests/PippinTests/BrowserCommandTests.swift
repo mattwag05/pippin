@@ -330,24 +330,6 @@ final class BrowserCommandTests: XCTestCase {
         XCTAssertEqual(cmd.output.format, .agent)
     }
 
-    // MARK: - BrowserActionResult encoding
-
-    func testBrowserActionResultEncoding() throws {
-        let result = BrowserActionResult(success: true, action: "click", details: ["ref": "@ref3"])
-        let encoder = JSONEncoder()
-        let data = try encoder.encode(result)
-        let dict = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
-        XCTAssertEqual(dict["success"] as? Bool, true)
-        XCTAssertEqual(dict["action"] as? String, "click")
-        let details = try XCTUnwrap(dict["details"] as? [String: String])
-        XCTAssertEqual(details["ref"], "@ref3")
-    }
-
-    func testBrowserActionResultEmptyDetails() {
-        let result = BrowserActionResult(success: true, action: "close")
-        XCTAssertTrue(result.details.isEmpty)
-    }
-
     // MARK: - BrowserRetry — JSON path walker
 
     func testWalkJSONPathSimpleKey() {

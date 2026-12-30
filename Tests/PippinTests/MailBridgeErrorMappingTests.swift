@@ -94,14 +94,13 @@ final class MailBridgeErrorMappingTests: XCTestCase {
         XCTAssertEqual(PippinExitCode.from(err), 3)
     }
 
-    func testMessageNotFoundDescriptionIsCleanButDebugDetailKeepsRaw() throws {
+    func testMessageNotFoundDescriptionHidesTheRawDetail() throws {
         let raw = "execution error: Error: Error: Message not found (-2700)"
         let err = MailBridgeError.messageNotFound(raw)
         let desc = try XCTUnwrap(err.errorDescription)
         XCTAssertFalse(desc.contains("Error: Error:"), "doubled JXA prefix leaked: \(desc)")
         XCTAssertFalse(desc.contains("-2700"), "raw JXA code leaked: \(desc)")
         XCTAssertTrue(desc.lowercased().contains("not found"))
-        XCTAssertEqual(err.debugDetail, raw)
     }
 
     func testAccountNotFoundAgentCodeExitCodeAndMessage() throws {

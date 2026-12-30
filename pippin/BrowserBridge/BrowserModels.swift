@@ -111,20 +111,6 @@ public struct FetchResult: Codable, Sendable {
     }
 }
 
-// MARK: - Action Result
-
-public struct BrowserActionResult: Codable, Sendable {
-    public let success: Bool
-    public let action: String
-    public let details: [String: String]
-
-    public init(success: Bool, action: String, details: [String: String] = [:]) {
-        self.success = success
-        self.action = action
-        self.details = details
-    }
-}
-
 // MARK: - Errors
 
 public enum BrowserBridgeError: LocalizedError, Sendable {
@@ -161,17 +147,6 @@ public enum BrowserBridgeError: LocalizedError, Sendable {
             return "Browser operation timed out"
         case let .fetchFailed(msg):
             return "HTTP fetch failed: \(msg)"
-        }
-    }
-
-    /// Raw technical detail for debugging — do not write to stdout
-    public var debugDetail: String? {
-        switch self {
-        case let .scriptFailed(msg): return msg
-        case let .decodingFailed(msg): return msg
-        case let .navigationFailed(msg): return msg
-        case let .fetchFailed(msg): return msg
-        default: return nil
         }
     }
 }

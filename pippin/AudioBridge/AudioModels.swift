@@ -32,15 +32,6 @@ public enum AudioBridgeError: LocalizedError, Sendable {
             """
         }
     }
-
-    /// Raw technical detail for debugging — do not write to stdout
-    public var debugDetail: String? {
-        switch self {
-        case let .processFailed(stderr): return stderr
-        case let .decodingFailed(detail): return detail
-        default: return nil
-        }
-    }
 }
 
 extension AudioBridgeError: RemediableError {

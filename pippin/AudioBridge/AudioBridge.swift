@@ -401,7 +401,7 @@ public enum AudioBridge {
     /// Probe the given python3 candidate URLs in order and return the first that can
     /// `import mlx_audio`. Pure function — no caching, suitable for unit tests.
     static func findPythonWithMLXAudio(candidates: [URL]) -> URL? {
-        for candidate in candidates where canImportMLXAudio(pythonURL: candidate) {
+        for candidate in candidates where canImportModule("mlx_audio", pythonURL: candidate) {
             return candidate
         }
         return nil
@@ -451,23 +451,6 @@ public enum AudioBridge {
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
         let path = (String(data: data, encoding: .utf8) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         return path.isEmpty ? nil : URL(fileURLWithPath: path)
-    }
-
-    /// Attempt `python3 -c "import mlx_audio"` with the given interpreter.
-    /// Returns false if the interpreter doesn't exist, can't launch, or exits non-zero.
-    private static func canImportMLXAudio(pythonURL: URL) -> Bool {
-        let process = Process()
-        process.executableURL = pythonURL
-        process.arguments = ["-c", "import mlx_audio"]
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        do {
-            try process.run()
-            process.waitUntilExit()
-            return process.terminationStatus == 0
-        } catch {
-            return false
-        }
     }
 
     // MARK: - Private Helpers

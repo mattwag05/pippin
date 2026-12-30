@@ -17,13 +17,3 @@ func parseReminderPriority(_ s: String) -> Int? {
         return n
     }
 }
-
-/// Format a priority int to a human-readable string.
-func formatReminderPriority(_ priority: Int) -> String {
-    switch priority {
-    case 1: return "high"
-    case 5: return "medium"
-    case 9: return "low"
-    default: return "none"
-    }
-}

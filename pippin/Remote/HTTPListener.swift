@@ -81,7 +81,6 @@ final class HTTPListener: @unchecked Sendable {
 
     enum ParseFailure: Int, Error {
         case badRequest = 400
-        case lengthRequired = 411
         case tooLarge = 413
         case headersTooLarge = 431
     }

@@ -322,7 +322,7 @@ enum MailBridge {
             script, timeoutSeconds: mcpHardTimeout(timeout), idempotent: true,
             timeoutHint: "Try narrowing with --account, --mailbox, --after, or --before."
         )
-        let wrapper = try decode(ListResponse.self, from: json)
+        let wrapper = try decode(ScanResponse.self, from: json)
         return ListOutcome(
             messages: attachCachedAnomalies(wrapper.results),
             timedOut: wrapper.meta.timedOut,
@@ -371,15 +371,6 @@ enum MailBridge {
                 .map { iso.string(from: $0.addingTimeInterval(-1)) } ?? day
         }
         return (lower, upper)
-    }
-
-    /// Parse a `--before`/`--after` filter (`YYYY-MM-DD`, local midnight) the
-    /// same way the JXA `new Date(str)` comparison does, for the shortfall check.
-    static func parseFilterDate(_ s: String) -> Date? {
-        let f = DateFormatter()
-        f.dateFormat = "yyyy-MM-dd"
-        f.timeZone = TimeZone.current
-        return f.date(from: s)
     }
 
     /// Hard timeout (seconds) for a `mail list`-style scan. Cross-account inboxes
@@ -484,7 +475,7 @@ enum MailBridge {
             script, timeoutSeconds: mcpHardTimeout(timeout), idempotent: true,
             timeoutHint: "Try narrowing with --account, --mailboxes, or --since."
         )
-        let wrapper = try decode(ActivityResponse.self, from: json)
+        let wrapper = try decode(ScanResponse.self, from: json)
         return ActivityOutcome(
             messages: attachCachedAnomalies(wrapper.results),
             timedOut: wrapper.meta.timedOut,
@@ -565,7 +556,7 @@ enum MailBridge {
             script, timeoutSeconds: mcpHardTimeout(timeout), idempotent: true,
             timeoutHint: "Try narrowing with --account, --mailbox, --after, or --before."
         )
-        let wrapper = try decode(SearchResponse.self, from: json)
+        let wrapper = try decode(ScanResponse.self, from: json)
         if verbose {
             let stderr = FileHandle.standardError
             let meta = wrapper.meta
@@ -1283,10 +1274,7 @@ enum MailBridge {
 
     // MARK: - Private Types
 
-    /// Telemetry envelope returned by every JXA scan script. The three call
-    /// sites used to define byte-identical types (SearchMeta/ListMeta/
-    /// ActivityMeta) — this is the unified Decodable, with aliases below
-    /// for the legacy names so tests and any external readers don't churn.
+    /// Telemetry envelope returned by every JXA scan script.
     /// Internal so tests can verify backward-compatible JSON decoding when
     /// older JXA scripts omit the `timedOut` field.
     struct ScanMeta: Decodable {
@@ -1309,18 +1297,9 @@ enum MailBridge {
         }
     }
 
-    typealias SearchMeta = ScanMeta
-    typealias ListMeta = ScanMeta
-    typealias ActivityMeta = ScanMeta
-
-    /// JXA result envelope: results + scan telemetry. Same triplet
-    /// collapse as `ScanMeta` — Search/List/Activity decoded the same shape.
+    /// JXA result envelope for search, list and activity: results + scan telemetry.
     struct ScanResponse: Decodable {
         let results: [MailMessage]
         let meta: ScanMeta
     }
-
-    typealias SearchResponse = ScanResponse
-    typealias ListResponse = ScanResponse
-    typealias ActivityResponse = ScanResponse
 }

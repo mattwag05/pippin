@@ -5,9 +5,9 @@ import Foundation
 public enum MailBridgeError: LocalizedError, Sendable {
     case scriptFailed(String)
     /// The compound id resolved to no message (JXA not-found signature or the
-    /// Envelope Index). Associated value is the raw failure detail — surfaced
-    /// only via `debugDetail`, never in `errorDescription` (agents see the
-    /// clean message + `message_not_found` code + exit 3).
+    /// Envelope Index). Associated value is the raw failure detail, never shown
+    /// in `errorDescription` (agents see the clean message +
+    /// `message_not_found` code + exit 3).
     case messageNotFound(String)
     /// `--account` named an account Mail doesn't have. Carries the known
     /// account names so a typo is self-correcting from the error alone.
@@ -58,16 +58,6 @@ public enum MailBridgeError: LocalizedError, Sendable {
             return "This id now names a different message than the expected Message-ID. Nothing was changed. Re-run `pippin mail list` or `mail search` to get the current id."
         case let .forwardAttachmentsUnavailable(count):
             return "\(count) of the message's attachment(s) could not be read from Mail, so it was not forwarded. Open the message in Mail to download them and retry, or pass --no-attachments to forward only the text."
-        }
-    }
-
-    /// Raw technical detail for debugging — do not write to stdout
-    public var debugDetail: String? {
-        switch self {
-        case let .scriptFailed(msg): return msg
-        case let .messageNotFound(msg): return msg
-        case let .decodingFailed(msg): return msg
-        default: return nil
         }
     }
 }

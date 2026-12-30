@@ -1,20 +1,6 @@
 @testable import PippinLib
 import XCTest
 
-/// Minimal fake AI provider for testing the summarize flow without network calls.
-struct FakeAIProvider: AIProvider {
-    let response: String
-    func complete(prompt _: String, system _: String) throws -> String {
-        response
-    }
-}
-
-struct AlwaysFailAIProvider: AIProvider {
-    func complete(prompt _: String, system _: String) throws -> String {
-        throw AIProviderError.networkError("simulated failure")
-    }
-}
-
 final class SummarizeTests: XCTestCase {
     // MARK: - SummarizeResult encoding
 

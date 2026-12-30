@@ -471,9 +471,3 @@ final class CLIIntegrationTests: XCTestCase {
         XCTAssertTrue(combined.contains("\n  browser"), "browser subcommand should appear when PIPPIN_EXPERIMENTAL=1")
     }
 }
-
-private extension String {
-    var nilIfEmpty: String? {
-        isEmpty ? nil : self
-    }
-}

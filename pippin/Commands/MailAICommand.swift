@@ -311,15 +311,6 @@ public struct MailExtract: AgentCommand, AIFlagged {
     }
 }
 
-// MARK: - Backward-compatibility typealiases
-
-public extension MailCommand {
-    typealias Index = MailIndex
-    typealias Sanitize = MailSanitize
-    typealias Triage = MailTriage
-    typealias Extract = MailExtract
-}
-
 // MARK: - Private helpers (MailAI-specific)
 
 private func sha256Hex(_ string: String) -> String {

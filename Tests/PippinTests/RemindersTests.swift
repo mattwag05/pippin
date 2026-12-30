@@ -221,29 +221,6 @@ final class RemindersTests: XCTestCase {
         XCTAssertEqual(parseReminderPriority("None"), 0)
     }
 
-    // MARK: - formatReminderPriority
-
-    func testFormatReminderPriorityHigh() {
-        XCTAssertEqual(formatReminderPriority(1), "high")
-    }
-
-    func testFormatReminderPriorityMedium() {
-        XCTAssertEqual(formatReminderPriority(5), "medium")
-    }
-
-    func testFormatReminderPriorityLow() {
-        XCTAssertEqual(formatReminderPriority(9), "low")
-    }
-
-    func testFormatReminderPriorityNone() {
-        XCTAssertEqual(formatReminderPriority(0), "none")
-    }
-
-    func testFormatReminderPriorityUnknown() {
-        XCTAssertEqual(formatReminderPriority(3), "none")
-        XCTAssertEqual(formatReminderPriority(99), "none")
-    }
-
     // MARK: - EventKit access (skip if not granted)
 
     func testListReminderListsRequiresAccess() async throws {

@@ -646,10 +646,8 @@ final class MailEnvelopeIndex: Sendable {
     // MARK: Date handling
 
     /// `YYYY-MM-DD` → UTC midnight, matching JXA's `new Date('YYYY-MM-DD')`
-    /// (JS parses date-only strings as UTC). Deliberately NOT
-    /// `MailBridge.parseFilterDate`, which is local-midnight for the
-    /// shortfall-hint display — using local here would drop rows near day
-    /// boundaries that the JXA path keeps.
+    /// (JS parses date-only strings as UTC). Local midnight here would drop rows
+    /// near day boundaries that the JXA path keeps.
     static func parseFilterDateUTC(_ s: String) -> Date? {
         // The bridge resolves a day to an instant first (`dayFilterInstants`).
         if let date = ISO8601DateFormatter().date(from: s) { return date }

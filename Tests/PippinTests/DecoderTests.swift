@@ -66,14 +66,12 @@ final class DecoderTests: XCTestCase {
     func testScriptFailedDescription() {
         let error = MailBridgeError.scriptFailed("osascript exited with code 1")
         XCTAssertEqual(error.errorDescription, "Mail automation script failed: osascript exited with code 1")
-        XCTAssertEqual(error.debugDetail, "osascript exited with code 1")
     }
 
     func testTimeoutDescriptionUsesThePerCallHint() {
         // pippin-cmwj: the hint names only flags the calling command accepts.
         let error = MailBridgeError.timeout(hint: "Try narrowing with --account, or retry.")
         XCTAssertEqual(error.errorDescription, "Mail automation timed out. Try narrowing with --account, or retry.")
-        XCTAssertNil(error.debugDetail)
     }
 
     func testTimeoutDescriptionFallsBackWhenNoHintWasGiven() {
@@ -85,24 +83,20 @@ final class DecoderTests: XCTestCase {
             "Mail automation timed out. There is nothing to narrow in this call; "
                 + "retry it, and open Mail.app if it keeps timing out."
         )
-        XCTAssertNil(error.debugDetail)
     }
 
     func testDecodingFailedDescription() {
         let error = MailBridgeError.decodingFailed("unexpected null")
         XCTAssertEqual(error.errorDescription, "Failed to decode Mail response")
-        XCTAssertEqual(error.debugDetail, "unexpected null")
     }
 
     func testInvalidMessageIdDescription() {
         let error = MailBridgeError.invalidMessageId("bad||id")
         XCTAssertEqual(error.errorDescription, "Invalid message id: bad||id")
-        XCTAssertNil(error.debugDetail)
     }
 
     func testInvalidMailboxDescription() {
         let error = MailBridgeError.invalidMailbox("bad name")
         XCTAssertEqual(error.errorDescription, "Invalid mailbox name: bad name")
-        XCTAssertNil(error.debugDetail)
     }
 }

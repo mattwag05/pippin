@@ -124,7 +124,7 @@ public struct BrowserCommand: AsyncParsableCommand {
             let savedPath = try await detachBlocking {
                 try BrowserBridge.screenshot(outputPath: file, sessionDir: sessionDir)
             }
-            let result = BrowserActionResult(success: true, action: "screenshot", details: ["path": savedPath])
+            let result = BridgeActionResult(success: true, action: "screenshot", details: ["path": savedPath])
             return AgentResult(result)
         }
     }
@@ -153,7 +153,7 @@ public struct BrowserCommand: AsyncParsableCommand {
             _ = try await detachBlocking {
                 try BrowserBridge.click(ref: ref, sessionDir: sessionDir)
             }
-            let result = BrowserActionResult(success: true, action: "click", details: ["ref": ref])
+            let result = BridgeActionResult(success: true, action: "click", details: ["ref": ref])
             return AgentResult(result)
         }
     }
@@ -186,7 +186,7 @@ public struct BrowserCommand: AsyncParsableCommand {
             _ = try await detachBlocking {
                 try BrowserBridge.fill(ref: ref, value: value, sessionDir: sessionDir)
             }
-            let result = BrowserActionResult(success: true, action: "fill", details: ["ref": ref])
+            let result = BridgeActionResult(success: true, action: "fill", details: ["ref": ref])
             return AgentResult(result)
         }
     }
@@ -221,7 +221,7 @@ public struct BrowserCommand: AsyncParsableCommand {
             _ = try await detachBlocking {
                 try BrowserBridge.scroll(direction: lowered, sessionDir: sessionDir)
             }
-            let result = BrowserActionResult(success: true, action: "scroll", details: ["direction": lowered])
+            let result = BridgeActionResult(success: true, action: "scroll", details: ["direction": lowered])
             return AgentResult(result)
         }
     }
@@ -270,7 +270,7 @@ public struct BrowserCommand: AsyncParsableCommand {
             try await detachBlocking {
                 try BrowserBridge.close(sessionDir: sessionDir)
             }
-            let result = BrowserActionResult(success: true, action: "close")
+            let result = BridgeActionResult(success: true, action: "close")
             return AgentResult(result)
         }
     }

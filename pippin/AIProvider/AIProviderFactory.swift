@@ -267,9 +267,6 @@ public enum AIProviderFactory {
         }
     }
 
-    /// Embedding backend names accepted by `ai.embeddings.provider` and `--provider`.
-    public static let embeddingProviders = ["ollama", "openai"]
-
     /// Create the embedding backend for `mail index` / `mail search --semantic`.
     /// Precedence: CLI flags, then `ai.embeddings`, then Ollama defaults.
     /// `urlFlag` is the legacy `--ollama-url`; it applies only to Ollama.
@@ -312,9 +309,6 @@ public enum AIProviderFactory {
             throw MailAIError.unsupportedEmbeddingProvider(name)
         }
     }
-
-    /// Transcription backend names accepted by `ai.transcription.provider`.
-    public static let transcriptionProviders = ["mlx-audio", "apple", "openai"]
 
     /// Create the memo transcription backend from `ai.transcription`, defaulting to mlx-audio.
     public static func makeTranscriber() throws -> any Transcriber {

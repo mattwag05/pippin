@@ -152,19 +152,6 @@ public struct SummarizeCommand: AgentCommand, AIFlagged {
         return tmpl.content
     }
 
-    private func summarizeMemo(
-        memo: VoiceMemo,
-        db: VoiceMemosDB,
-        cache: TranscriptCache,
-        aiProvider: any AIProvider,
-        systemPrompt: String
-    ) throws -> SummarizeResult {
-        try Self.summarizeMemoStatic(
-            memo: memo, db: db, cache: cache, aiProvider: aiProvider,
-            systemPrompt: systemPrompt, template: template, prompt: prompt, provider: provider
-        )
-    }
-
     private static func summarizeMemoStatic(
         memo: VoiceMemo,
         db: VoiceMemosDB,

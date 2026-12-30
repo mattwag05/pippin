@@ -314,18 +314,13 @@ final class FuzzTests: XCTestCase {
         }
     }
 
-    /// Largest `--page` the fuzz feeds `Pagination.resolve`. Beyond
-    /// `Int.max / maxPageSize` the offset multiplication traps: see
-    /// `testKnownBugHugePageNumberTraps`.
-    private static let safePageCeiling = Int.max
-
     func testPageNumberResolutionReturnsOrThrowsTyped() throws {
         let seed = Fuzz.seed(default: 0x5EED_0006)
         var rng = FuzzRNG(seed: seed)
         let blank = try PaginationOptions.parse([])
         for _ in 0 ..< 2000 {
             var options = blank
-            options.page = rng.pick([Int.min, -1, 0, 1, 2, 1000, Self.safePageCeiling, rng.below(Self.safePageCeiling)])
+            options.page = rng.pick([Int.min, -1, 0, 1, 2, 1000, Int.max, rng.below(Int.max)])
             options.pageSize = rng.pick([nil, Int.min, -1, 0, 1, 50, Pagination.maxPageSize, Int.max])
             do {
                 let resolved = try Pagination.resolve(options, defaultPageSize: rng.pick([20, 0, -5, Int.max]), filterHash: "h")
@@ -350,7 +345,6 @@ final class FuzzTests: XCTestCase {
             _ = EventSpan(argument: input)
             _ = parseDateString(input)
             _ = parseReminderPriority(input)
-            _ = MailBridge.parseFilterDate(input)
             _ = MailEnvelopeIndex.parseFilterDateUTC(input)
             _ = MailBridge.normalizeMessageId(input)
             if let range = parseRange(input) {
@@ -374,24 +368,16 @@ final class FuzzTests: XCTestCase {
         XCTAssertLessThan(Date().timeIntervalSince(started), 5, "date parsers took too long: seed \(seed)")
     }
 
-    /// Largest count the fuzz feeds `parseDuration` with a week unit. Beyond
-    /// it the unit multiplication traps: see `testKnownBugHugeDurationTraps`.
-    private static let safeDurationCeiling = Int.max
-
     func testJobDurationParserReturnsOrThrowsTyped() {
         let seed = Fuzz.seed(default: 0x5EED_0008)
         var rng = FuzzRNG(seed: seed)
         for _ in 0 ..< 3000 {
             let input: String
             if rng.chance(50) {
-                let count = rng.pick([0, 1, 7, rng.below(1_000_000), Self.safeDurationCeiling])
+                let count = rng.pick([0, 1, 7, rng.below(1_000_000), Int.max])
                 input = "\(rng.pick(["", " ", "-", "+"]))\(count)\(rng.pick(["s", "m", "h", "d", "w", "W", "y", "", "🌍"]))"
             } else {
-                // Skip the counts that reach the documented overflow.
                 input = Fuzz.string(&rng, maxPieces: 3)
-                if let count = Int(input.trimmingCharacters(in: .whitespaces).dropLast()), count > Self.safeDurationCeiling {
-                    continue
-                }
             }
             do {
                 let seconds = try parseDuration(input)

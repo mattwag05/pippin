@@ -10,32 +10,32 @@ final class MailAICommandTests: XCTestCase {
     }
 
     func testIndexDefaultLimit() throws {
-        let cmd = try MailCommand.Index.parse([])
+        let cmd = try MailIndex.parse([])
         XCTAssertEqual(cmd.limit, 500)
     }
 
     func testIndexCustomLimit() throws {
-        let cmd = try MailCommand.Index.parse(["--limit", "50"])
+        let cmd = try MailIndex.parse(["--limit", "50"])
         XCTAssertEqual(cmd.limit, 50)
     }
 
     func testIndexDefaultProvider() throws {
         // Nil defers to ai.embeddings.provider, then Ollama (pippin-edjh).
-        let cmd = try MailCommand.Index.parse([])
+        let cmd = try MailIndex.parse([])
         XCTAssertNil(cmd.provider)
     }
 
     func testIndexDefaultMailbox() throws {
-        let cmd = try MailCommand.Index.parse([])
+        let cmd = try MailIndex.parse([])
         XCTAssertEqual(cmd.mailbox, "INBOX")
     }
 
     func testIndexAcceptsFormat() throws {
-        XCTAssertNoThrow(try MailCommand.Index.parse(["--format", "agent"]))
+        XCTAssertNoThrow(try MailIndex.parse(["--format", "agent"]))
     }
 
     func testIndexAcceptsAccount() throws {
-        XCTAssertNoThrow(try MailCommand.Index.parse(["--account", "me@example.com"]))
+        XCTAssertNoThrow(try MailIndex.parse(["--account", "me@example.com"]))
     }
 
     // MARK: - Phase 2 tests
@@ -47,17 +47,17 @@ final class MailAICommandTests: XCTestCase {
     }
 
     func testSanitizeParsesWithMessageId() throws {
-        let cmd = try MailCommand.Sanitize.parse(["msg123"])
+        let cmd = try MailSanitize.parse(["msg123"])
         XCTAssertEqual(cmd.messageId, "msg123")
     }
 
     func testSanitizeAiAssistedFlagDefault() throws {
-        let cmd = try MailCommand.Sanitize.parse(["msg123"])
+        let cmd = try MailSanitize.parse(["msg123"])
         XCTAssertFalse(cmd.aiAssisted, "ai-assisted should default to false")
     }
 
     func testSanitizeAcceptsFormat() throws {
-        XCTAssertNoThrow(try MailCommand.Sanitize.parse(["msg123", "--format", "agent"]))
+        XCTAssertNoThrow(try MailSanitize.parse(["msg123", "--format", "agent"]))
     }
 
     func testShowSanitizeFlagDefault() throws {
@@ -74,15 +74,15 @@ final class MailAICommandTests: XCTestCase {
     }
 
     func testExtractParsesWithMessageId() throws {
-        XCTAssertNoThrow(try MailCommand.Extract.parse(["some-id"]))
+        XCTAssertNoThrow(try MailExtract.parse(["some-id"]))
     }
 
     func testExtractAcceptsProvider() throws {
-        XCTAssertNoThrow(try MailCommand.Extract.parse(["id", "--provider", "claude"]))
+        XCTAssertNoThrow(try MailExtract.parse(["id", "--provider", "claude"]))
     }
 
     func testExtractAcceptsFormat() throws {
-        XCTAssertNoThrow(try MailCommand.Extract.parse(["id", "--format", "agent"]))
+        XCTAssertNoThrow(try MailExtract.parse(["id", "--format", "agent"]))
     }
 
     // MARK: - Phase 4: Triage
@@ -94,7 +94,7 @@ final class MailAICommandTests: XCTestCase {
     }
 
     func testTriageParsesDefaults() throws {
-        let cmd = try MailCommand.Triage.parse([])
+        let cmd = try MailTriage.parse([])
         XCTAssertEqual(cmd.limit, 20)
         XCTAssertEqual(cmd.mailbox, "INBOX")
         XCTAssertNil(cmd.account)
@@ -102,12 +102,12 @@ final class MailAICommandTests: XCTestCase {
     }
 
     func testTriageCustomLimit() throws {
-        let cmd = try MailCommand.Triage.parse(["--limit", "5"])
+        let cmd = try MailTriage.parse(["--limit", "5"])
         XCTAssertEqual(cmd.limit, 5)
     }
 
     func testTriageLimitRejectsZero() throws {
-        XCTAssertThrowsError(try MailCommand.Triage.parse(["--limit", "0"]))
+        XCTAssertThrowsError(try MailTriage.parse(["--limit", "0"]))
     }
 
     func testShowSummarizeFlagDefault() throws {

@@ -52,15 +52,6 @@ public enum NotesBridgeError: LocalizedError, Sendable {
         case .accessDenied: return "Notes automation is not authorized. Grant Automation control of Notes and retry."
         }
     }
-
-    /// Raw technical detail for debugging — do not write to stdout
-    public var debugDetail: String? {
-        switch self {
-        case let .scriptFailed(msg): return msg
-        case let .decodingFailed(msg): return msg
-        default: return nil
-        }
-    }
 }
 
 extension NotesBridgeError: RemediableError {

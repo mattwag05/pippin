@@ -209,10 +209,6 @@ public struct BatchCommand: AgentCommand {
         }
         return value
     }
-
-    static func statusString(_ envelope: JSONValue) -> String? {
-        envelope["status"]?.stringValue
-    }
 }
 
 // MARK: - Error codes
