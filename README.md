@@ -47,18 +47,11 @@ Then ask your agent "what's on my calendar tomorrow?".
 
 `--apps` offers only the tool groups you name. That matters for small models and small contexts: the tool list of one app costs roughly 600 to 2,800 tokens per turn, all 81 tools roughly 11,300.
 
-## What's new in 3.0
+## What's new in 3.1
 
-Several of these break older callers. The full list, with before and after, is in the [CHANGELOG](CHANGELOG.md).
-
-- **Approvals.** Your MCP client shows the action and asks for your decision. See [saved approvals](docs/safety-model.md#saved-approvals) for unattended calls.
-- **Limits per agent.** An agent can be held to named apps, tools, mail accounts, calendars, reminder lists and conversations. Messages conversations are hidden until you name them. Agents attach files only from folders you allow.
-- **Local models only** for an agent's text, unless you list another provider.
-- **Scam warnings** in `security_notes`, beside the data, and `untrusted_fields` that mark other people's text.
-- **Remote access stays in your tailnet.** The public Funnel option is gone.
-- **Shorter answers.** Lists print short ids, `tools/list` leaves out what your policy denies, and times are local with their offset.
-- **Calendar alerts** are typed objects instead of English strings.
-- **Notes accounts and folder paths** with `--account` and `--folder iCloud/Work/Archive`.
+- **Approval forms.** Review the action in your MCP client. If the client cannot show a form, Pippin refuses actions that need approval unless you authorized the exact action in Terminal. See [saved approvals](docs/safety-model.md#saved-approvals).
+- **Reviewed batches.** Submit up to 100 actions with `batch.calls`. One decision can cover routine deletions. Check reminder list names, including shared lists. Sends, repeating items and other sensitive changes need individual approval.
+- **Remote limits.** Set calls per minute for each agent with `PIPPIN_AGENT_RATES`. The default is 240 requests per minute. Each caller can run up to 16 tools at once.
 
 ## Install
 

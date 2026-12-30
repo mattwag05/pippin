@@ -9,9 +9,17 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-- Calendar events now report `isLocal` for On My Mac calendars. Reminders report `isRecurring`. Repeating items need individual review in a deletion batch.
+## [3.1.0] - 2026-12-30
 
-- Replace action dialogs and `approval_pending` with native MCP forms. Add exact Terminal approvals and reviewed batches. Remove default hourly quotas and keep configurable remote minute limits. (pippin-94ww)
+### Changed
+
+- Native MCP forms replace action dialogs and `approval_pending`. Without forms, an action that needs approval requires exact preauthorization in Terminal. Otherwise Pippin returns `approval_unavailable`. (pippin-94ww)
+- Remote agents default to 240 requests per minute and 16 concurrent tool calls each. Set per-agent minute limits with `PIPPIN_AGENT_RATES`. Batch actions count toward the limit. Default hourly quotas are gone.
+
+### Added
+
+- Review up to 100 ordered actions with `batch.calls`. One decision can cover nonrepeating reminders, including those on shared lists, and nonrecurring On My Mac events without guests or a series span. Sends, repeating items and other sensitive changes need separate decisions.
+- Calendar events report `isLocal` and reminders report `isRecurring`. After cancellation or a target change, review completed rows and request fresh approval only for unfinished actions.
 
 ## [3.0.0] - 2026-12-29
 
@@ -1366,7 +1374,8 @@ Initial beta release. Single arm64 binary, human-readable text output, guided se
      so this is a stable end state, not a backlog item. Don't "fix" it by
      inventing links: check `git tag -l` for both endpoints first. -->
 
-[Unreleased]: https://github.com/mattwag05/pippin/compare/v3.0.0...HEAD
+[Unreleased]: https://github.com/mattwag05/pippin/compare/v3.1.0...HEAD
+[3.1.0]: https://github.com/mattwag05/pippin/compare/v3.0.0...v3.1.0
 [3.0.0]: https://github.com/mattwag05/pippin/compare/v2.3.1...v3.0.0
 [2.3.1]: https://github.com/mattwag05/pippin/compare/v2.3.0...v2.3.1
 [2.3.0]: https://github.com/mattwag05/pippin/compare/v2.2.2...v2.3.0
