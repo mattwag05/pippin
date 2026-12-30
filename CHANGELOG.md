@@ -89,6 +89,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 - [fix] The remote server refuses a request with an impossible chunk size instead of stopping, and holds at most 256 open connections.
 
+- [fix] `pippin doctor` says when python3 did not answer in time. Before, it called a slow python3 missing and suggested installing it.
+
+- [fix] `job show --tail` (MCP `job_show`) refuses a negative number as a usage error instead of showing no output.
+
 - [fix] Changes to the Messages exclude list made by several servers at the same moment are all kept. Before, one could overwrite another, and a conversation the user hid could show up again.
 
 - [fix] Two identical calls at the same moment cannot both act under one `idempotencyKey`, and cannot both take the last place under a rate limit, also across two servers.

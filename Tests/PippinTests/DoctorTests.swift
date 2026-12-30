@@ -133,8 +133,16 @@ final class DoctorTests: XCTestCase {
     // MARK: - checkPython3 live call
 
     func testCheckPython3Live() {
-        let check = checkPython3()
+        // A cold python3 on a busy CI machine has taken more than the 5s doctor allows.
+        let check = checkPython3(timeout: 60)
         XCTAssertEqual(check.status, .ok, "Expected python3 to be available on CI, got: \(check.detail)")
+    }
+
+    func testCheckPython3TimeoutIsNotReportedAsMissing() {
+        let check = checkPython3(command: ["sleep", "10"], timeout: 1)
+        XCTAssertEqual(check.status, .fail)
+        XCTAssertEqual(check.detail, "did not answer within 1 second")
+        XCTAssertNil(check.remediation?.shellCommand)
     }
 
     // MARK: - Permission-denial remediations (via runAllChecks)

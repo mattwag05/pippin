@@ -1006,7 +1006,7 @@ extension SmartEventSpec {
         return SmartEventSpec(
             title: title, start: SmartCreateCleanup.localDateTime(resolved), end: stated,
             location: SmartCreateCleanup.location(location, description: description),
-            isAllDay: isAllDay ?? (modelEnd != nil && spoken.clock == nil ? true : nil),
+            isAllDay: isAllDay ?? (modelEnd != nil && spoken.clock == nil && spoken.length == nil ? true : nil),
             notes: SmartCreateCleanup.notes(notes, repeats: rule != nil), repeat: rule
         )
     }

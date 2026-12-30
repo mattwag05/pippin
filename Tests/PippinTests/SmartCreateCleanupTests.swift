@@ -242,4 +242,23 @@ final class SmartCreateCleanupTests: XCTestCase {
         XCTAssertNil(rule("weekly", "dinner Thurs at 6pm"))
         XCTAssertEqual(rule("weekly on thu", "dinner Thursdays at 6pm"), "weekly on thu")
     }
+
+    /// What reading the code by hand turned up in the last review.
+    func testLastReviewsSentences() throws {
+        let now = try XCTUnwrap(parseCalendarDate("2026-12-24T10:00:00")) // a Thursday
+        func day(_ text: String) -> String? { SpokenTime(text, now: now).day.map(formatEventDay) }
+        XCTAssertEqual(day("lunch next Friday the 15th"), "2027-01-15")
+        XCTAssertEqual(day("lunch next Friday"), "2026-12-25")
+        XCTAssertEqual(day("call the bank on the 15th at 3pm"), "2027-01-15")
+
+        XCTAssertNil(SmartCreateCleanup.due("2026-12-25T09:00:00", description: "order 2nd pair of glasses", now: now))
+        XCTAssertNotNil(SmartCreateCleanup.due("2027-01-15T09:00:00", description: "dentist 15th at 3pm", now: now))
+
+        XCTAssertEqual(SmartCreateCleanup.grammar("every other tuesday"), "biweekly on tue")
+        XCTAssertEqual(SmartCreateCleanup.grammar("every tuesday"), "weekly on tue")
+        XCTAssertEqual(SmartCreateCleanup.repeatRule("every other tuesday", description: "yoga every other Tuesday at 6pm", start: now), "biweekly on tue")
+
+        XCTAssertNil(SmartCreateCleanup.location("At Noon Cafe", description: "lunch at noon"))
+        XCTAssertEqual(SmartCreateCleanup.location("Joe's Cafe", description: "lunch at noon at Joe's"), "Joe's Cafe")
+    }
 }

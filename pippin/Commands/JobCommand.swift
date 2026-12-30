@@ -213,10 +213,11 @@ public struct JobCommand: AsyncParsableCommand {
         public init() {}
 
         public mutating func execute() async throws -> AgentResult {
+            guard tail >= 0 else { throw ValidationError("--tail must not be negative.") }
             let store = JobStore()
             let job = try store.read(id)
-            let stdoutTail = store.tailStdout(job.id, maxBytes: max(0, tail))
-            let stderrTail = store.tailStderr(job.id, maxBytes: max(0, tail))
+            let stdoutTail = store.tailStdout(job.id, maxBytes: tail)
+            let stderrTail = store.tailStderr(job.id, maxBytes: tail)
             let view = JobView(job: job, stdoutTail: stdoutTail, stderrTail: stderrTail)
             return AgentResult(view)
         }

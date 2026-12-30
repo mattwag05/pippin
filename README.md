@@ -141,7 +141,7 @@ Changes made over MCP pass one gate. [docs/safety-model.md](docs/safety-model.md
 - **Your own yes** for sends, deletes and the other calls marked above. One click covers one caller and one exact action, once, for five minutes. No setting turns it off.
 - **A policy file**, `~/.config/pippin/policy.json`, sets each tool to `allow`, `deny`, `confirm` or `approve`. A broken file refuses every tool.
 - **Limits.** 10 sends, 30 deletes and 60 mail moves per tool and hour by default. An agent with its own token sees only what you named.
-- **A log and undo.** `pippin log` shows every write. `pippin undo <id>` reverses most edits. Sends, deletes and creates cannot be undone.
+- **A log and undo.** `pippin log` shows every write an agent asked for over MCP. `pippin undo <id>` reverses most edits. Sends, deletes and creates cannot be undone.
 - **Untrusted text.** Other people's text is marked, invisible characters are removed, and likely scams get a note in Pippin's own words. On 440 made-up mails that the rules were never tuned on, they warned about 119 of 160 scams and wrongly about 3 of 280 ordinary mails. Some scams get no note, so no note does not mean safe.
 
 The gate covers MCP only. An agent with a shell can run the CLI directly, which has `--confirm` on sends and `--force` on deletes, and nothing else. What Pippin does not defend against is in [SECURITY.md](SECURITY.md#threat-model).

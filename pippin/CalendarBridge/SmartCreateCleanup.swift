@@ -46,7 +46,7 @@ enum SmartCreateCleanup {
     /// (the Dec 20 live run returned "Studio A" for a plain standup).
     static func location(_ value: String?, description: String) -> String? {
         guard let location = text(value) else { return nil }
-        let said = words(description).subtracting(["a", "an", "the", "at", "in", "on", "of", "to", "with", "and", "for"])
+        let said = words(description).subtracting(["a", "an", "the", "at", "in", "on", "of", "to", "with", "and", "for", "noon", "midnight"]).subtracting(timingWords)
         return words(location).contains(where: said.contains) ? location : nil
     }
 
@@ -121,11 +121,11 @@ enum SmartCreateCleanup {
         let aliases = ["every day": "daily", "every week": "weekly", "every month": "monthly", "every year": "yearly",
                        "every weekday": "weekdays", "every weekend": "weekends", "every other week": "biweekly"]
         if let plain = aliases[rule] { return plain }
-        guard let match = rule.wholeMatch(of: /every ([a-z, ]+)/) else { return rule }
-        let names = match.output.1.split { $0 == "," || $0 == " " }.map(String.init).filter { $0 != "and" }
+        guard let match = rule.wholeMatch(of: /every (other )?([a-z, ]+)/) else { return rule }
+        let names = match.output.2.split { $0 == "," || $0 == " " }.map(String.init).filter { $0 != "and" }
         let days = names.compactMap { name in dayWords.first { $0.value.contains(name) }?.key }
         guard !days.isEmpty, days.count == names.count else { return rule }
-        return "weekly on " + weekOrder.filter(days.contains).joined(separator: ",")
+        return (match.output.1 == nil ? "weekly on " : "biweekly on ") + weekOrder.filter(days.contains).joined(separator: ",")
     }
 
     /// The last day of "for N weeks" (days, months, years) counted from start;

@@ -31,8 +31,9 @@ struct SpokenTime {
         moment = Self.moment(text, now: now)
         day = Self.day(open, now: now, clock: clock)
         length = range?.length ?? Self.until(text, from: clock) ?? Self.duration(text)
-        isLoose = Self.match(#"\b(?:(?:week|month|year|quarter|weekend|end|morning|afternoon|evening|night|later|soon|"# + Self.ordinal
-            + #")s?|(?<!we |you |i |they )"# + Self.month + #"|\d{1,2}(?:st|nd|rd|th))\b"#, text) != nil
+        isLoose = Self.match(#"\b(?:(?:week|month|year|quarter|weekend|end|morning|afternoon|evening|night|later|soon)s?|(?:"#
+            + Self.ordinal + ") (?:of|day|week|working|business|" + Self.weekday + #")|(?<!we |you |i |they )"# + Self.month
+            + #"|(?:the|on|by) \d{1,2}(?:st|nd|rd|th))\b|\b\d{1,2}(?:st|nd|rd|th)(?=\s*(?:$|[,.–-]|(?:at|of|from|to|by|for|noon|\d)))"#, text) != nil
         onWeekdays = Self.match(#"\bweekdays?\b"#, text) != nil
     }
 
@@ -181,7 +182,7 @@ struct SpokenTime {
             ?? match(#"\bin "# + number + #" (day|week|month)s?\b"#, text), let count = count(found[1]) {
             return ahead(count, found[2] == "day" ? .day : found[2] == "week" ? .weekOfYear : .month)
         }
-        if let found = match(#"\b(?:on|by) the (\d{1,2})(?:st|nd|rd|th)\b(?! of\b)"#, text)?[1].flatMap({ Int($0) }) {
+        if let found = match(#"\b(?:on|by|"# + weekday + #") the (\d{1,2})(?:st|nd|rd|th)\b(?! of\b)"#, text)?[1].flatMap({ Int($0) }) {
             for month in 0 ... 12 {
                 guard let first = calendar.date(byAdding: .month, value: month, to: today) else { continue }
                 var parts = calendar.dateComponents([.year, .month], from: first)

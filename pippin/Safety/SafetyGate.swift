@@ -138,7 +138,7 @@ final class SafetyGate: @unchecked Sendable {
     /// move or tick changes nothing.
     static func addsSomething(_ tool: String) -> Bool {
         ["_create", "_send", "_reply", "_forward", "_to_reminders", "_extract"].contains(where: tool.hasSuffix)
-            || ["notes_edit", "reminders_edit", "batch", "job_run"].contains(tool)
+            || ["notes_edit", "reminders_edit", "batch", "job_run", "memos_export", "mail_attachments"].contains(tool)
     }
 
     /// The reserved arguments every mutating tool accepts, added to its schema

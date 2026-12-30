@@ -795,10 +795,10 @@ func checkInstalledPippins() -> DiagnosticCheck {
     return classifyInstalledPippins(discoverInstalledPippins(), runningPath: running)
 }
 
-func checkPython3() -> DiagnosticCheck {
+func checkPython3(command: [String] = ["python3", "--version"], timeout: Int = 5) -> DiagnosticCheck {
     let process = Process()
     process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-    process.arguments = ["python3", "--version"]
+    process.arguments = command
 
     let pipe = Pipe()
     process.standardOutput = pipe
@@ -808,8 +808,7 @@ func checkPython3() -> DiagnosticCheck {
         return classifyPython3Output(exitCode: 1, output: "")
     }
 
-    // 5-second timeout
-    let deadline = DispatchTime.now() + .seconds(5)
+    let deadline = DispatchTime.now() + .seconds(timeout)
     let result = DispatchSemaphore(value: 0)
     DispatchQueue.global().async {
         process.waitUntilExit()
@@ -817,7 +816,15 @@ func checkPython3() -> DiagnosticCheck {
     }
     if result.wait(timeout: deadline) == .timedOut {
         process.terminate()
-        return classifyPython3Output(exitCode: 1, output: "")
+        return DiagnosticCheck(
+            name: "Python3",
+            status: .fail,
+            detail: "did not answer within \(timeout) second\(timeout == 1 ? "" : "s")",
+            remediation: Remediation(
+                humanHint: "python3 is slow to start, which can happen the first time it runs after a restart. Run `pippin doctor` again.",
+                doctorCheck: "Python3"
+            )
+        )
     }
 
     let data = pipe.fileHandleForReading.readDataToEndOfFile()

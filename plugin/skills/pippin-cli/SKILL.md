@@ -84,9 +84,11 @@ You never get a code, and nothing you send can replace the click. To show a chan
 | `outcome_unknown` | It may have happened. Make the call in `next_step.next_call` and look. Do not repeat the change. |
 | `access_denied` | Run `doctor`, tell the user what `next_step.human_action` says, and stop. |
 | `policy_denied`, `outside_agent_limits`, `conversation_not_visible` | The user has not allowed this. Say so and stop. |
+| `invalid_config`, `invalid_policy` | Pippin's settings file on the Mac is damaged. Tell the user and stop. |
+| `invalid_cursor`, `action_not_found` | Ask for the list again and use what it returns now. |
 | `rate_limited` | Wait `next_step.retry_after_seconds`. |
 | `account_not_found`, `ambiguous_folder` | Pick a name from the message. |
-| `usage` | Fix the arguments. The message says which. |
+| `usage`, `unexpected_argument` | Fix the arguments. The message says which. |
 
 Never use `osascript` to get around one of these.
 

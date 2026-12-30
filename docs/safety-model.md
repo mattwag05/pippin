@@ -152,7 +152,7 @@ For a tool whose rule is `confirm`:
 - A token expires after 5 minutes. `SafetyGateTests.testTokenExpiresAfterFiveMinutes`
 - Tokens live in server memory only, are never written to disk, and do not survive a restart. `SafetyGateTests.testUnknownTokenAndRestartedServerAreRefused`
 - An explicit `dryRun: true` or `confirm: false` only previews, and needs no token. `SafetyGateTests.testAnExplicitDryRunOrConfirmFalseOnlyPreviews`
-- Every mutating tool accepts `confirmToken` and `idempotencyKey`, and no read tool does. Each must be 1 to 128 characters with no NUL. `SafetyDispatcherTests.testToolsListFollowsThePolicy`, `SafetyDispatcherTests.testReadsAreNotLoggedAndDoNotTakeReservedArguments`, `SafetyGateTests.testReservedArgumentsMustBeShortStrings`
+- Every mutating tool accepts `confirmToken` and `idempotencyKey`, and no read tool does. `tools/list` names them only where they matter: the token where the policy says `confirm`, the key where a repeat would add something. Each must be 1 to 128 characters with no NUL. `SafetyDispatcherTests.testToolsListFollowsThePolicy`, `SafetyDispatcherTests.testReadsAreNotLoggedAndDoNotTakeReservedArguments`, `SafetyGateTests.testReservedArgumentsMustBeShortStrings`
 
 Errors: `confirm_token_invalid`, `confirm_token_reused`, `confirm_token_expired`, `confirm_token_mismatch`.
 
@@ -262,7 +262,7 @@ An agent reached over `pippin remote` (with its own token, or signed in with OAu
 A Messages conversation is hidden from every agent, and from every remote client, until the owner names it. An agent names conversations with `--chat` (`pippin remote agent add` or `limit`); a signed-in or stdio client uses `messages.visibleToAgents` in the config, and the owner uses `pippin messages visible add <id>` in a terminal. An agent whose list is empty sees none: the absence of a limit here means no access, the opposite of the other limits.
 
 - No conversation is visible to an agent until one is named, and reads keep to the visible ones. `AgentScopeTests.testNoChatIsVisibleToAnAgentUntilOneIsNamed`, `AgentScopeTests.testReadsKeepToTheVisibleChats`
-- No tool lets an agent change what is visible to it. `AgentScopeTests.testAnAgentCannotChangeWhatIsVisible`
+- No tool lets an agent see more than you allowed. An agent can put a conversation on the exclude list, which only hides it; taking one off asks you first. `AgentScopeTests.testAnAgentCannotChangeWhatIsVisible`
 - When an agent can see no conversation, the answer says so and names the command the owner runs. `MessagesCommand.visibilityWarning` (no test covers that warning, only the empty result).
 - A read or write outside the limits is refused with `outside_agent_limits` (or `conversation_not_visible` for a chat), and the message names only what the agent may use, never what else exists. `AgentScopeTests.testReadsKeepToTheVisibleChats`
 
