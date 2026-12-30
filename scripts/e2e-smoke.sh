@@ -594,10 +594,7 @@ try:
     unk = recv()
     err_code = ((unk or {}).get("error") or {}).get("code")
     # pippin-9urs: a delete tool called without confirm must fail in buildArgs,
-    # BEFORE the child spawns. `contacts delete` blocks on readLine() without
-    # --force, so a gate that let the omission through would hang this call for
-    # the full 60s child timeout. Timing is the assertion: a pre-spawn throw is
-    # instant, a hang is not.
+    # BEFORE the child spawns, so the refusal must come back at once.
     t0 = time.monotonic()
     send({"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"contacts_delete","arguments":{"identifier":"e2e-nonexistent"}}})
     noconfirm = recv()

@@ -134,9 +134,8 @@ enum ArgHelpers {
     }
 
     /// Destructive-delete gate: resolve `--force` from an explicit `confirm: true`,
-    /// or throw before the child is ever spawned. Load-bearing — `contacts delete`
-    /// blocks on `readLine()` without `--force`, which under MCP would hang the child
-    /// until the 60s timeout instead of returning an actionable error.
+    /// or throw before the child is ever spawned, so the error names the argument
+    /// to add rather than the CLI flag.
     static func forceFromConfirm(_ args: JSONValue?) throws -> [String] {
         guard bool(args, "confirm") == true else {
             throw MCPToolArgError.missingRequired("confirm (must be true — deletion cannot be undone)")
