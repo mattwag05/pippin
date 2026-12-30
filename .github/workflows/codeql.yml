@@ -11,6 +11,10 @@ on:
     branches: [main]
   schedule:
     - cron: '23 5 * * 1'
+  # By hand, for a commit whose Swift job never got a Mac. GitHub cancels a job
+  # that waits 15 minutes for one, and the commit is then not scanned:
+  #   gh workflow run codeql.yml -R mattwag05/pippin --ref main
+  workflow_dispatch:
 
 jobs:
   analyze:

@@ -9,7 +9,7 @@ CI runs on Forgejo. Every push to `main` and every PR runs four workflows from `
 | `release.yaml` | On tag push: the test suite, then a Forgejo release with notes only. It builds no download; those come from `make candidate` (see [skills/release](skills/release/SKILL.md)). |
 | `gitleaks.yml` | Secret scan over full history, on the `ubuntu-latest` runner. |
 
-GitHub (`.github/workflows/`) holds only the mirror-side scans: `codeql.yml` and `unicode-scan.yml`. Build and test do not run there.
+GitHub (`.github/workflows/`) holds only the mirror-side scans: `codeql.yml` and `unicode-scan.yml`. Build and test do not run there. The Swift job of `codeql.yml` is cancelled when GitHub has no Mac free within 15 minutes, and that commit is then not scanned. Before a release, check that it passed on the release commit, and start it again if it did not: `gh workflow run codeql.yml -R mattwag05/pippin --ref main`.
 
 CI on a public repo uses a pull-based VM runner, not a listening self-hosted runner: a forked PR cannot reach the hardware. The headless guest has no interactive TCC grants, so `PIPPIN_HEADLESS_CI=1` makes the live Apple-app pagination sweep an explicit XCTest skip. A green CI run does not verify those app integrations: run `make e2e` on a TCC-granted Mac when changing a live app command.
 
