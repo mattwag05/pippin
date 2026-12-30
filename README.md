@@ -1,13 +1,15 @@
 <p align="center">
-  <img src="docs/social-preview.png" alt="Pippin: your Apple apps, one CLI away" width="720" />
+  <a href="https://pippin.wagnerclinical.com"><img src="docs/images/social-preview.png" alt="Pippin for macOS: your Mac's apps, for your AI agent. A bird carries an apple beside the names of the seven apps." width="830" /></a>
 </p>
 
 # Pippin for macOS
 
 **An MCP server and command-line tool that lets an AI agent use Mail, Calendar, Reminders, Notes, Contacts, Messages and Voice Memos on your Mac. Sends and deletes wait for your click.**
 
+[Website](https://pippin.wagnerclinical.com) · [Quickstart](#quickstart) · [What each app supports](#what-each-app-supports) · [Safety](#safety) · [Docs](docs/README.md)
+
 <p align="center">
-  <img src="docs/demo.gif" alt="pippin answering a health check, a send preview and an error, each as a JSON envelope" width="720" />
+  <img src="docs/images/demo-inbox.gif" alt="An agent lists a made-up inbox. Pippin warns about a look-alike sender with new bank details and a message aimed at AI assistants." width="720" />
 </p>
 
 <p align="center">
@@ -21,7 +23,7 @@
 
 - **You approve what matters.** Sending mail and deleting anything opens a dialog on your Mac. No click, no action.
 - **You choose what each agent sees.** Limit an agent to some apps, accounts, calendars or lists. Messages stay hidden until you name a conversation.
-- **It runs on your Mac.** One local program, no account and no telemetry. What your agent reads does go to the model your agent uses. [What Pippin keeps](PRIVACY.md).
+- **It runs on your Mac.** One local program, no account and no telemetry. What your agent reads does go to the model your agent uses. Optional summaries and transcripts use models on your Mac unless you set up an outside service. [What Pippin keeps](PRIVACY.md).
 - **Suspicious mail gets a warning.** Pippin flags look-alike senders, payment tricks and text aimed at AI assistants. It misses some, so treat it as help and not as a filter.
 
 The approvals cover agents that use the MCP server. An agent with its own shell can run the command directly and skip them ([security model](SECURITY.md#threat-model)).
@@ -31,14 +33,14 @@ The approvals cover agents that use the MCP server. An agent with its own shell 
 ```bash
 brew install mattwag05/tap/pippin
 pippin permissions                      # answer the macOS prompts once, in a terminal
-claude mcp add pippin -- pippin mcp-server --apps calendar,reminders
+claude mcp add --scope user pippin -- pippin mcp-server --apps calendar,reminders
 ```
 
 Then ask your agent "what's on my calendar tomorrow?".
 
 | Client | Setup |
 | --- | --- |
-| Claude Code, or any MCP client | `claude mcp add pippin -- pippin mcp-server --apps calendar,reminders`, or the [JSON form](docs/agent-integration.md#60-second-setup) |
+| Claude Code, or any MCP client | `claude mcp add --scope user pippin -- pippin mcp-server --apps calendar,reminders`, or the [JSON form](docs/agent-integration.md#60-second-setup) |
 | Claude Desktop | Download `pippin-<version>.mcpb` from the latest release and double-click it ([details](docs/mcp-server.md#claude-desktop-extension)) |
 | An agent on another machine in your tailnet | `pippin remote setup --agent-tokens --agents-only`, then a token from `pippin remote agent add` ([details](docs/remote-access.md#agents-on-your-own-network)) |
 
@@ -132,6 +134,10 @@ Plus `digest`, `status`, `doctor`, `actions_extract`, `batch`, the `job_*` tools
 
 Changes made over MCP pass one gate. [docs/safety-model.md](docs/safety-model.md) has the test behind each line.
 
+<p align="center">
+  <img src="docs/images/demo-approval.gif" alt="An agent asks to send a made-up email. A drawn copy of the dialog shows the recipient, subject and text, and the email goes out only after a click on Allow Once." width="720" />
+</p>
+
 - **Your own yes** for sends, deletes and the other calls marked above. One click covers one caller and one exact action, once, for five minutes. No setting turns it off.
 - **A policy file**, `~/.config/pippin/policy.json`, sets each tool to `allow`, `deny`, `confirm` or `approve`. A broken file refuses every tool.
 - **Limits.** 10 sends, 30 deletes and 60 mail moves per tool and hour by default. An agent with its own token sees only what you named.
@@ -188,6 +194,10 @@ pippin contacts edit <id> --add-phone home:555-010-0199        # keeps the other
 ### Messages
 
 Reads `~/Library/Messages/chat.db` and needs Full Disk Access.
+
+<p align="center">
+  <img src="docs/images/demo-chats.gif" alt="An agent sees no conversation until the user makes one visible in Terminal. Then it sees only that one." width="720" />
+</p>
 
 ```bash
 pippin messages list --since-hours 48

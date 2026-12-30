@@ -9,7 +9,7 @@ Only the apps you allow in macOS: Mail, Calendar, Reminders, Notes, Contacts, Me
 ## Where it goes
 
 - **To your agent.** Pippin answers the agent you connect. If that agent uses a cloud model, what it reads through Pippin goes to that model's provider, under that provider's terms. You can limit which apps, accounts, calendars, lists and conversations an agent sees.
-- **To an AI provider, only for optional features.** Summaries and similar commands send the text they work on to the provider you set. The default is a model on your own Mac, and an agent can use another provider only if you list it.
+- **To an AI provider, only for optional features.** Summaries, voice memo transcripts and similar features use a model on your own Mac by default. If you set up an outside service for them, it receives the text or recordings they work on. An agent can use an outside service only if you list it.
 - **To people you write to.** Mail that you approve is sent by the Mail app, through your own mail account.
 - **Over your own network, only if you turn it on.** Remote access is off by default and stays inside your own Tailscale network.
 
