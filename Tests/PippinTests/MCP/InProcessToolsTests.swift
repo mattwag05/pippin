@@ -243,9 +243,11 @@ final class InProcessToolsTests: XCTestCase {
         let tools = try inProcessArgvs()
         XCTAssertEqual(Set(tools.map(\.name)), Self.migratedTools)
         for (name, argv) in tools {
-            if name.hasPrefix("notes_") || name.hasPrefix("mail_") {
+            if ["notes_", "mail_", "contacts_"].contains(where: name.hasPrefix) {
                 // Parse only: running it would read this Mac's notes and could
                 // raise an Automation prompt. LiveConformanceTests runs them in the VM.
+                // Contacts stalls in the xctest host until the deadline;
+                // testCLIAndInProcessEnvelopesAreEquivalent runs it in a server.
                 XCTAssertNoThrow(try MCPInProcessTools.parse(argv), "\(name) argv \(argv)")
                 continue
             }
@@ -255,7 +257,7 @@ final class InProcessToolsTests: XCTestCase {
                 }
             } catch MCPServerRuntimeError.inProcessTimedOut {
                 // Parsing runs before the store call and a usage error throws at
-                // once, so a slow store (Contacts in the xctest host) still passed.
+                // once, so a slow store still passed.
                 continue
             } catch let error as MCPServerRuntimeError {
                 XCTFail("\(name): \(error.localizedDescription)")
