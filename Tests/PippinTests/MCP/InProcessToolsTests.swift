@@ -271,9 +271,21 @@ final class InProcessToolsTests: XCTestCase {
         }
     }
 
+    private static func replacing(_ old: String, with new: String, in value: Any) -> Any {
+        switch value {
+        case let text as String: text.replacingOccurrences(of: old, with: new)
+        case let list as [Any]: list.map { replacing(old, with: new, in: $0) }
+        case let object as [String: Any]: object.mapValues { replacing(old, with: new, in: $0) }
+        default: value
+        }
+    }
+
     func testCLIAndInProcessEnvelopesAreEquivalent() async throws {
         CLIIntegrationTests.setUp()
         let binary = try XCTUnwrap(CLIIntegrationTests.binaryURL, "pippin binary not found; run `swift build` first")
+        let resolved = try XCTUnwrap(Foundation.realpath(binary.path, nil))
+        defer { free(resolved) }
+        let cliPath = String(cString: resolved)
         // Messages, Notes and Mail are left out: live data changes between the
         // two calls and a failure would print the user's conversations, notes or mail.
         // The VM fixture run covers them.
@@ -293,7 +305,11 @@ final class InProcessToolsTests: XCTestCase {
                 }
             }
             var cliEnvelope = try decodeObject(cli.stdout.trimmingCharacters(in: .whitespacesAndNewlines))
-            var inProcessEnvelope = try decodeObject(inProcess)
+            // A permission hint names the running program's own file: pippin on the
+            // CLI side, xctest in process. Only seen where macOS has not asked yet.
+            var inProcessEnvelope = try XCTUnwrap(
+                Self.replacing(ExecutablePath.currentResolved, with: cliPath, in: decodeObject(inProcess)) as? [String: Any]
+            )
             // The dispatcher annotates every successful result for a tool that
             // can return other people's text with content_trust/untrusted_fields
             // (UntrustedContent.mark); the CLI path prints the raw command
