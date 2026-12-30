@@ -25,7 +25,7 @@ jobs:
       matrix:
         include:
           - language: swift
-            runner: macos-15
+            runner: macos-26
             build-mode: manual
           - language: python
             runner: ubuntu-latest
@@ -42,8 +42,9 @@ jobs:
         if: matrix.language == 'swift'
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
         with:
-          # CodeQL reads Swift up to 6.3, and cannot watch an Xcode 27 build.
-          xcode-version: '26.3'
+          # Pippin needs the macOS 26.4 SDK or later. CodeQL reads Swift up to 6.3,
+          # and cannot watch an Xcode 27 build. Forgejo builds with this one too.
+          xcode-version: '26.5'
 
       # Cache the SwiftPM repositories store keyed on Package.resolved.
       # Without this, SPM walks GRDB's full tag graph on every run (~7.6 min).
