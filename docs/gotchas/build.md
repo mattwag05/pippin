@@ -7,10 +7,10 @@ Load when CI is failing, `swiftformat` is misbehaving, `swift test` won't resolv
 **`swiftformat --lint` needs project root.** Run as:
 
 ```bash
-cd ~/Projects/pippin && /opt/homebrew/bin/swiftformat --lint pippin/ Tests/
+swiftformat --lint pippin/ pippin-entry/ Tests/
 ```
 
-Running from a worktree or with absolute paths skips the `.swiftformat` config and reports "0 eligible files".
+The root of a worktree works too. From another folder, or with absolute paths, it can miss the `.swiftformat` config and report "0 eligible files".
 
 **Common CI failures:** trailing spaces in multiline string literals, `&&` vs `,` in conditions, modifier ordering (`public nonisolated(unsafe) static` not `public static nonisolated(unsafe)`).
 
@@ -26,7 +26,7 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcrun swift test
 sudo xcode-select -s /Applications/Xcode.app
 ```
 
-**`make test`/`make ci` do NOT inherit this**: since pippin-eby they self-heal via an SDK preflight, no `DEVELOPER_DIR` needed. It is the bare `xcrun --sdk macosx swift test` form (the one quoted in the CLAUDE.md Commands block) that fails. Reach for `make`, not the inner command.
+**`make test`/`make ci` do NOT inherit this**: since pippin-eby they self-heal via an SDK preflight, no `DEVELOPER_DIR` needed. It is the bare `xcrun --sdk macosx swift test` form that fails. Reach for `make`, not the inner command.
 
 ## Testing error/exit-code paths without TCC
 
@@ -40,7 +40,7 @@ Every ArgumentParser failure (a `validate()`-thrown `ValidationError`, a bad `--
 
 ## Verifying a flaky-test fix
 
-To confirm a probabilistic test is no longer flaky, build the bundle once and loop with `--skip-build` (avoids recompiling all ~1,700 tests each run):
+To confirm a probabilistic test is no longer flaky, build the bundle once and loop with `--skip-build` (avoids recompiling the tests each run):
 
 ```bash
 xcrun --sdk macosx swift build --build-tests
@@ -54,7 +54,7 @@ A single green `make ci` run does NOT prove a flake is fixed: a ~0.5% flake (e.g
 
 ## Capturing `make ci` / `swift test` output
 
-Redirecting `make ci` (or `swift test`) to a file (`> log 2>&1`) can yield a **truncated log missing the grand-total `Executed N tests` line**: the file looked like ~60 lines even though all ~1700 tests ran. **Trust the process exit code** (`make ci` exits 0 only if build + test + swiftformat + detach-lint all pass). To get the authoritative pass/fail count, run `xcrun --sdk macosx swift test` directly (unredirected) and grep `Executed [0-9]+ tests`. Beware: a trailing `grep` with no match returns exit 1, which can mask a successful `make ci` in a compound command.
+Redirecting `make ci` (or `swift test`) to a file (`> log 2>&1`) can yield a **truncated log missing the grand-total `Executed N tests` line**: the file looked like ~60 lines even though every test ran. **Trust the process exit code** (`make ci` exits 0 only if every step passes). To get the authoritative pass/fail count, run `xcrun --sdk macosx swift test` directly (unredirected) and grep `Executed [0-9]+ tests`. Beware: a trailing `grep` with no match returns exit 1, which can mask a successful `make ci` in a compound command.
 
 **`tail` shows the wrong summary.** The XCTest grand-total (`Executed N tests, with 0 failures`) is followed by a separate **swift-testing** block that ends `Test run with 0 tests in 0 suites passed`, so `swift test 2>&1 | tail` shows the empty swift-testing summary, NOT the XCTest count. Don't chase the total; for a binary green check just confirm there are zero failure lines: `swift test 2>&1 | grep -cE 'Executed.*[1-9][0-9]* failure'` → `0` means all passed (the `grep -c` itself exits 1 when it prints `0`, so don't `&&`-chain it).
 
@@ -66,8 +66,8 @@ Redirecting `make ci` (or `swift test`) to a file (`> log 2>&1`) can yield a **t
 
 ## Beads in worktrees
 
-- The `.beads/` dir in a linked worktree is empty (synced export, not the live DB). Run all `bd` commands from the main repo: `cd ~/Projects/pippin && bd ...`.
-- **Root `issues.jsonl` is gated, not regenerated:** `.beads/config.yaml` sets `export.auto: false` and `export.path: "issues.jsonl"` (which resolves *inside* `.beads/`, so the canonical export is `.beads/issues.jsonl`). The stray repo-root `issues.jsonl` was an accidental early commit; it's gitignored (`/issues.jsonl`) and `git rm --cached issues.jsonl` now sticks (the hook no longer restages it).
+- The issue database is not in git, so `.beads/` in a linked worktree has none. Run all `bd` commands from the main checkout.
+- A stray `issues.jsonl` in the repository root is gitignored. `.beads/config.yaml` turns the automatic export off.
 
 ## CI workflow pinning
 

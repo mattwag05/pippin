@@ -123,18 +123,28 @@ Rules the argv builders follow, each enforced by a test:
 
 ### In-process tools
 
-[InProcessTools.swift](../pippin/MCP/InProcessTools.swift) runs some tools without a child: the EventKit reads (Calendar and Reminders), the Contacts reads, the Messages reads and the Notes reads. These are the tools whose registry entry sets `inProcess: MCPInProcessTools.execute`. The handler parses the same argv a child would receive against a small root command (`InProcessRoot`) and calls the same `AgentCommand.execute()`.
+[InProcessTools.swift](../pippin/MCP/InProcessTools.swift) runs 23 read tools without a child. These are the tools whose registry entry sets `inProcess`, and `InProcessToolsTests.migratedTools` pins the list:
 
-A blocking framework call can be abandoned but not killed. So each in-process call has a 25 second deadline (`deadlineSeconds`, `withDeadline`). If it expires, the call returns `in_process_timed_out`, and `demote` moves that tool to the child path for the rest of the session. Mail JXA, AI, browser, audio and every write stay in children, where a hard kill exists. Notes reads are JXA too, but their script already runs in an `osascript` child with its own kill, and the Automation pre-check cannot prompt in the server (stdin is not a TTY), so nothing in the server process waits on Notes; skipping the `pippin` child is what closed the warm Notes gap (pippin-ai5s).
+- Mail: `mail_accounts`, `mail_mailboxes`, `mail_list` and `mail_search`. A call that asks for previews, body text or semantic search goes to a child instead.
+- Calendar: `calendar_list`, `calendar_events`, `calendar_today`, `calendar_remaining`, `calendar_upcoming` and `calendar_search`.
+- Reminders: `reminders_lists`, `reminders_list`, `reminders_show` and `reminders_search`.
+- Contacts: `contacts_search` and `contacts_show`.
+- Messages: `messages_list`, `messages_search` and `messages_show`.
+- Notes: `notes_list`, `notes_search`, `notes_show` and `notes_folders`.
+
+The handler parses the same argv a child would receive against a small root command (`InProcessRoot`) and calls the same `AgentCommand.execute()`.
+
+A blocking framework call can be abandoned but not killed. So each in-process call has a 25 second deadline (`deadlineSeconds`, `withDeadline`). If it expires, the call returns `in_process_timed_out`, and `demote` moves that tool to the child path for the rest of the session. Other Mail scripts, AI, browser, audio and every write stay in children, where a hard kill exists. Notes reads are JXA too, but their script already runs in an `osascript` child with its own kill, and the Automation pre-check cannot prompt in the server (stdin is not a TTY), so nothing in the server process waits on Notes; skipping the `pippin` child is what closed the warm Notes gap (pippin-ai5s).
 
 ### Command policy for `batch` and `job_run`
 
 Both tools take raw argv. [MCPCommandPolicy.check](../pippin/MCP/MCPCommandPolicy.swift) limits what that argv may be when the caller is an MCP client:
 
 - It must start with the command path of a registered tool (`commandPath(for:)`; `pathOverrides` covers tools whose path is not `<group> <rest-with-dashes>`).
-- `batch` and `job run` cannot be nested.
+- `batch`, `job run` and `undo` cannot be nested.
 - `--autonomous` is refused.
 - `messages send` needs `--draft`.
+- A write that the policy denies, confirms, approves or rate limits, a protected action and `calendar edit` are refused with `direct_call_required`.
 
 The plain CLI `pippin batch` and `pippin job run` do not go through the policy. `BatchCommand` applies it when it runs under MCP.
 
@@ -156,7 +166,7 @@ Inside `run`, the order is:
 
 State lives in memory (confirm tokens, the approval refusal memory) and in files under `~/.local/share/pippin/` (action log, `rate-limits.json`, `idempotency.json`, `undo/`). The policy is `~/.config/pippin/policy.json`. `PIPPIN_STATE_DIR` and `PIPPIN_POLICY` move them (`SafetyPaths`).
 
-The plain CLI does not go through the gate. A command typed in a terminal has no policy, token, rate limit or action log entry. `batch` and `job_run` run commands without the dispatcher's gate, so `MCPCommandPolicy` refuses under MCP any command the policy denies, confirms or rate limits. The full model, with the test behind each claim, is in [safety-model.md](safety-model.md).
+The plain CLI does not go through the gate. A command typed in a terminal has no policy, token, rate limit or action log entry. `batch` and `job_run` run commands without the dispatcher's gate, so `MCPCommandPolicy` refuses such commands under MCP (see above). The full model, with the test behind each claim, is in [safety-model.md](safety-model.md).
 
 ## The envelope
 
@@ -379,7 +389,7 @@ Remote callers get the read-only tools by default; `--allow-writes` opts in for 
 
 ## Test strategy
 
-The suite is XCTest, more than 2,600 tests (`make test` prints the count). Tests never need a live Apple app. A test that needs a permission or a service the machine lacks skips itself.
+The suite is XCTest, more than 3,000 tests (`make test` prints the count). Tests never need a live Apple app. A test that needs a permission or a service the machine lacks skips itself.
 
 **Fakes.** Bridges take injected collaborators: the app launcher, the Automation check and the app-running check on `ScriptRunner.run`; `isAppRunning` on `VoiceMemosDB.deleteMemo`; a database path on the SQLite bridges. `MessagesFixture` ([MessagesTestSupport.swift](../Tests/PippinTests/MessagesTestSupport.swift)) builds a `chat.db` stand-in. AI code uses small fakes such as `FakeAIProvider` and `MockTranscriber`.
 
@@ -399,7 +409,9 @@ The suite is XCTest, more than 2,600 tests (`make test` prints the count). Tests
 
 **End-to-end script.** `make e2e` runs [scripts/e2e-smoke.sh](../scripts/e2e-smoke.sh) against the installed binary and the real apps, read-only by default. It is a manual check for Apple-app behavior, not part of `make test`. Exit 2 means permissions are missing.
 
-**Lint scripts.** `scripts/lint-detach-blocking.py` and `scripts/lint-paginated-emit.py` guard two rules that the type system cannot. Each has a `--self-test`. `make ci` runs both after SwiftFormat.
+**Outside-in attack suite.** `Tests/adversarial/run.py` attacks a built binary with made-up data and no way to open a dialog ([local-ci.md](local-ci.md#the-outside-in-adversarial-suite)).
+
+**Lint scripts.** The scripts in `scripts/` guard rules that the type system cannot. [CONTRIBUTING.md](../CONTRIBUTING.md#commands) lists them. Each has a `--self-test`.
 
 ## Where schemas live
 
@@ -407,4 +419,4 @@ The suite is XCTest, more than 2,600 tests (`make test` prints the count). Tests
 - [docs/contract.md](contract.md): what a caller may rely on, which test holds each statement, the semver rules and the deprecation policy.
 - Regenerate generated schemas with `PIPPIN_UPDATE_SCHEMAS=1 make test`, then run `make test` again to confirm they are stable.
 
-Seven tools have no output schema; `index.json` records each reason.
+Nine tools have no output schema; `index.json` records each reason.

@@ -86,7 +86,7 @@ section is never asked for and its field stays empty, which under an agent's lim
 
 A `.notDetermined` EventKit/Contacts permission only prompts on first access. If
 "first use" happens from a **background LaunchAgent** (e.g. an agent gateway), there
-is no GUI session to present the dialog, so the request silently returns denied ,
+is no GUI session to present the dialog, so the request silently returns denied,
 the bug behind pippin-ci2/pippin-k8g. Fix: resolve every prompt once,
 interactively, via `pippin permissions` (or `pippin init`). `PermissionPriming.
 shouldPrime` gates this to interactive TTY / not-MCP / not-structured-output ,
@@ -116,9 +116,9 @@ grants because their hashes differ.
 
 Fix: sign with a **stable identity** (a Developer ID Application cert) and a
 fixed `--identifier com.mattwag05.pippin`. That gives a content-independent
-Designated Requirement, so a grant given once survives rebuilds and is shared
-across both install paths. `scripts/sign.sh` does this; `make install` /
-`make candidate` and the Homebrew formula call it.
+Designated Requirement, so a grant given once survives rebuilds **of the copy at
+the same path**. `scripts/sign.sh` does this; `make install` and `make candidate`
+call it. A copy at another path needs its own grants (see "Two installed copies").
 
 - **Guarded**: `sign.sh` resolves the first "Developer ID Application" identity,
   falling back to the first "Apple Development" identity (override either with
@@ -163,8 +163,11 @@ across both install paths. `scripts/sign.sh` does this; `make install` /
   login-keychain access, so it *cannot* Developer-ID-sign a from-source build.
   Resolved by having the formula install the **pre-signed release tarball** (the
   `make candidate` asset, signed on a real machine at release time) for tagged
-  versions, so `brew install pippin` lands a Developer-ID-signed binary with
-  persistent grants. Only `brew install --HEAD` builds from source and is
+  versions, so `brew install pippin` lands a Developer-ID-signed binary. Its
+  grants still do **not** last: Homebrew installs each version under a new
+  `Cellar/<version>/` path, so every `brew upgrade` asks again (pippin-6sf). Run
+  `pippin permissions` after each upgrade, or use the copy that `make install`
+  keeps at `~/.local/bin/pippin`. Only `brew install --HEAD` builds from source and is
   ad-hoc. **Release implication:** the asset must be built+signed+uploaded to the
   GitHub release *before* the formula is pointed at it (url + sha256). See the
   release skill.
@@ -181,11 +184,8 @@ on the Developer-ID-signed binary reports Reminders `not_determined` from a
 non-Terminal launcher while Terminal has a working grant.
 
 What signing *does* buy: a stable code identity so TCC doesn't re-prompt when the
-binary's hash changes on rebuild/upgrade **under the same launcher** (and so the
-two install paths share a grant). It does **not** make one launcher's grant apply
-to another. (Earlier wording here claimed EventKit keys on Pippin's own identity ,
-that was wrong; Pippin's user-facing remediation, which says the grant attaches to
-the launching app, is the accurate description.)
+binary's hash changes on a rebuild at the same path **under the same launcher**. It does **not** make one launcher's grant apply
+to another.
 
 **Resolution (pippin-0vr): Pippin disclaims responsibility for itself.** As of
 v0.31.0 Pippin re-execs itself at startup with
@@ -217,8 +217,7 @@ gateway, launchd: everywhere.** Notes:
 
 ## Two installed copies hold separate grants (pippin-yvtv)
 
-Observed 2026-12-07, superseding the "(and so the two install paths share a
-grant)" parenthetical above: two Developer-ID-signed v2.0.0 copies
+Observed 2026-12-07: two Developer-ID-signed v2.0.0 copies
 (`/opt/homebrew/bin/pippin`, a symlink into the Cellar, and `~/.local/bin/pippin`,
 same team, different file hashes) held **opposite** TCC grant sets. The Homebrew
 copy was denied Mail/Notes while the `make install` copy was granted them, and

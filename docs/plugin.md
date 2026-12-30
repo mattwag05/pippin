@@ -22,11 +22,11 @@ The plugin is a subfolder of this repository, not a separate repo. GitHub's and 
 | `.claude-plugin/marketplace.json` (repo root) | Claude Code self-hosted marketplace |
 | `.agents/plugins/marketplace.json` (repo root) | Codex and ChatGPT desktop self-hosted marketplace |
 
-The root `SKILL.md` is the longer discovery manifest for tools such as `npx skills add mattwag05/pippin`. `plugin/skills/pippin-cli` is the compact plugin skill. Both are version-checked.
+`plugin/skills/pippin-cli` is the skill, and the one place where Pippin's use is taught to an agent. The root `SKILL.md` is a short pointer for tools that read a skill from a repository's root, such as `npx skills add mattwag05/pippin`. Both are version-checked.
 
 ## Install by harness
 
-Status key: **self-host** works from this repo today with no review. **Listing** means a public directory, which needs Matthew's approval before anyone submits (see the checklist in the research report).
+Status key: **self-host** works from this repo today with no review. **Listing** means a public directory, which needs the maintainer's approval before anyone submits.
 
 | Harness | Install from this repo | Public listing |
 |---|---|---|

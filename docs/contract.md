@@ -6,14 +6,14 @@ What an agent or script may rely on, how it is versioned, and which test holds e
 
 - The JSON envelope every command writes to stdout: `docs/schemas/v4/envelope.schema.json`.
 - The MCP tools: their names, arguments and effect. One file per tool, `docs/schemas/v4/tools/<tool>.input.schema.json`.
-- The shape of `data` for the tools listed with an `output_schema` in `docs/schemas/v4/index.json`.
+- The shape of `data` for the tools that have an `output_schema` in `docs/schemas/v4/index.json` (72 of 81).
 - Error codes (`error.code`) and process exit codes.
 
 `docs/schemas/v4/index.json` lists every tool with its CLI command, effect, schemas, and which CLI argument each tool argument sets.
 
 ## One definition for the CLI and MCP
 
-The ArgumentParser command structs under `pippin/Commands/` are the source. `pippin/MCP/ToolRegistry.swift` is written by hand, and `CLIMCPDriftTests` fails when it disagrees with the commands. The tests run every tool's `buildArgs` and read ArgumentParser's help dump (the data behind `--experimental-dump-help`).
+The ArgumentParser command structs under `pippin/Commands/` are the source. `pippin/MCP/ToolRegistry.swift` names the arguments each tool exposes, the schemas are generated from the command definitions, and `CLIMCPDriftTests` fails when the two disagree. The tests run every tool's `buildArgs` and read ArgumentParser's help dump (the data behind `--experimental-dump-help`).
 
 | Statement | Test |
 | --- | --- |
@@ -49,6 +49,10 @@ Every command writes exactly one JSON document, the envelope, and a newline to s
 - **v1 (2026-04-20, pippin-xy0)** introduced the enveloped shape: one JSON document per command, `data` for the payload, `error` nested instead of top level.
 
 Rows from list and search tools default to essential fields. `fields` selects keys or `all` for whole rows; paginated tools also take `cursor`, `pageSize` and `page`. `partial` (additive since 2026-07-30) is `true` only when a result set is incomplete, and omitted on complete results. `warnings` are non-fatal advisories, omitted when empty. `next_cursor` is present only when a pagination flag was passed and more results remain; its absence is the end-of-results signal.
+
+**Ids.** Rows of a list or search carry a short id: a note `p1200`, a reminder or a voice memo the first 13 characters, an event four characters of its calendar's id, a colon and its own id. Every command and tool takes the short form and the full one. `--fields all`, `--fields id` and the `show` commands print the full id. Treat every id as opaque and pass it on unchanged.
+
+**Times.** A time is local time with its offset from UTC, for example `2027-01-08T15:00:00-05:00`. An all-day event has dates only (`2027-01-08`).
 
 **Migration for v0 consumers:** iterate `.data`, not the top level.
 
@@ -144,7 +148,7 @@ Nothing is deprecated today.
 ## Not enforced by a test
 
 - The success path of the tools that need Mail, Messages, Notes, Calendar, Reminders, Contacts, Voice Memos or an AI provider. The tests never start those apps, so for these tools the envelope is checked on the error path only, and their output schemas are checked against the model's encoder, not against a live run.
-- The 7 tools without an output schema (`output_schema: null` in `index.json`).
+- The nine tools without an output schema (`output_schema: null` in `index.json`, which gives each reason): `mail_show`, `calendar_smart_create`, `calendar_agenda`, `reminders_smart_create`, `memos_summarize`, `actions_extract`, `batch`, `action_log` and `undo`.
 - The list of error codes. No test fails when a code is renamed.
 - The deprecation warning in step 3. No argument is deprecated, so no code emits it yet; the first deprecation has to add the warning and a test for it.
 - That a breaking change gets a major version. The tests make the change visible as a schema diff; the version number is a release decision.

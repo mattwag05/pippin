@@ -36,7 +36,7 @@ Every tool declares `effect:` (`.readOnly` or `.mutating(verifyWith:)`); `ToolEf
 
 ## Every mutating tool call goes through `SafetyGate`
 
-`MCPDispatcher.makeToolCallResponse` hands any tool whose `effect` is not `.readOnly` to `SafetyGate.run` (`pippin/Safety/`): policy, confirm token, rate limit, action log, undo record, idempotency key, and `dryRun` for tools with no dry run of their own. Put shared write behavior there, not in a tool. It strips `confirmToken` and `idempotencyKey` before `SchemaValidator` runs and adds them (and `dryRun`) to the schema in `MCPTool.descriptor`, so no tool declares them; the golden input schemas are generated from the descriptor. Under a `confirm` rule it sets the tool's own `confirm: true` once a token is valid. A dry run is recognized by `--dry-run` in the built argv. Tests that reach the dispatcher without injecting a gate write under a temp directory (`SafetyPaths`), never the real log. Claims and their tests: [safety-model.md](../safety-model.md).
+`MCPDispatcher.makeToolCallResponse` hands any tool whose `effect` is not `.readOnly` to `SafetyGate.run` (`pippin/Safety/`): policy, the owner's dialog, confirm token, rate limit, action log, undo record, idempotency key, and `dryRun` for tools with no dry run of their own. Put shared write behavior there, not in a tool. It strips `confirmToken` and `idempotencyKey` before `SchemaValidator` runs and adds them (and `dryRun`) to the schema in `MCPTool.descriptor`, so no tool declares them; the golden input schemas are generated from the descriptor. `tools/list` leaves out denied tools and shows `confirmToken` only under a `confirm` rule (`SafetyGate.listed`). The gate sets the tool's own `confirm: true` once the owner said yes or a token is valid. A dry run is recognized by `--dry-run` in the built argv. Tests that reach the dispatcher without injecting a gate write under a temp directory (`SafetyPaths`), never the real log. Claims and their tests: [safety-model.md](../safety-model.md).
 
 `batch` and `job_run` skip the dispatcher, so `MCPCommandPolicy.check` refuses a command whose tool the policy gates (`direct_call_required`).
 
@@ -48,7 +48,7 @@ Under MCP both resolve their raw argv through `MCPCommandPolicy.check`: the argv
 
 ## Arguments that cannot reach argv
 
-A NUL in any string argument is refused (`SchemaValidator`, and again in `runChild`): argv cannot hold one. A bare positional id that starts with `-` is refused by `ArgHelpers.positional`, because ids sit before the options where `--` cannot go.
+A NUL in any string argument is refused (`SchemaValidator`, and again in `runChild`): argv cannot hold one. A bare positional id that starts with `-` is refused by the `.positional` binding (`ArgHelpers.notFlagLike`), because ids sit before the options where `--` cannot go.
 
 ## Optional `warnings` + `partial` in agent envelope
 
@@ -68,7 +68,7 @@ fresh installed schema and a fresh MCP connection both disagree with source.
 
 ## ToolRegistry argv must be ArgumentParser-safe
 
-Bind option values as `--flag=value` (`ArgHelpers.option`), and append free-form positionals (search queries, titles) LAST behind a `--` separator (`ArgHelpers.appendPositionalLast`). A value starting with `-` (search body `-19%`, markdown-bullet title `- item`) otherwise trips ArgumentParser and fails the whole tool call. `JSONValue.intValue` clamps out-of-range doubles to nil so a huge `{"limit": 1e19}` can't crash the child.
+A spec's `.arg("name", "--flag")` binds the value as `--flag=value`. Give free text (search queries, titles) the `.trailing` binding, which puts it last behind a `--` separator. A value starting with `-` (search body `-19%`, markdown-bullet title `- item`) otherwise trips ArgumentParser and fails the whole tool call. `JSONValue.intValue` clamps out-of-range doubles to nil so a huge `{"limit": 1e19}` can't crash the child.
 
 ## Slow / AI-scan tools must be BatchBudget-aware
 
@@ -86,11 +86,11 @@ The MCP layer SIGKILLs any child exceeding ~60s. A tool whose command runs per-i
 
 ## Write-safety gates live in `buildArgs`, before the child spawns
 
-`ArgHelpers.dryRunUnlessConfirmed` (sends preview unless `confirm:true`) and `ArgHelpers.forceFromConfirm` (deletes throw without it). The delete gate must stay pre-spawn: `contacts delete` blocks on `readLine()` without `--force`, so letting the omission through hangs the tool call for the full 60s child timeout instead of erroring. Verified by timing in `e2e-smoke.sh`, not by exit code.
+`ArgHelpers.dryRunUnlessConfirmed` (the argv of a send previews unless `confirm` is true, which the safety gate sets after the owner's yes) and `ArgHelpers.forceFromConfirm` (deletes throw without `confirm: true`). The delete gate must stay pre-spawn: `contacts delete` blocks on `readLine()` without `--force`, so letting the omission through hangs the tool call for the full 60s child timeout instead of erroring. Verified by timing in `e2e-smoke.sh`, not by exit code.
 
 ## In-process tools run the CLI command, with a deadline
 
-Most read-only tools run in-process (`MCPInProcessTools`): EventKit reads, Contacts reads, Notes reads, Mail reads (unless they ask for bodies, semantic search or previews), and Messages reads. They parse the same argv a child would get and call the same `AgentCommand.execute()`, so the two paths cannot drift. A blocking framework call can only be abandoned, not killed, so each gets a 25s deadline; on expiry the tool routes through a child for the rest of the session. JXA, AI, browser, audio and every write stay in children, where a hard kill exists.
+23 read tools run in-process (`MCPInProcessTools`); [architecture.md](../architecture.md#in-process-tools) lists them. The Mail ones move to a child when they ask for bodies, semantic search or previews. They parse the same argv a child would get and call the same `AgentCommand.execute()`, so the two paths cannot drift. A blocking framework call can only be abandoned, not killed, so each gets a 25s deadline; on expiry the tool routes through a child for the rest of the session. Other JXA, AI, browser, audio and every write stay in children, where a hard kill exists.
 
 ## The script budget is per command, never per process
 
@@ -98,7 +98,7 @@ The under-MCP script budget is 55s measured from each `ScriptRunner.run` call. I
 
 ## Remote HTTP transport (`mcp-server --http`, `pippin remote`)
 
-- Tailscale Serve publishes a whole port, not a path. `pippin remote setup` asks Tailscale to serve the chosen private port (8448 by default) and refuses when that port is busy, already forwarded, or published with Funnel. It also tears down a Funnel left by a server before 3.0. A port that is already served to another service fails closed with `serve_port_busy`, not by sharing.
+- Tailscale Serve publishes a whole port, not a path. `pippin remote setup` asks Tailscale to serve the chosen private port (8448 by default) and refuses when that port is busy, already forwarded, or published with Funnel. It also tears down a Funnel left by a server before 3.0. A port that already serves something else fails with `serve_port_in_use` and is never shared.
 - A sign-in dialog must not be "compare and click". Anyone who guesses the URL can start a sign-in, and the Mac dialog then shows a genuine client name. The browser shows the code and the Mac asks for it, so only the person at that browser can finish. A `--client-hosts` entry (default `claude.ai` and `claude.com`) must match the client id's host, and the remote handler answers 403 to anything else.
 - Requests that came through a Funnel are refused with 403, and a `Host` that is not the public origin is refused with 421. `RemoteSetupTests.testServeSetupRefusesAPortInUseOrPublic` and `testServeSetupPublishesOnlyTheChosenPrivatePort` cover the serve side; `RemoteHandlerTests` covers the request side.
 - Claude follows MCP auth specs up to 2025-11-25 and still sends `initialize`; keep the handshake path working when changing the stateless one.

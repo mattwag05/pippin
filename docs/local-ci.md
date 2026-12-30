@@ -4,7 +4,7 @@ CI runs on Forgejo. Every push to `main` and every PR runs four workflows from `
 
 | Workflow | Jobs |
 | --- | --- |
-| `ci.yaml` | Build and Test: `swift build`, `PIPPIN_HEADLESS_CI=1 swift test`, release build, `swiftformat --lint`, both lint scripts (each with a `--self-test` first). |
+| `ci.yaml` | Build and Test: `swift build`, `PIPPIN_HEADLESS_CI=1 swift test`, release build, `swiftformat --lint`, the lint scripts (each with a `--self-test` first) and the version check. |
 | `quality.yaml` | Fuzz, Chaos and SBOM: the fuzz and chaos suites as named steps, plus the CycloneDX SBOM from `Package.resolved`. |
 | `release.yaml` | On tag push: the test suite, then a Forgejo release with notes only. It builds no download; those come from `make candidate` (see [skills/release](skills/release/SKILL.md)). |
 | `gitleaks.yml` | Secret scan over full history, on the `ubuntu-latest` runner. |
@@ -17,7 +17,8 @@ CI on a public repo uses a pull-based VM runner, not a listening self-hosted run
 
 | Command | What it does |
 | --- | --- |
-| `make ci` | Full gate natively on this host: release build, `swift test`, `swiftformat --lint`, both lint scripts. Same steps as the Forgejo `ci.yaml` job. Run before every push. |
+| `make ci` | Full gate natively on this host: release build, `swift test`, `swiftformat --lint` and the lint scripts, plus the self-tests of the hook, e2e and packaging scripts. [CONTRIBUTING.md](../CONTRIBUTING.md#commands) lists every step. Run before every push. |
+| `./verify` | `make ci` and a secret scan with gitleaks. |
 | `make ci-vm` | The same gates inside an isolated ephemeral macOS VM (Tart), for a clean-machine check without burning CI. |
 | `make e2e` | `scripts/e2e-smoke.sh` against the installed binary and the real apps, read-only by default. Not part of CI. Exit 2 means permissions are missing. |
 

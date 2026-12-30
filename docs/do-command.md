@@ -1,6 +1,6 @@
 # `pippin do`: plan and execute
 
-`pippin do "<intent>"` hands the AI provider the MCP tool registry and the natural-language intent, gets a plan, then executes it. Single-turn: one planning round, plus optional self-repair, then straight execution. Each planned step runs as a `pippin <cmd> --format agent` subprocess; the result is merged back into the response.
+`pippin do "<intent>"` hands the AI provider the MCP tool registry and the natural-language intent, gets a plan, checks it, then executes it. There is one planning round. An invalid plan gets one repair attempt that keeps the original intent. Each planned step runs as a `pippin <cmd> --format agent` subprocess; the result is merged back into the response.
 
 ```bash
 pippin do "what's on my calendar today and any overdue reminders?"
@@ -23,6 +23,12 @@ An unknown `--exclude-data` kind is refused with the valid list.
 ## How it decides
 
 The planner ([pippin/Planner/](../pippin/Planner/)) picks tools by the registry's own metadata, so every step is a command Pippin itself exposes. A step that would read data you excluded is refused at planning time: each tool maps to the personal-data kinds it can touch, and a plan step is rejected when it needs a kind on the exclusion list.
+
+Exclusions also come from the intent itself: a short model call reads which data it rules out ("don't touch my email"). That is best effort, while `--exclude-data` is enforced. Both are merged and reported as `excluded_data`. A tool that opens several apps counts for each: `status` and `doctor` open Mail, Notes, Calendar and the rest, and `job_*` and `batch` count as touching everything.
+
+## What comes back
+
+The answer holds `dry_run`, `executed`, the steps and `final_answer`. `executed` is `true` only when at least one tool ran. `final_answer` is the planner's note, not evidence that anything happened. A request Pippin cannot carry out comes back as no steps and an explanation. A blank, cut-off or filtered model reply fails as `incomplete_completion`.
 
 ## What it does not do
 

@@ -1,6 +1,6 @@
 # AI providers
 
-Several commands call an AI model: `pippin do`, `memos summarize`, `memos capture`, `calendar smart-create`, `calendar agenda`, `reminders smart-create`, `actions extract` and the mail AI commands ([mail-ai.md](mail-ai.md)). At the CLI each takes `--provider`, `--model` and, for Claude, `--api-key`; flags override the config file, and the config file overrides defaults.
+Several commands call an AI model: `pippin do`, `memos summarize`, `memos capture`, `calendar smart-create`, `calendar agenda`, `reminders smart-create`, `actions extract` and the mail AI commands ([mail.md](mail.md#ai-commands)). In a terminal each takes `--provider`, `--model` and, for Claude, `--api-key`; flags override the config file, and the config file overrides defaults. `mail index` has no `--api-key`.
 
 ## Who chooses the backend
 

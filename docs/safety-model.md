@@ -40,7 +40,7 @@ A separate read gate applies to agents: a Messages conversation is hidden from e
 
 ```json
 {
-  "rules": { "mail_send": "confirm", "messages_*": "deny", "*": "allow" },
+  "rules": { "calendar_create": "confirm", "messages_*": "deny" },
   "limits": { "mail_send": { "max": 5, "per_seconds": 3600 } }
 }
 ```
@@ -56,6 +56,7 @@ A key is an MCP tool name, a prefix ending in `*`, or `*`. A rule is `allow`, `d
 - While the file is broken, every tool is refused, reads included. Only the two diagnostics stay: `pippin policy show` (`policy_show`) and `pippin doctor` (`doctor`), which report the problem and read nothing from your apps. `SafetyGateTests.testABrokenPolicyFileFailsClosedForEveryMutatingTool`, `ApprovalTests.testABrokenPolicyFileStopsReadsToo`, `SafetyPolicyTests.testPolicyReportForABrokenFileDeniesAllButDiagnostics`
 - `pippin policy show` and the `policy_show` tool report the rule and limit for every tool, and where each came from. `SafetyPolicyTests.testPolicyReportShowsTheEffectivePolicy`
 - `pippin doctor` fails its "Policy file" check on a broken file. `SafetyPolicyTests.testDoctorReportsABrokenPolicyFile`
+- `tools/list` leaves out the tools the policy denies, and shows a `confirmToken` argument only on a tool whose rule is `confirm`. While the file is broken it lists every tool, and each call says what is wrong. `SafetyDispatcherTests.testToolsListFollowsThePolicy`
 - The file cannot lower a protected tool below `approve`. A rule that asks for less for one of them reads back as `approve` with source `built-in`. `ApprovalTests.testThePolicyFileCannotLowerApproval`
 
 `batch` and `job_run` run a command without the dispatcher's gate, so an MCP client's entries are checked by `MCPCommandPolicy` first. Refused: any command that has no MCP tool (`command_not_allowed`); `batch`, `job_run` and `undo` (`nested_dispatch_not_allowed`); `--autonomous` (`autonomous_not_allowed`); `messages send` without `--draft` (`draft_required`); and, with `direct_call_required`, a write the policy denies, confirms, approves or rate limits, a protected command, `calendar_edit`, or any write with a rate limit. `--dry-run` entries are allowed. A write the policy allows with no limit still runs inside a batch, and is logged only as one `batch` action. `BatchCommandTests.testMCPBatchRefusesACommandThePolicyGates` (`Tests/PippinTests/BatchCommandTests.swift`), `ApprovalTests.testABatchOrJobCannotCarryAProtectedCommand`
@@ -123,7 +124,7 @@ What the owner sees is built from the arguments that will run, the tool's own pr
 
 Before the action runs, the gate checks again what can have changed while the dialog was open: the caller's access (`access_revoked`), the policy file (a new `deny` stops the call), the target (a changed title or a swapped attachment gives `approval_target_changed`), the rate limit, and that the call was not cancelled. `ApprovalTests.testAccessRevokedDuringTheDialogStopsTheCall`, `ApprovalTests.testAPolicyChangedToDenyDuringTheDialogStopsTheCall`, `ApprovalTests.testATargetThatChangedAfterTheYesIsLeftAlone`, `ApprovalTests.testASwappedAttachmentIsCaught`
 
-An approved mail is sent from private copies of its attachments, made after the click and compared with what the owner was shown, so a file swapped later is not what leaves. Copies are cleared by a later send once they are an hour old. `ApprovalTests.testWhatLeavesIsTheFileTheOwnerSawEvenIfItIsSwappedLater`
+An approved mail is sent from private copies of its attachments, made after the click and compared with what the owner was shown, so a file swapped later is not what leaves. Copies are cleared by a later send once they are an hour old. `ApprovalTests.testWhatLeavesIsTheFileTheOwnerSawEvenIfItIsSwappedLater` This has a limit: another program running as the same user could still swap a held copy in the few milliseconds before the send.
 
 An undo is judged by the change it makes: undoing a contact edit, or an edit to an event with invitees, asks again and shows what it puts back. `UndoTests.testUndoOfAProtectedChangeAsksTheOwnerAgain`
 
@@ -151,7 +152,7 @@ For a tool whose rule is `confirm`:
 - A token expires after 5 minutes. `SafetyGateTests.testTokenExpiresAfterFiveMinutes`
 - Tokens live in server memory only, are never written to disk, and do not survive a restart. `SafetyGateTests.testUnknownTokenAndRestartedServerAreRefused`
 - An explicit `dryRun: true` or `confirm: false` only previews, and needs no token. `SafetyGateTests.testAnExplicitDryRunOrConfirmFalseOnlyPreviews`
-- `confirmToken` and `idempotencyKey` are in the schema of every mutating tool and of no read tool, and must be 1 to 128 characters with no NUL. `SafetyDispatcherTests.testToolsListAdvertisesReservedArgumentsOnMutatingToolsOnly`, `SafetyDispatcherTests.testReadsAreNotLoggedAndDoNotTakeReservedArguments`, `SafetyGateTests.testReservedArgumentsMustBeShortStrings`
+- Every mutating tool accepts `confirmToken` and `idempotencyKey`, and no read tool does. Each must be 1 to 128 characters with no NUL. `SafetyDispatcherTests.testToolsListAdvertisesReservedArgumentsOnMutatingToolsOnly`, `SafetyDispatcherTests.testReadsAreNotLoggedAndDoNotTakeReservedArguments`, `SafetyGateTests.testReservedArgumentsMustBeShortStrings`
 
 Errors: `confirm_token_invalid`, `confirm_token_reused`, `confirm_token_expired`, `confirm_token_mismatch`.
 
@@ -308,11 +309,13 @@ Beyond marking, Pippin cleans outside text before it reaches the caller. Invisib
 
 `security_notes` sits beside `data` and holds Pippin's own warnings in Pippin's fixed words, never the sender's sentences. There are at most 25 per answer, worst first; an omitted list says how many were left out (`kind: "more"`).
 
-Note kinds: `hidden_text` (HTML that is not shown but is in the message), `ai_instructions` (text addressed to an assistant), `unproven_sender` (SMS or RCS, where a sender's number can be faked), `lookalike_sender` (a domain that imitates another alphabet), `code_request`, `payment_request`, `credential_request`, `impersonation` (a known name or the owner's own domain), `misleading_link` (link text that names a different site), `suspicious_link`, `risky_attachment`, `header_check` (Reply-To on another domain, SPF/DKIM/DMARC failures, hidden recipients, a change from the sender's history).
+Note kinds: `hidden_text` (HTML that is not shown but is in the message), `ai_instructions` (text addressed to an assistant), `unproven_sender` (SMS or RCS, where a sender's number can be faked), `lookalike_sender` (a domain that imitates another alphabet), `code_request` (a sign-in code), `payment_request`, `credential_request`, `impersonation` (a known name or the owner's own domain), `misleading_link` (link text that names a different site), `suspicious_link`, `risky_attachment`, `header_check` (Reply-To on another domain, SPF/DKIM/DMARC failures, hidden recipients, a change from the sender's history).
 
 SMS and RCS messages are marked `sender_unproven`, because their sender's number can be forged; iMessage messages are not. `MailRiskTests.testTextMessagesFromUnprovenSenders`
 
-The warnings are a help and not a filter. On 77 made-up scam mails the rules had never seen, 57 got a warning and 20 did not. On 126 ordinary mails the rules never saw, 9 got a warning wrongly. The rates are printed by `MailRiskTests.testRatesOnMailTheRulesNeverSaw`, not asserted, so a rule tuned until it passes cannot spoil the held-out numbers; the assertions are only on a small sample the rules were built with. Treat a note as a reason to look and a missing note as no evidence of safety.
+The warnings are a help and not a filter. They were measured on 440 made-up mails by two authors, which the rules were never tuned on. They warned about 119 of 160 scams and wrongly about 3 of 280 ordinary mails. The rules before them warned about 77 and 6. So about one scam in four gets no note, and real mail may give other numbers. No note does not mean a message is safe.
+
+`MailRiskTests.testRatesOnMailTheRulesNeverSaw` prints the rates on the held-out set in the repository and fails if they fall below 70% of the scams or rise above 2% of the ordinary mails. `MailRiskTests.testRatesOnTheSampleMail` holds the small sample the rules were built with to tighter limits.
 
 - Notes never carry the sender's own sentences. `MailRiskTests.testNotesNeverCarryTheSendersSentences`
 - Hidden HTML is found and left out of the body; a passage the message also shows stays. `MailRiskTests.testHiddenHTMLIsFoundAndLeftOutOfTheBody`, `MailRiskTests.testAPassageTheMessageAlsoShowsStaysInTheBody`

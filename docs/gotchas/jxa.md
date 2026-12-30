@@ -4,7 +4,7 @@ Session learnings for Mail, Notes, Reminders, Calendar, and the Audio/Contacts/B
 
 ## Compound message ID
 
-Format: `account||mailbox||numericId`. Parsed in `MailBridge` and `CompoundId` helpers. `mailbox` reflects the *resolved* mailbox name (e.g. `[Gmail]/Trash`), not the user-supplied alias.
+Format: `account||mailbox||numericId`. Parsed by `parseCompoundId`. `mailbox` reflects the *resolved* mailbox name (e.g. `[Gmail]/Trash`), not the user-supplied alias.
 
 ## JXA script builders (`MailBridge.swift`)
 
@@ -89,13 +89,13 @@ JXA/subprocess bridges follow MailBridge's pattern: `nonisolated(unsafe)` vars +
 
 ## Verifying privacy-gated commands: TCC blocks the freshly-built binary
 
-Running `.build/release/pippin calendar create` / `reminders` / `contacts` / `memos transcribe` from a test shell often fails with `access_denied` (exit 4) even when the code is correct: macOS TCC attaches the Calendars/Contacts/Reminders/Full-Disk grant to the *launching app* (Terminal/iTerm/the test runner), not the unsigned freshly-built binary. That's an environment limit, not your change.
+Running `.build/release/pippin calendar create` / `reminders` / `contacts` / `memos transcribe` from a test shell often fails with `access_denied` (exit 4) even when the code is correct: the fresh build is a different binary from the one that holds the grants, and with `PIPPIN_NO_DISCLAIM=1` the launching app needs the grant instead. That's an environment limit, not your change.
 
 To verify parse/validation logic without the grant, branch on the exit code: **exit 4** = input parsed + validated, reached the bridge (only TCC stopped it); **exit 2** = rejected at validation. Lock the actual semantics (wall-clock time, etc.) in unit tests against the pure helper, and use the real binary only to confirm "reached the bridge, didn't reject."
 
 ## JXA typed error trap
 
-JXA script errors arrive from `ScriptRunner` as a generic non-zero-exit failure, so a typed case like `noteNotFound` only exists if you *map* it in. The pattern (see `NotesBridge.mapScriptFailure`, `MailBridgeRunner.mapScriptFailure`): have the JXA script emit a sentinel (`NOTESBRIDGE_ERR_NOT_FOUND: <id>`, or rely on Mail's native `Message not found (-2700)`), then at the single seam where `runScript` turns a ScriptRunner failure into a `*BridgeError`, detect the sentinel/signature and throw the typed `.xNotFound(id)` case (agent code `x_not_found` → exit 3 automatically via `PippinExitCode`). Do this in ONE seam per bridge, not per call site. Without the mapping seam, every failure collapses to `script_failed`/exit 5, which is what shipped the not-found-classification bug the E2E audit caught (2026-07-15).
+JXA script errors arrive from `ScriptRunner` as a generic non-zero-exit failure, so a typed case like `noteNotFound` only exists if you *map* it in. The pattern (see `NotesBridge.mapScriptFailure`, `MailBridgeRunner.mapScriptFailure`): have the JXA script emit a sentinel (`NOTESBRIDGE_ERR_NOT_FOUND: <id>`, `MAILBRIDGE_ERR_MSG_NOT_FOUND`, or Mail's native `Message not found (-2700)`), then where `runScript` turns a ScriptRunner failure into a `*BridgeError`, detect the sentinel/signature and throw the typed `.xNotFound(id)` case (give it the `agentCode` `x_not_found`, and `PippinExitCode` maps that to exit 3). Do this in ONE seam per bridge, not per call site. Without the mapping seam, every failure collapses to `script_failed`/exit 5, which is what shipped the not-found-classification bug the E2E audit caught (2026-07-15).
 
 ## Notes IDs prefix trap
 
@@ -132,17 +132,17 @@ Pattern (used by `MailBridge.buildSearchScript`, `NotesBridge.buildSearchScript`
    ```
 4. Wrap output as `JSON.stringify({results: results, meta: _meta})`.
 
-In Swift the bridge returns `Outcome<T> { results, timedOut }` (mail uses a domain-specific `SearchOutcome { messages, timedOut }`; notes uses a generic `Outcome<T>`). Commands surface the flag via `output.emit(payload, timedOut:, timedOutHint:) { renderText() }`: that helper writes a stderr `Warning:`, threads `[hint]` into the agent envelope's `warnings: [...]`, and appends a `(partial results: ...)` trailer in text mode.
+In Swift the bridge returns the rows with a `timedOut` flag (`ScanOutcome` in Mail, `Outcome<T>` in Notes). Commands pass it to `AgentResult.emit(_:timedOut:timedOutHint:)`, which adds the hint to the envelope's `warnings` and sets `partial: true`.
 
 Defaults: the 22s soft cap (`SoftTimeout.defaultMs`) fires well before the caller-supplied ScriptRunner hard cap and the 60s MCP `runChild` failsafe (under MCP, `MailBridge.clampHardTimeout` pins hard caps to 55s). ScriptRunner's `timeoutSeconds` is caller-supplied, not a fixed constant: see `MailBridge.swift` for the per-method values. Don't raise a hard cap above the runChild failsafe without lowering it to match.
 
-A hard cap must also sit above the soft cap it guards, with room for the script to sort and serialize afterward. Otherwise the soft cap never fires. `mail list` on one account used a 10s hard cap under the 22s soft cap. ScriptRunner treats a timeout as "Mail not running", so it relaunched Mail and retried, and every slow JXA scan (`--unread`, `--limit 500`) failed at about 20.6s instead of returning partial rows (pippin-zzdd, pippin-9rf0). `MailBridge.listScanTimeout` now floors the hard cap at the soft cap plus `softCapHeadroomSeconds`. A `timeout` that arrives at almost exactly twice a hard cap is this retry.
+A hard cap must also sit above the soft cap it guards, with room for the script to sort and serialize afterward. Otherwise the soft cap never fires. `mail list` on one account used a 10s hard cap under the 22s soft cap. Every slow JXA scan (`--unread`, `--limit 500`) then failed instead of returning partial rows (pippin-zzdd, pippin-9rf0). `MailBridge.listScanTimeout` now floors the hard cap at the soft cap plus `softCapHeadroomSeconds`.
 
 ## Bulk property access: soft timeout alone doesn't save you (pippin-mo7)
 
 A soft timeout self-bounds a JXA loop, but if the per-iteration body does **one Apple Event per item** (`notes[j].modificationDate()`, `msgs[j].dateSent()`), a large collection can spend the *entire* budget before the loop emits anything: the caller gets `timedOut=true` with **empty** results, which reads as "zero items" not "partial". `notes list`/`search` returned nothing on big vaults for exactly this reason.
 
-Fix: fetch the property for the whole collection in **one** Apple Event via the bulk getter on the *plural specifier* (not the materialized array): `_notesRef.modificationDate()` returns a parallel array of all dates. Keep the specifier (`_notesRef = app.notes`), materialize elements once (`notes = _notesRef()`), bulk-fetch (`_mods = _notesRef.modificationDate()`), then the bounded loop is **pure JS** (zero Apple Events) and never starves. See `NotesBridge.jsResolveNotesAndBulkMods`. Per-note `.body()`/`.plaintext()` stay per-item but only for the returned page.
+Fix: fetch the property for the whole collection in **one** Apple Event through the bulk getter on the *plural specifier*, not the materialized array: `app.notes.modificationDate()` returns a parallel array of all dates. The bounded loop is then **pure JS** and never starves. See `NotesBridge.jsBulkNotes`. Per-note `.body()` and `.plaintext()` stay per item, and only for the returned page.
 
 ## Bulk Apple Event reads on Notes, measured (2026-11-09)
 

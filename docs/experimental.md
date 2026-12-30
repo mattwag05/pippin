@@ -3,26 +3,26 @@
 Two command families are registered only with `PIPPIN_EXPERIMENTAL=1` in the environment: `audio` and `browser`. Without the flag they do not appear in the command list, and they are not MCP tools. The gate is read once at startup ([pippin-entry/Pippin.swift](../pippin-entry/Pippin.swift)); `pippin agent-info` reports the live command list, so an experimental command shows up there only when the flag is set.
 
 ```bash
-PIPPIN_EXPERIMENTAL=1 pippin audio speak --text "hello"
-PIPPIN_EXPERIMENTAL=1 pippin browser open --url https://example.com
+PIPPIN_EXPERIMENTAL=1 pippin audio speak "hello"
+PIPPIN_EXPERIMENTAL=1 pippin browser open https://example.com
 ```
 
-These commands are experiments. They have narrower test coverage than the rest of Pippin and may change or be removed without a deprecation cycle. [cli-reference.md](cli-reference.md) lists only the public surface, so they are absent there too.
+These commands are experiments. They have narrower test coverage than the rest of Pippin and may change without a deprecation cycle. They will be removed in the next major release unless someone files an issue asking to keep them. [cli-reference.md](cli-reference.md) lists only the public surface, so they are absent there too.
 
 ## audio
 
 | Subcommand | What it does |
 | --- | --- |
-| `audio speak` | Text to speech. |
-| `audio transcribe` | Transcribe an audio file to text with an STT model (default `parakeet`; formats `text`, `srt` or `json`). |
+| `audio speak` | Text to speech. `--voice` picks a voice, `--output-file` saves instead of playing. |
+| `audio transcribe` | Transcribe an audio file to text with an STT model (default `parakeet`). `--transcription-format` picks `text`, `srt` or `json`. |
 | `audio voices` | List available voices. |
-| `audio models` | List available transcription models. |
+| `audio models` | List available speech and transcription models. |
 
 Transcription runs through the `mlx-audio` Python package (`pip install mlx-audio`). Pippin probes for it before use and tells you how to install it when missing. Model weights download on first use, so the first transcription can take a while and can touch the network; see [SECURITY.md](../SECURITY.md).
 
 ## browser
 
-A headless WebKit browser ([pippin/BrowserBridge/](../pippin/BrowserBridge/)).
+A headless WebKit browser ([pippin/BrowserBridge/](../pippin/BrowserBridge/)). It needs Node.js and Playwright WebKit (`npx playwright install webkit`).
 
 | Subcommand | What it does |
 | --- | --- |
