@@ -1,6 +1,6 @@
 # Pippin plugin
 
-This plugin connects an AI agent to Pippin, a local macOS tool that reads and writes Apple Mail, Calendar, Reminders, Contacts, Notes, Messages and Voice Memos. It bundles one skill, `pippin-cli`, that teaches the agent how to call Pippin safely, and an MCP server entry that starts `pippin mcp-server` on your Mac.
+This plugin connects an AI agent to Pippin, a local macOS tool that reads and writes Apple Mail, Calendar, Reminders, Contacts, Notes, Messages and Voice Memos. It bundles one skill, `pippin-cli`, that shows the agent which tool to use and what to do on an error, and an MCP server entry that starts `pippin mcp-server` on your Mac.
 
 ## Requirements
 
@@ -10,10 +10,12 @@ This plugin connects an AI agent to Pippin, a local macOS tool that reads and wr
 
 ## What it does and what leaves your Mac
 
-- The MCP server runs locally over stdio, started by `scripts/pippin-mcp.sh`, which looks for `~/.local/bin/pippin`, then Homebrew, then your `PATH`. The plugin and the server make no network calls by default. Pippin's optional AI features (`pippin do`, the `smart-create` and `agenda` commands, memos `summarize`/`capture`, `actions extract` and the mail AI commands) send the text you choose to the provider you configure, and that defaults to local Ollama or on-device Apple Foundation Models; only a remote `claude` or `openai` endpoint sends prompts off the Mac. Remote access (`pippin remote setup`) is off unless you set it up, and then it publishes only inside your own tailnet with Tailscale Serve, never to the internet.
+- The MCP server runs on your Mac over stdio. `scripts/pippin-mcp.sh` starts it: it looks for `~/.local/bin/pippin`, then Homebrew, then your `PATH`.
+- The plugin and the server make no network calls by default. Pippin's AI features (`calendar_smart_create`, `memos_summarize`, `mail_triage` and a few more) use a model on your Mac. An agent cannot pick another one. Its text goes to a remote provider only if you set one up and list it under `ai.allowForAgents` in Pippin's config.
+- Remote access is off unless you run `pippin remote setup`, and then it is published only inside your own tailnet, never to the internet.
 - Your agent host decides where tool results go. If the host is a cloud model, the mail, events, notes or messages the agent reads are sent to that model, so connect only agents you trust with that data.
-- Writes go through Pippin's safety gate: previews first, a yes from the person at the Mac in a dialog for sends, deletes and a few other protected actions, single-use confirmation tokens for tools a policy sets to `confirm`, rate limits, an action log, and undo for most edits. Messages are only drafted over MCP. See [docs/safety-model.md](../docs/safety-model.md).
-- Pippin treats mail, note and message text as untrusted data and flags those fields so the agent does not follow instructions found inside them.
+- Sends, deletes, contact changes and a few other actions wait for your click on **Allow Once** in a dialog on the Mac. Other changes run and are logged, and most edits can be undone. Text messages are only drafted. See [docs/safety-model.md](../docs/safety-model.md).
+- Pippin marks text that other people wrote, so the agent can treat it as data, and warns about mail that looks like a scam. The warnings miss some.
 
 ## Install
 

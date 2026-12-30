@@ -1,323 +1,158 @@
-# Pippin CLI: command reference
+# Pippin commands
 
-Binary: `~/.local/bin/pippin` (the TCC-granted stable copy; check `pippin --version`). All commands write
-envelope v4 JSON, and list commands take `--fields a,b,c|all` projection: see
-`../SKILL.md` and `output-formats.md`. TCC grants key on pippin's binary path, not the
-launcher; see the Permissions section of `../SKILL.md`.
+The commands an agent uses most, with their main flags. `pippin <command> --help` prints the rest. The MCP tool has the same name with underscores (`pippin mail apply-rules` is `mail_apply_rules`), and its arguments are the flags in camelCase (`--add-phone` is `addPhone`).
 
----
+Every command prints one JSON envelope. List commands take `--fields a,b` or `--fields all`.
 
 ## mail
 
-Interact with Apple Mail via JXA automation. **Mail.app must be open.**
+An id is `account||mailbox||number`. Copy it whole.
 
 ```bash
 pippin mail accounts
-# Lists all configured accounts: name, email
-
-pippin mail mailboxes [--account NAME]
-# Lists mailboxes per account with message/unread counts
-
-pippin mail list [--account NAME] [--mailbox INBOX] [--unread] [--limit 20] [--page 1]
-# List messages, newest first. Compound ID format: account||mailbox||numericId
-
-pippin mail search <query> [--account NAME] [--mailbox NAME] [--body] [--after YYYY-MM-DD] [--before YYYY-MM-DD] [--to EMAIL] [--verbose] [--limit 10] [--page 1]
-# Search by subject/sender. --body searches body content (slower).
-
-pippin mail show <id>
-pippin mail show --subject <query>
-# Show full message details including body, attachments
-
-pippin mail mark <id> --read | --unread [--dry-run]
-# Mark message read/unread
-
-pippin mail move <id> --to <mailbox> [--dry-run]
-# Move message to another mailbox. Mailbox aliases: Trash, Junk, Sent, Drafts
-
-pippin mail apply-rules [--account NAME] [--mailbox INBOX] [--scan-limit 500] [--max-actions 200] [--min-age-days 14] [--skip-unread] [--live] [--rules-file PATH]
-# Execute the moveTo/markRead actions in ~/.config/pippin/triage-rules.json.
-# PREVIEWS ONLY unless --live — prints the plan grouped by sender and changes nothing.
-# Guardrails default-on: never touches mail newer than --min-age-days (a message
-# whose date won't parse is held, not moved); --max-actions caps each run and acts
-# oldest-first. A run that plans 0 is usually the age floor working, not a failure —
-# check the `matched` and `held*` counts before concluding nothing matched.
-# `mail triage` ignores moveTo/markRead entirely and stays read-only.
-
-pippin mail send --to <email> [--to <email>] --subject <subj> --body <text> [--cc <email>] [--bcc <email>] [--from NAME] [--attach <path>] [--dry-run] [--confirm]
-# Send email. --to is repeatable. Previews unless --confirm is passed.
-
-pippin mail reply <id> --body <text> [--to <email>] [--cc <email>] [--from NAME] [--attach <path>] [--dry-run] [--confirm]
-# Reply to a message. Previews unless --confirm is passed.
-
-pippin mail forward <id> --to <email> [--body <text>] [--cc <email>] [--no-attachments] [--dry-run] [--confirm]
-# The original's attachments go along. The preview names them in details.forwardedAttachments.
-# Forward a message. Previews unless --confirm is passed.
-
-pippin mail attachments <id> [--save-dir <path>]
-# List (and optionally save) attachments from a message.
+pippin mail mailboxes --account Work
+pippin mail list --account Work --unread --limit 20 --preview 200
+pippin mail search "invoice" --from billing@vendor.com --after 2027-01-01   # --body also searches the text, slowly
+pippin mail activity --since 2027-01-04               # several mailboxes at once: INBOX and Sent
+pippin mail show <id>                                 # several ids read several mails
+pippin mail verify <id>                               # compare the headers with the sender's history
+pippin mail attachments <id> --save-dir ~/Downloads
+pippin mail mark <id> --read                          # or --unread
+pippin mail move <id> --to Archive                    # also Trash, Junk, Sent, Drafts
+pippin mail send --to sam@example.com --subject "Hi" --body "Hello" --attach ~/Documents/plan.pdf --confirm
+pippin mail reply <id> --body "Thanks" --confirm      # stays in the thread
+pippin mail forward <id> --to sam@example.com --confirm   # attachments go along; --no-attachments leaves them out
+pippin mail triage --limit 20                         # sorts by urgency with AI; subject, sender and date only
+pippin mail apply-rules --max-actions 50              # shows the plan; --live moves and marks
+pippin mail extract <id>                              # dates, amounts, contacts, action items, with AI
+pippin mail sanitize <id>                             # looks for text that gives orders to an AI
 ```
 
----
-
-## memos
-
-Interact with Voice Memos via GRDB SQLite access (no app required).
-
-```bash
-pippin memos list [--since YYYY-MM-DD] [--limit 20]
-# List recordings, newest first.
-
-pippin memos info <id>
-# Full metadata for a single recording (UUID prefix OK).
-
-pippin memos export <id> | --all --output <dir> [--transcribe] [--format txt|srt|markdown|rtf]
-# Copy recording(s) to a directory.
-
-pippin memos transcribe <id> | --all [--output <dir>]
-# Transcribe audio to text using parakeet-mlx or SFSpeechRecognizer.
-
-pippin memos delete <id> --force [--dry-run]
-# Move memo to Recently Deleted. Recover it in the Voice Memos app. Quit Voice Memos first.
-
-pippin memos templates
-# List built-in summarization prompt templates.
-
-pippin memos summarize <id> [--template <name>] [--provider ollama|claude] [--model <name>]
-# AI-powered memo summarization.
-```
-
----
+Without `--confirm`, `send`, `reply` and `forward` only preview. `--from` picks the sending account.
 
 ## calendar
 
-Interact with Apple Calendar via EventKit.
-
 ```bash
-pippin calendar list [--type local|calDAV|exchange|subscription|birthday]
-# List all calendars.
-
-pippin calendar events [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--range today|today+N|week|month] [--calendar ID] [--calendar-name NAME] [--limit 50] [--type TYPE] [--fields title,startDate,...]
-# List events. Defaults to today.
-
-pippin calendar today [--fields title,startDate,...]
-# Events for today.
-
-pippin calendar remaining [--fields title,startDate,...]
-# Events from now until end of today.
-
-pippin calendar upcoming [--fields title,startDate,...]
-# Events for the next 7 days.
-
+pippin calendar list
+pippin calendar today
+pippin calendar remaining                             # from now to midnight
+pippin calendar upcoming                              # the next 7 days
+pippin calendar events --from 2027-01-04 --to 2027-01-08 --calendar-name "Work"
+pippin calendar search "standup" --from 2027-01-01 --to 2027-01-31
+pippin calendar conflicts --range week
 pippin calendar show <id>
-# Full event details by ID or prefix.
-
-pippin calendar create --title <t> --start <YYYY-MM-DD|ISO8601> [--end <date>] [--calendar ID] [--location <l>] [--notes <n>] [--all-day] [--url <u>] [--alert 15m|1h|2d]... [--repeat RULE]
-# Create a new event. Repeat --alert for several alerts.
-# RULE is the reminders --repeat grammar plus `for N times`: 'weekly on mon,wed for 10 times', 'every 2 weeks until 2027-06-30'.
-
-pippin calendar edit <id> [--title <t>] [--start <date>] [--end <date>] [--location <l>] [--notes <n>] [--alert OFFSET|none]... [--repeat RULE|none] [--span this|future|all] [--occurrence DATE]
-# Edit an event. --alert is repeatable and replaces every existing alert; `none` clears them.
-# --repeat on a series needs --span all, or --span future --occurrence DATE to change it from that date on.
-
-pippin calendar delete <id> --force [--span this|future]
-# Delete an event. --force required.
-
-pippin calendar search --query <q> [--from <date>] [--to <date>] [--calendar-name NAME] [--limit 50]
-# Search events by title, notes, or location.
-
-pippin calendar smart-create <description> [--provider ollama|claude] [--calendar ID] [--dry-run]
-# Natural language event creation using AI.
-
-pippin calendar agenda [--days 1-7] [--provider ollama|claude]
-# AI-generated briefing of upcoming events.
+pippin calendar create --title "Dentist" --start "2027-01-08 09:00" --end "2027-01-08 10:00" --alert 1d --alert 1h
+pippin calendar create --title "Standup" --start "2027-01-04 09:00" --repeat "weekly on mon,wed for 10 times"
+pippin calendar smart-create "Lunch with Sam next Friday at noon" --dry-run
+pippin calendar edit <id> --start "2027-01-08 11:00" --end "2027-01-08 12:00"
+pippin calendar edit <id> --occurrence 2027-01-11 --location "Room 2"      # one date of a series
+pippin calendar edit <id> --repeat none --span future --occurrence 2027-03-01
+pippin calendar delete <id> --force
+pippin calendar agenda --days 3                       # a written summary, with AI
 ```
 
----
-
-## contacts
-
-Interact with Apple Contacts via CNContactStore.
-
-```bash
-pippin contacts list [--group NAME] [--fields id,fullName,emails,...]
-# List all contacts.
-
-pippin contacts search <query> [--email] [--fields id,fullName,...]
-# Search by name (default) or email (--email flag).
-
-pippin contacts show <identifier>
-# Full contact details by ID.
-
-pippin contacts groups
-# List contact groups with member count.
-
-pippin contacts create [--first F] [--last L] [--phone [LABEL:]NUMBER]... [--email [LABEL:]ADDRESS]... [--organization O] [--job-title T]
-# Labels: home, work, mobile, iphone, main, other, or your own. Default: mobile for phones, work for emails.
-
-pippin contacts edit <identifier> [--add-phone [LABEL:]NUMBER]... [--remove-phone NUMBER]... [--add-email ...] [--remove-email ...]
-#   [--phone [LABEL:]NUMBER|none]... [--email [LABEL:]ADDRESS|none]... [--first F] [--last L] [--organization O] [--job-title T]
-# --add-* and --remove-* keep the other values. --phone and --email replace the WHOLE list.
-```
-
----
+- `--end` defaults to one hour after `--start`.
+- `--alert` takes `15m`, `1h` or `2d` before the start. It can be repeated and replaces every alert. `none` clears them.
+- `--repeat` takes `daily`, `weekdays`, `weekly on mon,thu`, `monthly`, `yearly` or `every 2 weeks`, with `until 2027-06-30` or `for 10 times` at the end.
+- `none` clears `--location`, `--notes` and `--url` in `edit`.
 
 ## reminders
 
-Interact with Apple Reminders via EventKit.
-
 ```bash
 pippin reminders lists
-# List all reminder lists.
-
-pippin reminders lists create <name> [--dry-run]
-# Create a list. An existing list with that name is returned with created "false".
-
-pippin reminders list [--list ID] [--completed] [--due-before YYYY-MM-DD] [--due-after YYYY-MM-DD] [--priority high|medium|low|none] [--limit 50] [--fields id,title,dueDate,...]
-# List reminders. Defaults to incomplete.
-
+pippin reminders lists create "Groceries"             # returns the list if it exists
+pippin reminders list --list "Home" --due-before 2027-01-31
+pippin reminders list --completed
+pippin reminders search "report"
 pippin reminders show <id>
-# Full reminder details by ID or prefix.
-
-pippin reminders create <title> [--list ID] [--due YYYY-MM-DD|ISO8601] [--priority high|medium|low|none] [--notes <n>] [--url <u>]
-#   [--repeat 'monthly'|'every 2 weeks'|'weekly on mon,thu [until YYYY-MM-DD]'] [--alert 1d|DATETIME] [--timezone ZONE]
-#   [--location <name> --latitude N --longitude N [--radius M] [--on arrive|leave]]
-# Create a reminder. A date-only --due is all day. --url is also added to the notes (the app hides the URL field).
-
-pippin reminders edit <id> [--title <t>] [--due <date>] [--priority <p>] [--notes <n>] [--append-notes <n>] [--url <u>] [--list ID] [create's --repeat/--alert/--timezone/--location]
-# Edit a reminder. `none` clears --due, --url, --alert, --repeat, --location.
-# The app shows an alert time as the reminder date. No flag, tags, subtasks, sections, images or assignment (no public API).
-
-Reminders flags (create and edit):
-
-| Flag | Accepts | Notes |
-|---|---|---|
-| `--due` | date or ISO 8601 date-time, `none` clears | Date alone = all-day reminder. |
-| `--repeat` | daily, weekly, biweekly, monthly, yearly, weekdays, weekends, `every N days\|weeks\|months\|years`, optional `until DATE`, `none` clears | Needs a due date. |
-| `--alert` | `15m`/`2h`/`1d` before due, or a date-time, `none` clears | Repeatable; replaces all existing alerts. |
-| `--timezone` | IANA name | Applies to the due time. |
-| `--location` | name plus `--latitude`/`--longitude` (required), `--radius` meters, `--on arrive\|leave`, `none` clears | |
-| `--url` | URL, `none` clears | Also copied into the notes. |
-| `--notes` / `--append-notes` | text | `--notes` replaces; `--append-notes` adds a line (edit only). |
-
+pippin reminders create "Pay rent" --due 2027-01-01 --repeat monthly --list "Home"
+pippin reminders create "Call Tokyo" --due "2027-01-04 09:00" --timezone Asia/Tokyo --alert 1d
+pippin reminders create "Return book" --location "Library" --latitude 39.33 --longitude -82.10 --on arrive
+pippin reminders smart-create "call the dentist Friday at 9am"
+pippin reminders edit <id> --due none --append-notes "bring the form"
 pippin reminders complete <id>
-# Mark reminder as completed.
-
 pippin reminders delete <id> --force
-# Delete a reminder. --force required.
-
-pippin reminders search <query> [--list ID] [--completed] [--limit 50] [--fields id,title,...]
-# Search reminders by title and notes.
 ```
 
----
+| Flag | Takes | Note |
+|---|---|---|
+| `--due` | `2027-01-04` or `2027-01-04 09:00` | A date alone is all day. |
+| `--repeat` | `daily`, `weekdays`, `weekly on mon,thu`, `monthly`, `yearly`, `every 2 weeks`, with `until 2027-06-30` at the end | Needs `--due`. |
+| `--alert` | `15m`, `2h`, `1d` before, or a date and time | Can be repeated. Replaces every alert. |
+| `--timezone` | `Asia/Tokyo` | For the due time. |
+| `--location` | a name, with `--latitude` and `--longitude` | `--radius` in meters, `--on arrive` or `leave`. |
+| `--priority` | `high`, `medium`, `low`, `none` | |
+| `--url` | `https://example.com` | Also copied into the notes, where the app shows it. |
+| `--append-notes` | text | `edit` only. `--notes` replaces. |
+
+In `edit`, `none` clears `--due`, `--repeat`, `--alert`, `--location` and `--url`. The title is not a flag in `create`: `reminders create "Pay rent"`. Pippin cannot read or write flags, tags, subtasks, sections or images.
 
 ## notes
 
-Interact with Apple Notes via JXA automation.
-
 ```bash
-pippin notes list [--folder NAME|PATH|ID] [--account NAME] [--limit 50] [--fields id,title,folder,...]
-# List notes, newest first. PATH is Account/Folder/Sub, or Folder/Sub. A value that fits several folders
-# fails with ambiguous_folder, and the message lists their paths.
-
+pippin notes folders                                  # account, path and id of each folder
+pippin notes folders create "2027" --folder "Work"    # inside Work
+pippin notes list --folder "iCloud/Work/Archive" --limit 20
+pippin notes search "kickoff" --account "iCloud"
 pippin notes show <id>
-# Full note details (id, title, body HTML, plainText, folder, dates).
-# Returns plainText instead of the HTML body.
-
-pippin notes search <query> [--folder NAME|PATH|ID] [--account NAME] [--limit 50] [--fields id,title,...]
-# Search by title or body.
-
-pippin notes folders [--account NAME]
-# List all Notes folders with their account, path and parentId.
-
-pippin notes folders create <name> [--folder PARENT] [--dry-run]
-# Create a folder, inside PARENT if given. An existing folder with that name is returned with created "false".
-
-pippin notes create <title> [--body <text>] [--folder NAME|PATH|ID] [--account NAME]
-# Create a new note. The title is the note's name; the body is stored as given, with no title
-# line added and no duplicate title.
-
-pippin notes edit <id> [--title <t>] [--body <text>] [--append]
-# Edit a note. --append appends body instead of replacing. --title also changes the note's first line;
-# a note with attachments, a table or a list gets only its name changed, with a warning.
-# --body, also with --append, is refused (note_has_attachments) when it would delete images, files or drawings;
-# --force deletes them. --dry-run reports the count.
-
-pippin notes delete <id> --force
-# Move note to Recently Deleted. --force required.
+pippin notes create "Kickoff" --body "Three points." --folder "Work"
+pippin notes edit <id> --body "One more point." --append
+pippin notes edit <id> --title "New title"
+pippin notes delete <id> --force                      # goes to Recently Deleted
 ```
 
----
+- `--folder` takes a name, a path or an id. If a name fits several folders, the error `ambiguous_folder` lists their paths.
+- `--body` without `--append` replaces the whole text.
+- `note_has_attachments` means the edit would delete images or files. Write a new note instead. `--force` deletes them.
 
-## audio
-
-Text-to-speech and speech-to-text via mlx-audio Python subprocess.
+## contacts
 
 ```bash
-pippin audio speak <text> [--model kokoro] [--voice af_heart] [--output-file path.wav]
-# Synthesize speech. Plays via system audio if no --output-file.
-
-pippin audio transcribe <file> [--model parakeet] [--format text|srt|json]
-# Transcribe an audio file to text.
-
-pippin audio voices [--model kokoro]
-# List available TTS voices.
-
-pippin audio models
-# List available STT/TTS models.
+pippin contacts search "Alice"                        # --email or --phone search those instead of the name
+pippin contacts show <id>
+pippin contacts list --group "Family"
+pippin contacts groups
+pippin contacts create --first Alice --last Smith --phone mobile:555-010-0199 --email work:alice@example.com
+pippin contacts edit <id> --add-phone home:555-010-0142 --remove-email old@example.com
+pippin contacts delete <id> --force
 ```
 
-Note: mlx-audio must be installed: `pip install mlx-audio`
+`--add-` and `--remove-` keep the other entries. `--phone` and `--email` in `edit` replace the whole list.
 
----
-
-## browser
-
-Control a headless WebKit browser via Playwright.
+## messages
 
 ```bash
-pippin browser open <url> [--session-dir PATH]
-# Open a URL, return page info (url, title, status).
-
-pippin browser snapshot [--session-dir PATH]
-# Take an accessibility tree snapshot — returns interactive elements with @ref IDs.
-
-pippin browser screenshot [--file screenshot.png] [--session-dir PATH]
-# Save a screenshot.
-
-pippin browser click <ref> [--session-dir PATH]
-# Click element by @ref ID from snapshot.
-
-pippin browser fill <ref> <value> [--session-dir PATH]
-# Fill an input by @ref ID.
-
-pippin browser scroll <up|down|left|right> [--session-dir PATH]
-# Scroll the page.
-
-pippin browser tabs [--session-dir PATH]
-# List all open tabs.
-
-pippin browser close [--session-dir PATH]
-# Close the browser session.
-
-pippin browser fetch <url>
-# HTTP fetch (no browser required) — returns raw content.
+pippin messages list --since-hours 48
+pippin messages search "lunch"
+pippin messages show <id>
+pippin messages send --to "+15551234567" --body "Running late"   # a draft: logged, not delivered
+pippin messages exclude list                          # conversations hidden from every read
 ```
 
----
+An agent sees only the conversations the user named. If a list is empty, its warning gives the command for the user to run. If `scan_truncated` is `true`, older messages were not searched: add `--since-hours` or say so.
 
-## Other commands
+## memos
 
 ```bash
-pippin doctor
-# Check all permissions, dependencies, and required apps.
+pippin memos list --since 2027-01-01
+pippin memos info <id>
+pippin memos transcribe <id>
+pippin memos summarize <id> --template meeting-notes
+pippin memos export <id> --output ~/Desktop --transcribe --sidecar-format txt
+pippin memos capture --to-reminders --dry-run         # action items of the newest memo; tool memos_capture_to_reminders
+pippin memos delete <id> --force                      # goes to Recently Deleted; Voice Memos must be closed
+```
 
-pippin init
-# Guided first-run setup.
+## The rest
 
-pippin completions [--shell zsh|bash|fish]
-# Generate shell completions.
-
-pippin --version
-# Print current version.
+```bash
+pippin digest --skip notes                            # unread mail, today's events, due reminders, recent notes
+pippin actions extract --days 14                      # promises in sent mail and notes; --create adds reminders
+pippin batch --entries '[{"cmd":"mail","args":["accounts"]},{"cmd":"calendar","args":["today"]}]'
+pippin job run -- memos summarize --all               # then: pippin job wait <id>, pippin job show <id>
+pippin status                                         # an overview of every app; slower than one app's list
+pippin doctor                                         # permissions and setup, with what to do
+pippin policy show                                    # which tools are allowed, denied or ask
+pippin log --limit 20                                 # what agents changed over MCP
+pippin undo <id>                                      # reverse one of them
 ```
