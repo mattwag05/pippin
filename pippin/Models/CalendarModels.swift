@@ -17,7 +17,7 @@ public struct CalendarInfo: Codable, Sendable {
 }
 
 extension CalendarEvent: EssentialRow {
-    public static let essentialFields = ["id", "title", "startDate", "endDate", "isAllDay", "location", "calendarTitle", "occurrenceDate"]
+    public static let essentialFields = ["id", "title", "startDate", "endDate", "isAllDay", "location", "calendarTitle", "recurrence"]
 
     /// An event id is its calendar's id, a colon and its own: four characters of
     /// the first part are enough to find it again (`CalendarBridge.fullEventIds`).

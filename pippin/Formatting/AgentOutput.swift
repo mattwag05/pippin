@@ -139,7 +139,7 @@ public func agentJSON(
         nextCursor: nextCursor,
         securityNotes: securityNotes
     )
-    return try String(decoding: agentPayloadEncoder().encode(envelope), as: UTF8.self)
+    return try LocalTimes.rewrite(String(decoding: agentPayloadEncoder().encode(envelope), as: UTF8.self))
 }
 
 /// String form of the projected ok-envelope. The single definition of the
@@ -178,7 +178,7 @@ public func projectedAgentJSON(
         envelope["security_notes"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(securityNotes))
     }
     let data = try JSONSerialization.data(withJSONObject: envelope, options: [.sortedKeys])
-    return String(decoding: data, as: UTF8.self)
+    return LocalTimes.rewrite(String(decoding: data, as: UTF8.self))
 }
 
 // MARK: - Agent Error Output

@@ -53,13 +53,13 @@ struct MCPTool {
 
     var descriptor: MCPToolDescriptor { descriptor(asksForToken: true) }
 
-    func descriptor(asksForToken: Bool) -> MCPToolDescriptor {
+    func descriptor(asksForToken: Bool, takesKey: Bool = true) -> MCPToolDescriptor {
         let readOnly = effect == .readOnly
         // Every tool that is not read-only passes through `SafetyGate`, which
         // accepts confirmToken and idempotencyKey for all of them.
         return MCPToolDescriptor(
             name: name, description: description,
-            inputSchema: readOnly ? inputSchema : SafetyGate.withReservedArguments(inputSchema, token: asksForToken),
+            inputSchema: readOnly ? inputSchema : SafetyGate.withReservedArguments(inputSchema, token: asksForToken, key: takesKey),
             annotations: .init(title: title, readOnlyHint: readOnly, destructiveHint: !readOnly)
         )
     }
@@ -236,14 +236,18 @@ extension MCPProperty {
 /// Source of truth for the MCP tool surface. Adding a new tool is one spec;
 /// its schema and argv come from the CLI command it names.
 enum MCPToolRegistry {
-    /// Each tool reads its command's definition, which takes a moment, so they are read side by side.
+    /// Each tool reads its command's definition, which takes a moment, so a few
+    /// are read side by side. More at once would only wait for each other.
     static let tools: [MCPTool] = {
         let specs = Self.specs
+        let lanes = 4
         let lock = NSLock()
         nonisolated(unsafe) var built = [MCPTool?](repeating: nil, count: specs.count)
-        DispatchQueue.concurrentPerform(iterations: specs.count) { index in
-            let tool = MCPTool(addingListOptions(specs[index]))
-            lock.withLock { built[index] = tool }
+        DispatchQueue.concurrentPerform(iterations: lanes) { lane in
+            for index in stride(from: lane, to: specs.count, by: lanes) {
+                let tool = MCPTool(addingListOptions(specs[index]))
+                lock.withLock { built[index] = tool }
+            }
         }
         return built.compactMap(\.self)
     }()
@@ -468,7 +472,7 @@ enum MCPToolRegistry {
         ]),
         MCPToolSpec("calendar_show", .readOnly, "Show one event in full.", properties: [
             .arg("id", .positional, "Event ID."),
-            .arg("occurrence", "--occurrence", "Which date of a repeating event: its occurrenceDate."),
+            .arg("occurrence", "--occurrence", "Which date of a repeating event: its startDate."),
         ]),
         MCPToolSpec("calendar_edit", .mutating(verifyWith: "calendar_upcoming"), "Edit an existing calendar event. Only the fields you pass are changed.", properties: [
             .arg("id", .positional, "Event id."),
@@ -482,7 +486,7 @@ enum MCPToolRegistry {
             .arg("alert", "--alert", "15m, 1h, 2d; replaces every alert; none clears them."),
             .arg("repeat", "--repeat"),
             .arg("span", "--span", "Of a repeating event: this date (default), this and future ones, or all."),
-            .arg("occurrence", "--occurrence", "Which date of a repeating event: its occurrenceDate. Required unless span is all."),
+            .arg("occurrence", "--occurrence", "Which date of a repeating event: its startDate. Required unless span is all."),
             .arg("allDay", "--all-day", "Convert to an all-day event."),
             .arg("noAllDay", "--no-all-day", "Convert away from an all-day event."),
         ]),
@@ -490,7 +494,7 @@ enum MCPToolRegistry {
             .arg("id", .positional, "Event id."),
             .confirmGate("Must be true. Deletion cannot be undone."),
             .arg("span", "--span", "Of a repeating event: this date (default), this and future ones, or all."),
-            .arg("occurrence", "--occurrence", "Which date of a repeating event: its occurrenceDate. Required unless span is all."),
+            .arg("occurrence", "--occurrence", "Which date of a repeating event: its startDate. Required unless span is all."),
         ]),
         MCPToolSpec("calendar_smart_create", .mutating(verifyWith: "calendar_upcoming"), "Create an event from a sentence with AI. Refused on a clash unless allowConflicts is true.", properties: [
             .arg("description", .trailing, "E.g. lunch with Sam next Tuesday at noon."),

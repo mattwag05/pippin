@@ -199,7 +199,7 @@ extension MailBridge {
     private static func isoBound(_ raw: String?) -> (ok: Bool, value: String?) {
         guard let raw else { return (true, nil) }
         guard let date = parseCalendarDate(raw) else { return (false, nil) }
-        return (true, ISODate.fractional().string(from: date))
+        return (true, ISODate.fractional.string(from: date))
     }
 
     private static func inRange(_ row: MailMetaRow, after: String?, before: String?) -> Bool {

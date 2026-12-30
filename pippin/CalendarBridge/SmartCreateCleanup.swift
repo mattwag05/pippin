@@ -15,12 +15,13 @@ enum SmartCreateCleanup {
         let model = parseCalendarDate(value)
         guard model != nil || spoken.day != nil || spoken.moment != nil || spoken.clock != nil else { return nil }
         let due = spoken.start(model: model, fallback: now)
-        return spoken.clock == nil && spoken.moment == nil && value.count == 10 ? formatEventDay(due) : localDateTime(due)
+        let modelHasClock = model.map { $0 != Calendar.current.startOfDay(for: $0) } ?? false
+        return spoken.clock == nil && spoken.moment == nil && !modelHasClock ? formatEventDay(due) : localDateTime(due)
     }
 
     /// Whether the words name a first and a last day ("January 5 to 8").
     static func namesTwoDays(_ description: String) -> Bool {
-        description.lowercased().firstMatch(of: /\d(st|nd|rd|th)?\s?(-|–|to|through|thru|until|till)\s?([a-z]+ )?\d|day (to|through|thru|until|till) [a-z]+day/) != nil
+        description.lowercased().firstMatch(of: /\d(st|nd|rd|th)?\s?(-|–|to|through|thru|until|till)\s?([a-z]+,? ){0,3}\d+(st|nd|rd|th|\b(?!:|\s?[ap]m))|day (to|through|thru|until|till) [a-z]+day/) != nil
     }
 
     /// Local ISO 8601 without a zone, the form the prompt asks the model for.
@@ -45,7 +46,7 @@ enum SmartCreateCleanup {
     /// (the Dec 20 live run returned "Studio A" for a plain standup).
     static func location(_ value: String?, description: String) -> String? {
         guard let location = text(value) else { return nil }
-        let said = words(description)
+        let said = words(description).subtracting(["a", "an", "the", "at", "in", "on", "of", "to", "with", "and", "for"])
         return words(location).contains(where: said.contains) ? location : nil
     }
 
@@ -107,6 +108,7 @@ enum SmartCreateCleanup {
         }
         if let match = rule.firstMatch(of: /\ on ([a-z,]+)$/) {
             let kept = match.output.1.split(separator: ",").map(String.init)
+                .map { day in dayWords.first { $0.value.contains(day) }?.key ?? day }
                 .filter { !said.isDisjoint(with: dayWords[$0] ?? [$0]) }
             rule.replaceSubrange(match.range, with: kept.isEmpty ? "" : " on " + kept.joined(separator: ","))
         }

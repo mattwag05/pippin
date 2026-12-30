@@ -8,7 +8,7 @@
       "type" : "string"
     },
     "occurrence" : {
-      "description" : "Which date of a repeating event: its occurrenceDate.",
+      "description" : "Which date of a repeating event: its startDate.",
       "type" : "string"
     }
   },

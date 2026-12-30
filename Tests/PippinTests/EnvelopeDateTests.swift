@@ -18,29 +18,29 @@ final class EnvelopeDateTests: XCTestCase {
 
     func testJobDatesAreISOStringsInTheEnvelope() throws {
         let payload = try data(agentJSON(job))
-        XCTAssertEqual(payload["started_at"] as? String, "2027-01-15T08:00:00Z")
-        XCTAssertEqual(payload["ended_at"] as? String, "2027-01-15T08:00:42Z")
+        assertInstant(payload["started_at"], "2027-01-15T08:00:00Z")
+        assertInstant(payload["ended_at"], "2027-01-15T08:00:42Z")
         XCTAssertEqual(payload["duration_ms"] as? Int, 42000)
     }
 
     func testJobShowAndGcDatesAreISOStrings() throws {
         let view = try data(agentJSON(JobView(job: job, stdoutTail: "", stderrTail: "")))
-        XCTAssertEqual(view["started_at"] as? String, "2027-01-15T08:00:00Z")
-        XCTAssertEqual(view["ended_at"] as? String, "2027-01-15T08:00:42Z")
+        assertInstant(view["started_at"], "2027-01-15T08:00:00Z")
+        assertInstant(view["ended_at"], "2027-01-15T08:00:42Z")
         let gc = try data(agentJSON(GcResult(removed: [], cutoff: started)))
-        XCTAssertEqual(gc["cutoff"] as? String, "2027-01-15T08:00:00Z")
+        assertInstant(gc["cutoff"], "2027-01-15T08:00:00Z")
     }
 
     func testProjectedEnvelopeUsesTheSameDateFormat() throws {
         let payload = try data(projectedAgentJSON(job, fields: ["id", "started_at"]))
-        XCTAssertEqual(payload["started_at"] as? String, "2027-01-15T08:00:00Z")
+        assertInstant(payload["started_at"], "2027-01-15T08:00:00Z")
     }
 
     func testMemoSummaryDateIsAnISOString() throws {
         let result = SummarizeResult(
             id: "m1", title: "t", createdAt: started, summary: "s", template: nil, provider: "ollama"
         )
-        XCTAssertEqual(try data(agentJSON(result))["createdAt"] as? String, "2027-01-15T08:00:00Z")
+        try assertInstant(data(agentJSON(result))["createdAt"], "2027-01-15T08:00:00Z")
     }
 
     /// A status.json written by an earlier release still loads.
@@ -58,5 +58,12 @@ final class EnvelopeDateTests: XCTestCase {
         XCTAssertEqual(loaded.endedAt, ended)
         XCTAssertEqual(loaded.durationMs, 42000)
         XCTAssertNil(loaded.errorCode)
+    }
+
+    /// An agent reads local time with its offset, which names the same moment.
+    private func assertInstant(_ value: Any?, _ utc: String, file: StaticString = #filePath, line: UInt = #line) {
+        let text = value as? String ?? ""
+        XCTAssertNotNil(text.wholeMatch(of: /\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(Z|[+-]\d\d:\d\d)/), text, file: file, line: line)
+        XCTAssertEqual(parseCalendarDate(text), parseCalendarDate(utc), file: file, line: line)
     }
 }

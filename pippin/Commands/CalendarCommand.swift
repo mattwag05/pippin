@@ -187,7 +187,7 @@ public struct CalendarCommand: AsyncParsableCommand {
         @Argument(help: "Event ID or prefix from `pippin calendar events` output.")
         public var id: String
 
-        @Option(name: .long, help: "For a recurring event: the occurrence to act on, as the occurrenceDate from `pippin calendar events` (or YYYY-MM-DD). Every occurrence shares one ID.")
+        @Option(name: .long, help: "For a recurring event: the occurrence to act on, as its startDate from `pippin calendar events` (or YYYY-MM-DD). Every occurrence shares one ID.")
         public var occurrence: String?
 
         @OptionGroup public var output: OutputOptions
@@ -335,7 +335,7 @@ public struct CalendarCommand: AsyncParsableCommand {
         @Option(name: .long, help: "Span for recurring events: 'this' occurrence (default), this and 'future' ones (both need --occurrence), or 'all' for the whole series.")
         public var span: String = "this"
 
-        @Option(name: .long, help: "For a recurring event: the occurrence to act on, as the occurrenceDate from `pippin calendar events` (or YYYY-MM-DD). Every occurrence shares one ID.")
+        @Option(name: .long, help: "For a recurring event: the occurrence to act on, as its startDate from `pippin calendar events` (or YYYY-MM-DD). Every occurrence shares one ID.")
         public var occurrence: String?
 
         @Flag(name: .long, help: "Set event as all-day.")
@@ -419,7 +419,7 @@ public struct CalendarCommand: AsyncParsableCommand {
         @Option(name: .long, help: "Span for recurring events: 'this' occurrence (default), this and 'future' ones (both need --occurrence), or 'all' for the whole series.")
         public var span: String = "this"
 
-        @Option(name: .long, help: "For a recurring event: the occurrence to act on, as the occurrenceDate from `pippin calendar events` (or YYYY-MM-DD). Every occurrence shares one ID.")
+        @Option(name: .long, help: "For a recurring event: the occurrence to act on, as its startDate from `pippin calendar events` (or YYYY-MM-DD). Every occurrence shares one ID.")
         public var occurrence: String?
 
         @OptionGroup public var output: OutputOptions
@@ -1005,7 +1005,8 @@ extension SmartEventSpec {
         let rule = SmartCreateCleanup.repeatRule(self.repeat, description: description, start: resolved)
         return SmartEventSpec(
             title: title, start: SmartCreateCleanup.localDateTime(resolved), end: stated,
-            location: SmartCreateCleanup.location(location, description: description), isAllDay: isAllDay,
+            location: SmartCreateCleanup.location(location, description: description),
+            isAllDay: isAllDay ?? (modelEnd != nil && spoken.clock == nil ? true : nil),
             notes: SmartCreateCleanup.notes(notes, repeats: rule != nil), repeat: rule
         )
     }

@@ -61,7 +61,7 @@ public struct OccurrenceSpec: Equatable, Sendable {
             let stamp = dayOnly ? formatEventDay(date) : formatEventDate(date)
             throw CalendarBridgeError.occurrenceNotFound(hits.isEmpty
                 ? "\(id) has no occurrence starting at \(stamp)"
-                : "\(id) has \(hits.count) occurrences on \(stamp); pass the full occurrenceDate timestamp")
+                : "\(id) has \(hits.count) occurrences on \(stamp); pass its full startDate")
         }
         return hits[0]
     }

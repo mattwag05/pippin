@@ -38,11 +38,13 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 - [breaking] Messages conversations are hidden until the owner names them. A remote agent sees no conversation until `pippin remote agent add --chat` names it, and the local app sees none until `pippin messages visible add` allows it. Before: every agent with the `messages_*` tools read the whole database. Now: `messages_list` and `messages_search` return nothing from an unnamed conversation, and `messages_show` refuses one (`conversation_not_visible`). In Terminal your own commands still see every conversation not on the exclude list.
 
-- [breaking] AI provider, model, API key and base URL options are gone from the MCP tools (`memos_summarize`, `memos_transcribe`, `calendar_smart_create`, `calendar_agenda`, `reminders_smart_create`, `mail_triage`, `mail_extract`, `mail_sanitize`, `actions_extract`). A call that passes them is refused with `provider_locked`. The owner sets them in `~/.config/pippin/config.json`; an agent's text goes only to a backend on this Mac or one the owner listed in `ai.allowForAgents`, or the call is refused with `provider_not_local`.
+- [breaking] AI provider, model, API key and base URL options are gone from the MCP tools (`memos_summarize`, `memos_capture_to_reminders`, `calendar_smart_create`, `calendar_agenda`, `reminders_smart_create`, `mail_triage`, `mail_extract`, `mail_sanitize`, `actions_extract`). A call that passes them is refused with `provider_locked`. The owner sets them in `~/.config/pippin/config.json`; an agent's text goes only to a backend on this Mac or one the owner listed in `ai.allowForAgents`, or the call is refused with `provider_not_local`.
 
 - [breaking] Remote access is private to the tailnet. `pippin remote setup` publishes with Tailscale Serve on port 8448, not Funnel, and the server refuses any request that came through a Funnel (403) or arrives with another host name (421). Before: `pippin remote setup` turned Funnel on, so cloud clients could connect. Now: cloud services cannot reach Pippin at all; an agent on the owner's own network uses a token from `pippin remote agent add`, or OAuth sign-in approved on the Mac over the tailnet. `--public-url` remains for a proxy the owner runs, and making it public is not supported.
 
 - [breaking] `mail_move` has a limit of 60 an hour per caller. Before: no limit, and a move could sit inside `batch` or `job_run`. Now: call the tool itself, and raise the ceiling under `limits` in the policy file if you need more.
+
+- [breaking] `mail_triage` and `mail_apply_rules` no longer take `rulesFile`. The rules come from the owner's own file, so an agent cannot bring its own.
 
 ### Added
 
@@ -50,7 +52,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 - [feat] Agent limits. `pippin remote agent add --apps`, `--mail`, `--calendar`, `--list`, `--chat`, `--read-tool` hold an agent to the accounts, mailboxes, calendars, reminder lists, conversations and read tools the owner named. Messages conversations are hidden from every remote agent until named. An agent with missing or damaged limits reaches nothing. An agent cannot choose the AI provider, model, key or base URL (those options are gone from the MCP tools and live only in the owner's config file), cannot attach or save hidden files, Library, Pippin's settings or app bundles, and sees only its own policy view, tokens, log lines, undo records and jobs.
 
-- [feat] Untrusted content. Results holding other people's text carry `content_trust: "untrusted"` and `untrusted_fields`; invisible characters are removed (`invisible_characters_removed`) and `security_notes` carries warnings in Pippin's own fixed words (`MailRisk`). The warnings are a help and not a filter: on 77 made-up scam mails the rules had never seen, 57 got a warning and 20 did not, and 9 of 126 ordinary mails got one wrongly. SMS and RCS senders are marked `sender_unproven`.
+- [feat] Untrusted content. Results holding other people's text carry `content_trust: "untrusted"` and `untrusted_fields`; invisible characters are removed (`invisible_characters_removed`) and `security_notes` carries warnings in Pippin's own fixed words (`MailRisk`). The warnings are a help and not a filter: on 440 made-up mails the rules were never tuned on, 119 of 160 scams got a warning and 41 did not, and 3 of 280 ordinary mails got one wrongly. SMS and RCS senders are marked `sender_unproven`.
 
 - [feat] `Tests/adversarial/run.py <pippin>` attacks a built binary from outside: a made-up home, databases, policy and token files, a `sandbox-exec` profile that blocks Apple events, the real apps and the network, and a check that every protected call ends refused.
 
@@ -58,7 +60,15 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- [feat] **Breaking.** Lists print shorter ids, which used to be 20 to 55% of an answer: notes `p1200`, reminders and voice memos the first 13 characters, events four characters of the calendar's id in front of their own. Every command and tool takes them. `--fields all`, `--fields id` and the `show` commands still print the full id. `untrusted_fields` names only fields the answer holds.
+- [feat] **Breaking.** Times in agent answers are in the Mac's own time with its offset (`2027-01-08T15:00:00-05:00`), not in UTC (`2027-01-08T20:00:00Z`). They name the same moment, and every date argument still takes both. Small models read the UTC form as local time.
+
+- [feat] **Breaking.** Lists print shorter ids, which used to be 20 to 55% of an answer: notes `p1200`, reminders and voice memos the first 13 characters, events four characters of the calendar's id in front of their own. Every command and tool takes them. The `show` commands and any `--fields` still print the full id. A repeating event's row has `recurrence` in place of `occurrenceDate`, which only repeated `startDate`; pass `startDate` as `occurrence`. `untrusted_fields` names only fields the answer holds.
+
+- [feat] `tools/list` takes about a quarter fewer tokens. Descriptions are shorter, tools the policy denies are left out, `confirmToken` shows only where the policy says `confirm`, and `idempotencyKey` only where a repeat would add something; every write still accepts both. Each tool has a `title`.
+
+- [feat] `mail_show` takes `maxBody` (20,000 characters by default for an agent), `bodyOffset` and `includeHtml`. `digest` takes `calendar`, `list` and `skip`.
+
+- [docs] The plugin skill is the one guide for agents, with an example per tool and an answer per error code. The README is less than half as long, `docs/mail.md` and `PRIVACY.md` are new. Removed: `docs/MISSION.md`, `docs/agent-prompts/`, `docs/agents/`, finished plans and specs under `docs/archive/`, four superseded benchmark runs and the old Python `pippin-memos` package. Git keeps them.
 
 - [build] Every download of a release now holds the same signed binary. `make candidate` signs once and packs that file into the tarball and the Claude Desktop extension, with checksums, so the files that were tested are the files that are published. Before, the binary was signed again for each, and Forgejo built one more copy of its own on every tag; it now posts release notes only. `make candidate` replaces `make release`, `make tarball` and `make plugin`. `make mcpb` still builds an extension for your own Mac, now in `.build/local-mcpb/`.
 - [feat] Full Disk Access help for macOS 27.3. `pippin doctor`, `pippin permissions`, the `access_denied` `next_step` and the error hints for Voice Memos, Messages and Mail's fast path now give 27.3's steps: click +, add the path, click Bypass System Protections (Voice Memos needs it; Messages and Mail may work with their folder), confirm each item, then Turn On Full Disk Access and Modify Settings. Earlier macOS keeps the old switch wording. The text now names the one process macOS checks, which Pippin asks macOS for: the `pippin` binary at its resolved path, or the launching app with the reason when Pippin is not its own responsible process. Before, it described both cases. README, SKILL.md and docs/gotchas/permissions.md describe the new screens. Closes pippin-5u2a.
@@ -263,13 +273,13 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- [fix] Voice Memos reads wait up to 5 seconds for a lock on the store instead of failing at once with a misleading `accessDenied`; one of 8 parallel `memos_list` calls failed this way in the clean benchmark run of `09fbc84` ([run](bench/competitive/results/2026-11-10-clean/summary.md)). Test: `MemosDeleteTests.testReadWaitsOutABriefLockOnTheStore`.
+- [fix] Voice Memos reads wait up to 5 seconds for a lock on the store instead of failing at once with a misleading `accessDenied`; one of 8 parallel `memos_list` calls failed this way in the clean benchmark run of `09fbc84` (run). Test: `MemosDeleteTests.testReadWaitsOutABriefLockOnTheStore`.
 - [fix] `pippin doctor` no longer fails on a Mac where optional features are not set up. Voice Memos never used reports `skip`, and so does mlx-audio when it is not installed and `ai.transcription.provider` is unset, and Mail when it answers but has no account; all keep their remediation. A Voice Memos folder that cannot be read, or a configured mlx-audio that is missing, still fails. Tests: `DoctorTests.testVoiceMemosNeverUsedIsASkipButABlockedFolderFails`, `DoctorTests.testMissingMLXAudioIsASkipUnlessTheUserConfiguredIt`, `DoctorTests.testClassifyMailErrorNoAccountsIsASkip`. On the clean benchmark VM, doctor now exits 0 with no failed checks ([result](bench/competitive/results/2026-11-10-doctor/summary.md)).
 - [fix] Thirteen output schemas under `docs/schemas/v4/tools/` no longer mark as required a field inside an optional object that can be absent, such as `remediation.shell_command` in `doctor`. A live run against fixture data found the doctor case.
 
 ### Added
 
-- [docs] A full head-to-head run from a fresh clone of `3ec767f` scores Pippin 4 on every axis, Speed included, in one run: fastest on 15 of 19 warm reads and tied on 4, fastest on 16 of 19 cold and tied on 3 ([run](bench/competitive/results/2026-11-10-final/summary.md), [results](docs/competitive/results.md)). The clean run of `09fbc84` before it scored Reliability 3 from the Voice Memos lock fixed above ([run](bench/competitive/results/2026-11-10-clean/summary.md)).
+- [docs] A full head-to-head run from a fresh clone of `3ec767f` scores Pippin 4 on every axis, Speed included, in one run: fastest on 15 of 19 warm reads and tied on 4, fastest on 16 of 19 cold and tied on 3 ([run](bench/competitive/results/2026-11-10-final/summary.md), [results](docs/competitive/results.md)). The clean run of `09fbc84` before it scored Reliability 3 from the Voice Memos lock fixed above (run).
 - [docs] The head-to-head now measures Mail and Voice Memos (methodology Amendment 4: a local IMAP server and Mail account, and the Voice Memos store, in the VM). Pippin scores 4 on Coverage (7 apps), Correctness (54/54), Reliability, Safety and Operability, and 3 on Speed, tied at the top: it loses three warm Mail reads, since fixed (see Performance) ([results](docs/competitive/results.md)).
 - [docs] Agent tasks rerun on 2026-11-10 with grader 2 (methodology Amendment 2): Pippin 9 of 9 in both modes, with the lowest median tokens on every task when scoped with `--apps` ([results](docs/competitive/results.md#agent-tasks)).
 - [docs] The competitive results now score the Operability axis (install, self-check, docs, tests and CI, release hygiene, maintenance), under methodology Amendment 3. Pippin passes 13 of 13 checks and scores 4, tied with five other tools ([result](bench/competitive/results/2026-11-10-operability/summary.md)).
@@ -1327,7 +1337,7 @@ Initial beta release. Single arm64 binary, human-readable text output, guided se
 
 ### Removed
 
-- Python `pippin-memos` package (archived to `archive/pippin-memos/`)
+- Python `pippin-memos` package (archived to `archive/pippin-memos/` until 3.0.0)
 - `pippin memos delete`: dropped from v0.1 scope (sandboxing concerns)
 - Xcode project (`pippin.xcodeproj`): SPM is the build system
 - `make install-memos` and `make install-all` targets (no Python)

@@ -194,6 +194,13 @@ final class SmartCreateCleanupTests: XCTestCase {
             ("leap party on February 29 at 7pm", "2028-02-29 19:00"),
             ("we may 10x the budget, review Monday at 9am", "2026-12-28 09:00"),
             ("sit in the sun tomorrow at 1pm", "2026-12-25 13:00"),
+            ("tomorrow's standup at 3pm", "2026-12-25 15:00"),
+            ("Monday's meeting at 9am", "2026-12-28 09:00"),
+            ("call on the 15th at 3pm", "2027-01-15 15:00"),
+            ("pay rent by the 30th at 5pm", "2026-12-30 17:00"),
+            ("flight on Friday at 9am for 1.5 hours", "2026-12-25 09:00 to 2026-12-25 10:30"),
+            ("workshop on Friday at 9am for 1 hour 30 minutes", "2026-12-25 09:00 to 2026-12-25 10:30"),
+            ("workshop on Friday at 9am for 2 hours and 15 minutes", "2026-12-25 09:00 to 2026-12-25 11:15"),
         ] {
             XCTAssertEqual(moment(copied, words), expected, words)
         }
@@ -205,6 +212,7 @@ final class SmartCreateCleanupTests: XCTestCase {
         XCTAssertEqual(moment("2026-12-28T15:00:00", "call Monday from 3 to 4"), "2026-12-28 15:00 to 2026-12-28 16:00")
         XCTAssertEqual(moment("2027-01-04T09:00:00", "first Monday of January at 8am"), "2027-01-04 08:00")
         XCTAssertEqual(moment("2026-12-28T18:00:00", "dinner Monday evening"), "2026-12-28 18:00")
+        XCTAssertEqual(moment("2027-10-14T15:00:00", "dentist in October at 3pm"), "2027-10-14 15:00")
     }
 
     func testDueDates() {
@@ -212,10 +220,22 @@ final class SmartCreateCleanupTests: XCTestCase {
         XCTAssertNil(due("2026-03-10T09:00:00", "buy milk"), "copied from the example")
         XCTAssertNil(due(nil, "buy milk tomorrow"))
         XCTAssertEqual(due("2026-12-25", "buy milk tomorrow"), "2026-12-25", "a plain day stays one")
+        XCTAssertEqual(due("2026-12-25T00:00:00", "buy milk tomorrow"), "2026-12-25", "midnight is the model's way to say no time")
+        XCTAssertEqual(due("2026-12-15T00:00:00", "call the bank on the 15th"), "2027-01-15")
         XCTAssertEqual(due("2026-03-10T09:00:00", "call the dentist next Tuesday at 9am"), "2026-12-29T09:00:00")
         XCTAssertEqual(due("2026-12-31T17:00:00", "send the report by the end of the month"), "2026-12-31T17:00:00")
         XCTAssertEqual(due("2026-12-24T09:00:00", "take the pie out in 45 minutes"), "2026-12-24T10:45:00")
         XCTAssertEqual(due("2026-12-24T18:00:00", "call Mom this evening"), "2026-12-24T18:00:00")
+    }
+
+    func testMadeUpPlacesAndFullDayNames() {
+        XCTAssertNil(SmartCreateCleanup.location("The Studio", description: "standup with the team"))
+        XCTAssertEqual(SmartCreateCleanup.location("The Studio", description: "recording at the studio"), "The Studio")
+        XCTAssertEqual(rule("weekly on tuesday,thu", "yoga Tuesdays and Thursdays at 6pm"), "weekly on tue,thu")
+        XCTAssertTrue(SmartCreateCleanup.namesTwoDays("conference Monday the 5th to Friday the 9th"))
+        XCTAssertTrue(SmartCreateCleanup.namesTwoDays("trip January 5 to 8"))
+        XCTAssertFalse(SmartCreateCleanup.namesTwoDays("lunch from 12 to 1pm"))
+        XCTAssertFalse(SmartCreateCleanup.namesTwoDays("shift 9:00 to 17:00"))
     }
 
     func testAThursAbbreviationIsNotARepeat() {

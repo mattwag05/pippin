@@ -30,7 +30,7 @@ final class ShortIdTests: XCTestCase {
         XCTAssertNil(NoteInfo.shortId(["id": "something else"]))
         let script = NotesBridge.buildDeleteScript(id: "p1200")
         XCTAssertTrue(script.contains("_notesWithId('p1200')"))
-        XCTAssertTrue(script.contains(#"replace(/ICAccount\/p[0-9]+$/, 'ICNote/')"#), script)
+        XCTAssertTrue(script.contains(#"/^(.*\/)ICAccount\/p[0-9]+$/"#), script)
         XCTAssertTrue(script.contains("id: _fullId"), "the answer names the full id")
     }
 

@@ -25,14 +25,18 @@ extension String {
 
 /// ISO 8601 instants with fractional seconds, the form Mail and Notes rows carry.
 enum ISODate {
-    static func fractional() -> ISO8601DateFormatter {
+    // One of each for the whole process: making a formatter costs more than
+    // using it, and ISO8601DateFormatter is safe to share once set up.
+    nonisolated(unsafe) static let fractional: ISO8601DateFormatter = {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         return formatter
-    }
+    }()
+
+    private nonisolated(unsafe) static let plain = ISO8601DateFormatter()
 
     /// Parses an instant with or without fractional seconds.
     static func parse(_ text: String) -> Date? {
-        fractional().date(from: text) ?? ISO8601DateFormatter().date(from: text)
+        fractional.date(from: text) ?? plain.date(from: text)
     }
 }

@@ -335,7 +335,7 @@ enum MailBridge {
     /// Envelope Index order (received date, else sent date; then ROWID).
     static func pageAnchor(_ message: MailMessage) -> Cursor.Anchor? {
         guard let rowid = message.id.components(separatedBy: "||").last.flatMap({ Int64($0) }),
-              let date = ISODate.fractional().date(from: message.receivedAt ?? message.date)
+              let date = ISODate.fractional.date(from: message.receivedAt ?? message.date)
         else { return nil }
         return Cursor.Anchor(epoch: Int64(date.timeIntervalSince1970), rowid: rowid, id: message.id)
     }

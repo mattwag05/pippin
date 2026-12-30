@@ -79,7 +79,7 @@ public struct VoiceMemo: Codable, FetchableRecord, Sendable {
         try container.encode(title, forKey: .title)
         try container.encode(durationSeconds, forKey: .durationSeconds)
         // Fractional seconds for cross-module consistency (mail/calendar emit ".000Z").
-        try container.encode(ISODate.fractional().string(from: createdAt), forKey: .createdAt)
+        try container.encode(ISODate.fractional.string(from: createdAt), forKey: .createdAt)
         try container.encode(filePath, forKey: .filePath)
         try container.encode(transcription, forKey: .transcription)
         try container.encode(hasTranscript, forKey: .hasTranscript)

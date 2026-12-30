@@ -155,7 +155,7 @@ final class SafetyDispatcherTests: XCTestCase {
         XCTAssertNotNil(shown["notes_edit"]?["confirmToken"])
         for tool in MCPToolRegistry.tools {
             guard let properties = shown[tool.name] else { continue }
-            XCTAssertEqual(properties["idempotencyKey"] != nil, tool.effect != .readOnly, tool.name)
+            XCTAssertEqual(properties["idempotencyKey"] != nil, tool.effect != .readOnly && SafetyGate.addsSomething(tool.name), tool.name)
             let asks = tool.name == "notes_edit" || SafetyPolicy.defaultRule(for: tool) == .confirm
             XCTAssertEqual(properties["confirmToken"] != nil, asks, tool.name)
         }

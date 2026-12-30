@@ -56,7 +56,7 @@ metadata:
 - For a sender, use `mail_search` with `from`. `body: true` also searches the text and is slow.
 - `none` clears a field in `reminders_edit` and `calendar_edit`: `{"id":"<id>","due":"none"}`.
 - `alert` replaces all alerts. Pass every one you want: `["1d","15m"]`.
-- For one date of a repeating event, pass its `occurrenceDate` as `occurrence`. For more, `span` is `future` or `all`.
+- For one date of a repeating event, pass its `startDate` as `occurrence`. For more, `span` is `future` or `all`.
 - `notes_edit` with `body` replaces the whole text unless `append` is `true`.
 - `messages_send` never sends. It saves a draft.
 

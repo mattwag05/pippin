@@ -30,7 +30,7 @@ public enum CalendarBridgeError: LocalizedError, Sendable {
                 + "Use the full ID or at least \(IDPrefix.minimumMutatingLength) characters of it."
         case let .occurrenceRequired(id):
             return "Event \(id) is recurring, and every occurrence shares that ID. "
-                + "Pass --occurrence <occurrenceDate from calendar events> (MCP: occurrence) to act on one occurrence, "
+                + "Pass --occurrence <its startDate from calendar events> (MCP: occurrence) to act on one occurrence, "
                 + "with --span future to include the ones after it, or --span all for the whole series."
         case let .occurrenceNotFound(detail):
             return "Occurrence not found: \(detail)"
@@ -77,7 +77,7 @@ extension CalendarBridgeError: RemediableError {
         }
     }
 
-    static let occurrenceFields = "id,title,startDate,occurrenceDate"
+    static let occurrenceFields = "id,title,startDate,recurrence"
 
     public var remediation: Remediation? {
         switch self {

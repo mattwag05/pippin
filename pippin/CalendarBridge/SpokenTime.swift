@@ -31,7 +31,8 @@ struct SpokenTime {
         moment = Self.moment(text, now: now)
         day = Self.day(open, now: now, clock: clock)
         length = range?.length ?? Self.until(text, from: clock) ?? Self.duration(text)
-        isLoose = Self.match(#"\b(?:week|month|year|quarter|weekend|end|morning|afternoon|evening|night|later|soon|"# + Self.ordinal + #")s?\b"#, text) != nil
+        isLoose = Self.match(#"\b(?:(?:week|month|year|quarter|weekend|end|morning|afternoon|evening|night|later|soon|"# + Self.ordinal
+            + #")s?|(?<!we |you |i |they )"# + Self.month + #"|\d{1,2}(?:st|nd|rd|th))\b"#, text) != nil
         onWeekdays = Self.match(#"\bweekdays?\b"#, text) != nil
     }
 
@@ -151,9 +152,11 @@ struct SpokenTime {
 
     private static func duration(_ text: String) -> Int? {
         if match(#"(?<!\bin )\bhalf(?: an|-)? ?hour\b(?! before| after| from| early)"#, text) != nil { return 30 }
-        guard let found = match(#"(?<!\bin )(?<!\bevery )(?<!\bhalf )\b"# + number + #"[ -]?(hours?|hrs?|h|minutes?|mins?)\b( and a half)?(?! before| after| from| ahead| early| prior| late)"#, text),
-              let count = count(found[1]), count > 0 else { return nil }
-        return found[2]?.hasPrefix("h") == true ? count * 60 + (found[3] == nil ? 0 : 30) : count
+        let pattern = #"(?<!\bin )(?<!\bevery )(?<!\bhalf )(?<![\d.])\b(\d+\.\d+|"# + number.dropFirst()
+            + #"[ -]?(hours?|hrs?|h|minutes?|mins?)\b( and a half)?(?:,? (?:and )?(\d{1,2})[ -]?(?:minutes?|mins?|m)\b)?(?! before| after| from| ahead| early| prior| late)"#
+        guard let found = match(pattern, text), let amount = found[1].flatMap({ Double($0) ?? count($0).map(Double.init) }), amount > 0 else { return nil }
+        guard found[2]?.hasPrefix("h") == true else { return Int(amount) }
+        return Int((amount * 60).rounded()) + (found[3] == nil ? 0 : 30) + (found[4].flatMap { Int($0) } ?? 0)
     }
 
     private static func moment(_ text: String, now: Date) -> Date? {
@@ -178,7 +181,19 @@ struct SpokenTime {
             ?? match(#"\bin "# + number + #" (day|week|month)s?\b"#, text), let count = count(found[1]) {
             return ahead(count, found[2] == "day" ? .day : found[2] == "week" ? .weekOfYear : .month)
         }
+        if let found = match(#"\b(?:on|by) the (\d{1,2})(?:st|nd|rd|th)\b(?! of\b)"#, text)?[1].flatMap({ Int($0) }) {
+            for month in 0 ... 12 {
+                guard let first = calendar.date(byAdding: .month, value: month, to: today) else { continue }
+                var parts = calendar.dateComponents([.year, .month], from: first)
+                parts.day = found
+                if parts.isValidDate(in: calendar), let date = calendar.date(from: parts), date >= today { return date }
+            }
+        }
+        // "Tomorrow's standup" names the day, unless another word does.
         return weekday(text, now: now, today: today, clock: clock)
+            ?? (text.contains("tomorrow's") ? ahead(1) : nil)
+            ?? (text.contains("today's") || text.contains("tonight's") ? today : nil)
+            ?? weekday(text.replacingOccurrences(of: "day's ", with: "day "), now: now, today: today, clock: clock)
     }
 
     /// The nearest stated weekday: today only when its clock time is still

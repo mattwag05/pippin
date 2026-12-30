@@ -25,7 +25,7 @@
       "type" : "string"
     },
     "occurrence" : {
-      "description" : "Which date of a repeating event: its occurrenceDate. Required unless span is all.",
+      "description" : "Which date of a repeating event: its startDate. Required unless span is all.",
       "type" : "string"
     },
     "span" : {

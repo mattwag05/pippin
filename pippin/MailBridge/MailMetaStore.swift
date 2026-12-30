@@ -247,7 +247,7 @@ struct MailMetaReader {
 
             candidates.sort(by: Self.newestFirst)
             let deduped = Self.dedupe(candidates)
-            let isoParser = ISODate.fractional()
+            let isoParser = ISODate.fractional
             let start = Pagination.keysetStart(
                 in: deduped, offset: offset, anchor: anchor,
                 key: { Int64((($0.row.operationalDate.flatMap { isoParser.date(from: $0) }) ?? .distantPast).timeIntervalSince1970) },

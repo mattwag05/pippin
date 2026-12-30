@@ -119,30 +119,38 @@ final class SafetyGate: @unchecked Sendable {
 
     // MARK: - Schema
 
-    /// The tools as `tools/list` shows them: none the policy denies, and
-    /// `confirmToken` only where the policy asks for one. Any call still meets
-    /// the policy itself, which may have changed since.
+    /// The tools as `tools/list` shows them: none the policy denies,
+    /// `confirmToken` only where the policy asks for one, and `idempotencyKey`
+    /// only where doing it twice adds something. Every write accepts both, and
+    /// any call still meets the policy itself, which may have changed since.
     func listed(_ shown: [MCPTool], known: [MCPTool]) -> [MCPToolDescriptor] {
         guard let policy = try? SafetyPolicy.load(path: policyPath, tools: known) else { return shown.map(\.descriptor) }
         return shown.compactMap { tool in
             switch policy.rule(for: tool).rule {
             case .deny: return nil
-            case .confirm: return tool.descriptor
-            case .allow, .approve: return tool.descriptor(asksForToken: false)
+            case .confirm: return tool.descriptor(asksForToken: true, takesKey: Self.addsSomething(tool.name))
+            case .allow, .approve: return tool.descriptor(asksForToken: false, takesKey: Self.addsSomething(tool.name))
             }
         }
     }
 
+    /// A second create, send or append leaves a second item; a second delete,
+    /// move or tick changes nothing.
+    static func addsSomething(_ tool: String) -> Bool {
+        ["_create", "_send", "_reply", "_forward", "_to_reminders", "_extract"].contains(where: tool.hasSuffix)
+            || ["notes_edit", "reminders_edit", "batch", "job_run"].contains(tool)
+    }
+
     /// The reserved arguments every mutating tool accepts, added to its schema
     /// here so no tool has to declare them.
-    static func withReservedArguments(_ schema: JSONValue, token: Bool = true) -> JSONValue {
+    static func withReservedArguments(_ schema: JSONValue, token: Bool = true, key: Bool = true) -> JSONValue {
         guard case var .object(root) = schema, case var .object(properties)? = root["properties"] else { return schema }
         if token { properties["confirmToken"] = Schema.string("From a confirmation_required error.") }
         // A tool with no dry run of its own still gets one, answered by the gate.
         if properties["dryRun"] == nil {
             properties["dryRun"] = Schema.boolean("Preview only: nothing changes.")
         }
-        properties["idempotencyKey"] = Schema.string("Repeats within 24 hours return the first result.")
+        if key { properties["idempotencyKey"] = Schema.string("Repeats within 24 hours return the first result.") }
         root["properties"] = .object(properties)
         return .object(root)
     }

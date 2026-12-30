@@ -62,7 +62,7 @@ final class EventTargetingTests: XCTestCase {
         // The next call is the one whose rows carry the value for the flag.
         let call = try XCTUnwrap(error.nextStep.nextCall)
         XCTAssertEqual(call.tool, "calendar_events")
-        XCTAssertTrue(call.argv.joined(separator: " ").contains("occurrenceDate"))
+        XCTAssertTrue(call.argv.joined(separator: " ").contains("startDate"))
         XCTAssertFalse(error.nextStep.retryable)
     }
 
@@ -179,7 +179,7 @@ final class EventTargetingTests: XCTestCase {
             isRecurring: true, occurrenceDate: "s"
         )
         XCTAssertTrue(try keys(recurring).isSuperset(of: ["isRecurring", "occurrenceDate"]))
-        XCTAssertTrue(CalendarEvent.essentialFields.contains("occurrenceDate"), "default list rows must show it")
+        XCTAssertTrue(CalendarEvent.essentialFields.contains("recurrence"), "default list rows must show that it repeats")
         // Rows written before the fields existed still decode.
         let old = #"{"id":"1","calendarId":"c","calendarTitle":"C","title":"t","startDate":"s","endDate":"e","isAllDay":false,"status":"none"}"#
         XCTAssertNil(try JSONDecoder().decode(CalendarEvent.self, from: Data(old.utf8)).occurrenceDate)

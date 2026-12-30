@@ -38,7 +38,7 @@ enum NotesBridge {
 
     /// Keyset position of a listed note (newest modification first, then id ascending).
     static func pageAnchor(_ note: NoteInfo) -> Cursor.Anchor {
-        let ms = ISODate.fractional().date(from: note.modificationDate).map { Int64(($0.timeIntervalSince1970 * 1000).rounded()) } ?? 0
+        let ms = ISODate.fractional.date(from: note.modificationDate).map { Int64(($0.timeIntervalSince1970 * 1000).rounded()) } ?? 0
         return Cursor.Anchor(epoch: ms, id: note.id)
     }
 
@@ -219,9 +219,10 @@ enum NotesBridge {
     static let jsFolders = """
     var _foldersRead = null, _tree = null, _accounts = null;
     function _folders(withNotes) {
-        if (_foldersRead === null) {
+        if (_foldersRead === null || (withNotes === true && !_foldersRead.withNotes)) {
             var read = _folderIndex(withNotes === true);
             read.nameOf = {};
+            read.withNotes = withNotes === true;
             read.id.forEach(function(id, i) { read.nameOf[id] = read.name[i]; });
             _foldersRead = read;
         }
@@ -409,7 +410,7 @@ enum NotesBridge {
     function _notesWithId(wanted) {
         if (!/^p[0-9]+$/.test(wanted)) { return app.notes.whose({id: wanted})(); }
         var stores = {}, found = [];
-        app.accounts.id().forEach(function(id) { stores[String(id).replace(/ICAccount\\/p[0-9]+$/, 'ICNote/')] = true; });
+        app.accounts.id().forEach(function(id) { var m = /^(.*\\/)ICAccount\\/p[0-9]+$/.exec(String(id)); if (m) { stores[m[1] + 'ICNote/'] = true; } });
         Object.keys(stores).forEach(function(store) { found = found.concat(app.notes.whose({id: store + wanted})()); });
         if (found.length > 1) { throw new Error('More than one note has the id ' + wanted + '. Use the full id from notes_show.'); }
         return found;
