@@ -74,7 +74,7 @@ public enum ContactsBridge {
         softTimeoutMs: Int = SoftTimeout.defaultMs
     ) throws -> Outcome<[ContactInfo]> {
         let store = CNContactStore()
-        try checkAuthorization(store: store)
+        try checkAuthorization()
 
         let keysToFetch = keysForFields(fields)
 
@@ -124,7 +124,7 @@ public enum ContactsBridge {
         fields: [String]? = nil
     ) throws -> [ContactInfo] {
         let store = CNContactStore()
-        try checkAuthorization(store: store)
+        try checkAuthorization()
 
         let keysToFetch = keysForFields(fields)
         let predicate = CNContact.predicateForContacts(matchingName: query)
@@ -146,7 +146,7 @@ public enum ContactsBridge {
         softTimeoutMs: Int = SoftTimeout.defaultMs
     ) throws -> Outcome<[ContactInfo]> {
         let store = CNContactStore()
-        try checkAuthorization(store: store)
+        try checkAuthorization()
 
         let keysToFetch = keysForFields(fields, forceEmails: true)
         let lowercasedQuery = query.lowercased()
@@ -172,7 +172,7 @@ public enum ContactsBridge {
         softTimeoutMs: Int = SoftTimeout.defaultMs
     ) throws -> Outcome<[ContactInfo]> {
         let store = CNContactStore()
-        try checkAuthorization(store: store)
+        try checkAuthorization()
 
         guard !query.filter(\.isNumber).isEmpty else {
             return Outcome(results: [], timedOut: false)
@@ -199,7 +199,7 @@ public enum ContactsBridge {
     /// Fetch full contact details by CNContact identifier. Always returns all fields.
     public static func getContact(_ identifier: String) throws -> ContactInfo {
         let store = CNContactStore()
-        try checkAuthorization(store: store)
+        try checkAuthorization()
 
         let keysToFetch = allKeys()
         do {
@@ -226,7 +226,7 @@ public enum ContactsBridge {
         jobTitle: String? = nil
     ) throws -> BridgeActionResult {
         let store = CNContactStore()
-        try checkAuthorization(store: store)
+        try checkAuthorization()
 
         let contact = CNMutableContact()
         contact.givenName = givenName
@@ -269,7 +269,7 @@ public enum ContactsBridge {
         jobTitle: String? = nil
     ) throws -> (result: BridgeActionResult, warnings: [String]) {
         let store = CNContactStore()
-        try checkAuthorization(store: store)
+        try checkAuthorization()
 
         let keysToFetch: [CNKeyDescriptor] = [
             CNContactIdentifierKey as CNKeyDescriptor,
@@ -328,7 +328,7 @@ public enum ContactsBridge {
     /// Delete a contact by identifier.
     public static func deleteContact(identifier: String) throws -> BridgeActionResult {
         let store = CNContactStore()
-        try checkAuthorization(store: store)
+        try checkAuthorization()
 
         let keysToFetch: [CNKeyDescriptor] = [
             CNContactIdentifierKey as CNKeyDescriptor,
@@ -365,7 +365,7 @@ public enum ContactsBridge {
     /// List all contact groups with contact counts.
     public static func listGroups() throws -> [ContactGroup] {
         let store = CNContactStore()
-        try checkAuthorization(store: store)
+        try checkAuthorization()
 
         let groups = try store.groups(matching: nil)
         return try groups.map { group in
@@ -386,7 +386,7 @@ public enum ContactsBridge {
 
     // MARK: - Private helpers
 
-    private static func checkAuthorization(store: CNContactStore) throws {
+    private static func checkAuthorization() throws {
         let status = CNContactStore.authorizationStatus(for: .contacts)
         switch status {
         case .authorized:
@@ -405,7 +405,6 @@ public enum ContactsBridge {
         @unknown default:
             break
         }
-        _ = store // suppress unused warning; store is the caller's instance
     }
 
     /// Keys needed for minimal field set (id, fullName, primary email, primary phone).
@@ -422,13 +421,7 @@ public enum ContactsBridge {
 
     /// All keys for full detail fetch.
     private static func allKeys() -> [CNKeyDescriptor] {
-        [
-            CNContactIdentifierKey as CNKeyDescriptor,
-            CNContactGivenNameKey as CNKeyDescriptor,
-            CNContactFamilyNameKey as CNKeyDescriptor,
-            CNContactFormatter.descriptorForRequiredKeys(for: .fullName),
-            CNContactEmailAddressesKey as CNKeyDescriptor,
-            CNContactPhoneNumbersKey as CNKeyDescriptor,
+        minimalKeys() + [
             CNContactOrganizationNameKey as CNKeyDescriptor,
             CNContactJobTitleKey as CNKeyDescriptor,
             CNContactBirthdayKey as CNKeyDescriptor,
