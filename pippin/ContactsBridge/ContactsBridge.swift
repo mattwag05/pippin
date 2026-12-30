@@ -89,24 +89,31 @@ public enum ContactsBridge {
             let contacts = try store.unifiedContacts(matching: predicate, keysToFetch: keysToFetch)
             return Outcome(results: contacts.map { convert($0, fields: fields) }, timedOut: false)
         } else {
-            var results: [ContactInfo] = []
-            var timedOut = false
-            let deadline = Date().addingTimeInterval(
-                TimeInterval(SoftTimeout.clamp(softTimeoutMs)) / 1000.0
-            )
-            let request = CNContactFetchRequest(keysToFetch: keysToFetch)
-            try store.enumerateContacts(with: request) { contact, stop in
-                if Date() >= deadline {
-                    timedOut = true
-                    stop.pointee = true
-                    return
-                }
-                results.append(convert(contact, fields: fields))
-            }
-            // Every visited card is appended here, so the result count is the
-            // walk count; audit it like the search walks (pippin-6lmu).
-            return auditedOutcome(results: results, visited: results.count, timedOut: timedOut, store: store)
+            return try walk(store, keys: keysToFetch, softTimeoutMs: softTimeoutMs) { convert($0, fields: fields) }
         }
+    }
+
+    /// Visits every card until the soft timeout and keeps what `row` returns,
+    /// then audits the walk against a store recount (pippin-6lmu).
+    private static func walk(
+        _ store: CNContactStore, keys: [CNKeyDescriptor], softTimeoutMs: Int, row: (CNContact) -> ContactInfo?
+    ) throws -> Outcome<[ContactInfo]> {
+        var results: [ContactInfo] = []
+        var visited = 0
+        var timedOut = false
+        let deadline = Date().addingTimeInterval(
+            TimeInterval(SoftTimeout.clamp(softTimeoutMs)) / 1000.0
+        )
+        try store.enumerateContacts(with: CNContactFetchRequest(keysToFetch: keys)) { contact, stop in
+            if Date() >= deadline {
+                timedOut = true
+                stop.pointee = true
+                return
+            }
+            visited += 1
+            if let info = row(contact) { results.append(info) }
+        }
+        return auditedOutcome(results: results, visited: visited, timedOut: timedOut, store: store)
     }
 
     // MARK: - Search
@@ -143,28 +150,12 @@ public enum ContactsBridge {
 
         let keysToFetch = keysForFields(fields, forceEmails: true)
         let lowercasedQuery = query.lowercased()
-        var results: [ContactInfo] = []
-        var visited = 0
-        var timedOut = false
-        let deadline = Date().addingTimeInterval(
-            TimeInterval(SoftTimeout.clamp(softTimeoutMs)) / 1000.0
-        )
-        let request = CNContactFetchRequest(keysToFetch: keysToFetch)
-        try store.enumerateContacts(with: request) { contact, stop in
-            if Date() >= deadline {
-                timedOut = true
-                stop.pointee = true
-                return
-            }
-            visited += 1
+        return try walk(store, keys: keysToFetch, softTimeoutMs: softTimeoutMs) { contact in
             let matches = contact.emailAddresses.contains { labeled in
                 (labeled.value as String).lowercased().contains(lowercasedQuery)
             }
-            if matches {
-                results.append(convert(contact, fields: fields, forceEmails: true))
-            }
+            return matches ? convert(contact, fields: fields, forceEmails: true) : nil
         }
-        return auditedOutcome(results: results, visited: visited, timedOut: timedOut, store: store)
     }
 
     /// Search contacts by phone number.
@@ -187,28 +178,12 @@ public enum ContactsBridge {
             return Outcome(results: [], timedOut: false)
         }
         let keysToFetch = keysForFields(fields, forcePhones: true)
-        var results: [ContactInfo] = []
-        var visited = 0
-        var timedOut = false
-        let deadline = Date().addingTimeInterval(
-            TimeInterval(SoftTimeout.clamp(softTimeoutMs)) / 1000.0
-        )
-        let request = CNContactFetchRequest(keysToFetch: keysToFetch)
-        try store.enumerateContacts(with: request) { contact, stop in
-            if Date() >= deadline {
-                timedOut = true
-                stop.pointee = true
-                return
-            }
-            visited += 1
+        return try walk(store, keys: keysToFetch, softTimeoutMs: softTimeoutMs) { contact in
             let matches = contact.phoneNumbers.contains { labeled in
                 phoneMatches(query: query, candidate: labeled.value.stringValue)
             }
-            if matches {
-                results.append(convert(contact, fields: fields, forcePhones: true))
-            }
+            return matches ? convert(contact, fields: fields, forcePhones: true) : nil
         }
-        return auditedOutcome(results: results, visited: visited, timedOut: timedOut, store: store)
     }
 
     /// Digits-only phone comparison with last-10 fallback on both sides,

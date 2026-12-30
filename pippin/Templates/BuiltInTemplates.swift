@@ -5,6 +5,16 @@ public enum BuiltInTemplates {
         public let name: String
         public let description: String
         public let content: String
+
+        /// `content` with today's local date and time filled in.
+        func dated(_ now: Date) -> String {
+            let time = DateFormatter()
+            time.locale = Locale(identifier: "en_US_POSIX")
+            time.dateFormat = "HH:mm"
+            return content
+                .replacingOccurrences(of: "{{CURRENT_DATE}}", with: formatEventDay(now))
+                .replacingOccurrences(of: "{{CURRENT_TIME}}", with: time.string(from: now))
+        }
     }
 
     public static let all: [TemplateDefinition] = [

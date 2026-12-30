@@ -256,9 +256,9 @@ enum Undo {
     }
 
     static func hash(_ data: JSONValue, fields: [String]) -> String {
-        ArgRedactor.sha256(ArgRedactor.canonicalJSON(.object(
+        ArgRedactor.canonicalJSON(.object(
             Dictionary(uniqueKeysWithValues: fields.map { ($0, data[$0] ?? .null) })
-        )))
+        )).sha256Hex
     }
 
     static func sidecarPath(id: String, stateDir: String) -> String {

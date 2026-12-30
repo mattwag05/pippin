@@ -274,7 +274,7 @@ final class SafetyGateTests: XCTestCase {
         XCTAssertFalse(text.contains(Self.secretBody))
         XCTAssertFalse(text.contains("swordfish"))
         XCTAssertFalse(text.contains(apiKey))
-        XCTAssertTrue(text.contains(ArgRedactor.sha256(Self.secretBody)), "a body is logged as its hash")
+        XCTAssertTrue(text.contains(Self.secretBody.sha256Hex), "a body is logged as its hash")
         XCTAssertTrue(text.contains("a@example.com") && text.contains("Lunch"), "targets stay readable")
         let body = try XCTUnwrap(sandbox.logLines().first { $0.tool == "mail_send" }?.args?["body"])
         XCTAssertEqual(body["length"], .int(Int64(Self.secretBody.count)))

@@ -31,7 +31,7 @@ public enum ActionExtractor {
     ) throws -> (actions: [ExtractedAction], timedOut: Bool) {
         guard !items.isEmpty else { return ([], false) }
 
-        let systemPrompt = renderSystemPrompt(now: Date())
+        let systemPrompt = BuiltInTemplates.extractActions.dated(Date())
         let batches = stride(from: 0, to: items.count, by: batchSize).map {
             Array(items[$0 ..< min($0 + batchSize, items.count)])
         }
@@ -120,26 +120,6 @@ public enum ActionExtractor {
         let kind: String
         let title: String?
         let text: String
-    }
-
-    private static let dateFormatter: DateFormatter = {
-        let fmt = DateFormatter()
-        fmt.locale = Locale(identifier: "en_US_POSIX")
-        fmt.dateFormat = "yyyy-MM-dd"
-        return fmt
-    }()
-
-    private static let timeFormatter: DateFormatter = {
-        let fmt = DateFormatter()
-        fmt.locale = Locale(identifier: "en_US_POSIX")
-        fmt.dateFormat = "HH:mm"
-        return fmt
-    }()
-
-    private static func renderSystemPrompt(now: Date) -> String {
-        BuiltInTemplates.extractActions.content
-            .replacingOccurrences(of: "{{CURRENT_DATE}}", with: dateFormatter.string(from: now))
-            .replacingOccurrences(of: "{{CURRENT_TIME}}", with: timeFormatter.string(from: now))
     }
 
     private static func extractBatch(

@@ -1038,13 +1038,7 @@ public struct MailCommand: AsyncParsableCommand {
         public init() {}
 
         public mutating func validate() throws {
-            guard !to.isEmpty else {
-                throw ValidationError("At least one --to address is required.")
-            }
-            try validateEmailAddresses(to, field: "to")
-            try validateEmailAddresses(cc, field: "cc")
-            try validateEmailAddresses(bcc, field: "bcc")
-            try validateAttachmentPaths(attach)
+            try validateOutgoing(to: to, cc: cc, bcc: bcc, attach: attach)
         }
 
         public mutating func execute() async throws -> AgentResult {
@@ -1185,10 +1179,7 @@ public struct MailCommand: AsyncParsableCommand {
         public init() {}
 
         public mutating func validate() throws {
-            try validateEmailAddresses(to, field: "to")
-            try validateEmailAddresses(cc, field: "cc")
-            try validateEmailAddresses(bcc, field: "bcc")
-            try validateAttachmentPaths(attach)
+            try validateOutgoing(to: to, cc: cc, bcc: bcc, attach: attach, needsTo: false)
         }
 
         public mutating func execute() async throws -> AgentResult {
@@ -1253,13 +1244,7 @@ public struct MailCommand: AsyncParsableCommand {
         public init() {}
 
         public mutating func validate() throws {
-            guard !to.isEmpty else {
-                throw ValidationError("At least one --to address is required.")
-            }
-            try validateEmailAddresses(to, field: "to")
-            try validateEmailAddresses(cc, field: "cc")
-            try validateEmailAddresses(bcc, field: "bcc")
-            try validateAttachmentPaths(attach)
+            try validateOutgoing(to: to, cc: cc, bcc: bcc, attach: attach)
         }
 
         public mutating func execute() async throws -> AgentResult {
@@ -1292,6 +1277,17 @@ private func isValidDate(_ s: String) -> Bool {
     formatter.dateFormat = "yyyy-MM-dd"
     formatter.locale = Locale(identifier: "en_US_POSIX")
     return formatter.date(from: s) != nil
+}
+
+/// The checks send, reply and forward share. A reply without --to goes to the sender.
+private func validateOutgoing(to: [String], cc: [String], bcc: [String], attach: [String], needsTo: Bool = true) throws {
+    if needsTo, to.isEmpty {
+        throw ValidationError("At least one --to address is required.")
+    }
+    try validateEmailAddresses(to, field: "to")
+    try validateEmailAddresses(cc, field: "cc")
+    try validateEmailAddresses(bcc, field: "bcc")
+    try validateAttachmentPaths(attach)
 }
 
 private func validateEmailAddresses(_ addrs: [String], field: String) throws {

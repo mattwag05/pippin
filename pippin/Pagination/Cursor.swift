@@ -1,5 +1,4 @@
 import ArgumentParser
-import CryptoKit
 import Foundation
 
 // MARK: - Cursor
@@ -160,9 +159,7 @@ public enum Pagination {
             .sorted { $0.0 < $1.0 }
             .map { "\($0.0)=\($0.1)" }
             .joined(separator: "&")
-        let digest = SHA256.hash(data: Data(normalized.utf8))
-        let hex = digest.map { String(format: "%02x", $0) }.joined()
-        return String(hex.prefix(16))
+        return String(normalized.sha256Hex.prefix(16))
     }
 
     /// Resolve PaginationOptions to a concrete (offset, pageSize) pair.

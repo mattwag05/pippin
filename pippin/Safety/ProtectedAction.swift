@@ -160,9 +160,9 @@ enum ProtectedAction {
     /// different file sits at an attached path, the rules plan differs.
     static func fingerprint(args: JSONValue, preview: JSONValue?, target: JSONValue?) -> String {
         let files = zip(attached(args), fileHashes(attached(args))).map { "\($0):\($1)" }
-        return ArgRedactor.sha256(ArgRedactor.canonicalJSON(.object([
+        return ArgRedactor.canonicalJSON(.object([
             "preview": preview ?? .null, "target": target ?? .null, "files": .array(files.map(JSONValue.string)),
-        ])))
+        ])).sha256Hex
     }
 
     static func attached(_ args: JSONValue) -> [String] {
@@ -170,7 +170,7 @@ enum ProtectedAction {
     }
 
     static func fileHashes(_ paths: [String]) -> [String] {
-        paths.map { FileManager.default.contents(atPath: $0).map { ArgRedactor.sha256($0) } ?? "unreadable" }
+        paths.map { FileManager.default.contents(atPath: $0).map { $0.sha256Hex } ?? "unreadable" }
     }
 
     private static func describeFile(_ path: String) -> String {

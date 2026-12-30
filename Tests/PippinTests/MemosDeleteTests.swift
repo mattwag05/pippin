@@ -153,10 +153,6 @@ final class MemosDeleteTests: XCTestCase {
         }
     }
 
-    func testEscapeLikeLeavesNoLiveWildcard() {
-        XCTAssertEqual(VoiceMemosDB.escapeLike(#"a%b_c\d"#), #"a\%b\_c\\d"#)
-    }
-
     // MARK: - Delete
 
     func testDeleteKeepsTheRecordingAndMarksItRecentlyDeleted() throws {

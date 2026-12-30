@@ -250,7 +250,7 @@ public struct MessagesCommand: AsyncParsableCommand {
         gate: (String) throws -> Void = MessagesCommand.gateAutonomous,
         sender: (_ to: String, _ body: String) throws -> MessagesSender.SendResult
     ) throws -> (payload: MessagesSendResult, warnings: [String]) {
-        let bodyHash = MessagesAuditLog.hash(body: body)
+        let bodyHash = body.sha256Hex
 
         func entry(_ outcome: String, sent: Bool?, error: Error? = nil, overrides: [String]? = nil) throws {
             var params = ["mode": mode.rawValue]

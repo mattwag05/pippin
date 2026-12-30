@@ -148,12 +148,8 @@ public struct ActionsCommand: AsyncParsableCommand {
             let outcome = try NotesBridge.listNotes(folder: nil, limit: limit)
             let filtered: [NoteInfo]
             if let since {
-                let isoFrac = ISO8601DateFormatter()
-                isoFrac.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-                let iso = ISO8601DateFormatter()
                 filtered = outcome.results.filter { note in
-                    guard let modDate = isoFrac.date(from: note.modificationDate)
-                        ?? iso.date(from: note.modificationDate) else { return true }
+                    guard let modDate = ISODate.parse(note.modificationDate) else { return true }
                     return modDate >= since
                 }
             } else {

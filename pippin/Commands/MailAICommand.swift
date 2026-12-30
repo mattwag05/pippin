@@ -1,5 +1,4 @@
 import ArgumentParser
-import CryptoKit
 import Foundation
 
 // MARK: - Index
@@ -74,7 +73,7 @@ public struct MailIndex: AgentCommand {
                 }
                 let full = try MailBridge.readMessage(row: message)
                 let body = (full.body ?? "") + full.subject
-                let hash = sha256Hex(body)
+                let hash = body.sha256Hex
                 let embedText = "Subject: \(message.subject)\nFrom: \(message.from)\nDate: \(message.date)"
                 toIndex.append(PendingItem(id: message.id, date: message.date, subject: message.subject, embedText: embedText, bodyHash: hash))
             }
@@ -309,12 +308,4 @@ public struct MailExtract: AgentCommand, AIFlagged {
         }
         return AgentResult(result)
     }
-}
-
-// MARK: - Private helpers (MailAI-specific)
-
-private func sha256Hex(_ string: String) -> String {
-    let data = Data(string.utf8)
-    let digest = SHA256.hash(data: data)
-    return digest.map { String(format: "%02x", $0) }.joined()
 }

@@ -273,7 +273,7 @@ public final class VoiceMemosDB: Sendable {
                 SELECT ZUNIQUEID, ZCUSTOMLABELFORSORTING, ZDURATION, ZDATE, ZPATH, ZEVICTIONDATE
                 FROM ZCLOUDRECORDING WHERE ZUNIQUEID LIKE ? || '%' ESCAPE '\\'
                 """,
-                arguments: [Self.escapeLike(id)]
+                arguments: [id.likeEscaped]
             )
         }
         switch matches.count {
@@ -383,13 +383,6 @@ public final class VoiceMemosDB: Sendable {
             transcription: transcriptionText,
             transcriptionFile: transcriptionFilePath
         )
-    }
-
-    /// Escape `%`, `_` and the escape character itself for a `LIKE ... ESCAPE '\\'`.
-    static func escapeLike(_ value: String) -> String {
-        value.replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "%", with: "\\%")
-            .replacingOccurrences(of: "_", with: "\\_")
     }
 
     public static func voiceMemosIsRunning() -> Bool {

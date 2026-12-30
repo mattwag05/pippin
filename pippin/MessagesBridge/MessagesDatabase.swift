@@ -329,7 +329,7 @@ public final class MessagesDatabase: Sendable {
 
             // Q1 — text-column matches across all history (SQLite LIKE; preserves
             // the prior behavior for messages that still populate `m.text`).
-            var q1args: [any DatabaseValueConvertible] = ["%\(Self.escapeLike(query))%"]
+            var q1args: [any DatabaseValueConvertible] = ["%\(query.likeEscaped)%"]
             if let cutoffNs { q1args.append(cutoffNs) }
             q1args.append(limit + excluded.count)
             let q1 = try Row.fetchAll(db, sql: """
@@ -427,7 +427,7 @@ public final class MessagesDatabase: Sendable {
             var matches = try conversationId.contains("*")
                 ? chats(
                     where: "guid LIKE ? ESCAPE '\\'",
-                    Self.escapeLike(conversationId).replacingOccurrences(of: "*", with: "_")
+                    conversationId.likeEscaped.replacingOccurrences(of: "*", with: "_")
                 )
                 : chats(where: "guid = ?", conversationId)
             // Fallback: the bare handle in `chat_identifier`, after stripping any
@@ -704,15 +704,5 @@ public final class MessagesDatabase: Sendable {
             .replacingOccurrences(of: objectReplacement, with: "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         return cleaned.isEmpty ? nil : cleaned
-    }
-
-    /// Escape SQLite LIKE metacharacters so a user query is treated as a
-    /// literal substring. Uses `\` as the escape character; paired with
-    /// `ESCAPE '\\'` in the SQL clause.
-    static func escapeLike(_ pattern: String) -> String {
-        pattern
-            .replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "%", with: "\\%")
-            .replacingOccurrences(of: "_", with: "\\_")
     }
 }

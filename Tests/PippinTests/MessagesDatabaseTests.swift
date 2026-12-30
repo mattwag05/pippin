@@ -344,22 +344,11 @@ final class MessagesDatabaseTests: XCTestCase {
         XCTAssertFalse(result.contains("\n"))
     }
 
-    // MARK: - escapeLike
+    // MARK: - likeEscaped
 
-    func testEscapeLikeEscapesPercent() {
-        XCTAssertEqual(MessagesDatabase.escapeLike("100%"), "100\\%")
-    }
-
-    func testEscapeLikeEscapesUnderscore() {
-        XCTAssertEqual(MessagesDatabase.escapeLike("file_name"), "file\\_name")
-    }
-
-    func testEscapeLikeEscapesBackslash() {
-        XCTAssertEqual(MessagesDatabase.escapeLike("path\\to"), "path\\\\to")
-    }
-
-    func testEscapeLikePassesThroughNormalText() {
-        XCTAssertEqual(MessagesDatabase.escapeLike("hello world"), "hello world")
+    func testLikeEscapedLeavesNoLiveWildcard() {
+        XCTAssertEqual(#"a%b_c\d"#.likeEscaped, #"a\%b\_c\\d"#)
+        XCTAssertEqual("hello world".likeEscaped, "hello world")
     }
 
     // MARK: - attributedBody decode through the query paths (pippin-cc1)

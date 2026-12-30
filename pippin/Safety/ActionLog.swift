@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 
 /// The one way pippin appends a line to a log: `O_APPEND` so concurrent
@@ -168,16 +167,8 @@ enum ArgRedactor {
         return contentKeys.contains(normalized) || secretFragments.contains { normalized.contains($0) }
     }
 
-    static func sha256(_ text: String) -> String {
-        sha256(Data(text.utf8))
-    }
-
-    static func sha256(_ data: Data) -> String {
-        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-    }
-
     private static func redacted(_ text: String) -> JSONValue {
-        .object(["redacted": .bool(true), "length": .int(Int64(text.count)), "sha256": .string(sha256(text))])
+        .object(["redacted": .bool(true), "length": .int(Int64(text.count)), "sha256": .string(text.sha256Hex)])
     }
 
     /// One argv-style token. `--body=...` keeps its flag name and loses its value.

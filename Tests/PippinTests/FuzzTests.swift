@@ -404,7 +404,7 @@ final class FuzzTests: XCTestCase {
             }
             _ = FieldProjection.parse(input)
             _ = MessagesDatabase.cleanDecodedBody(input)
-            _ = MessagesDatabase.escapeLike(input)
+            _ = input.likeEscaped
             _ = MessagesDatabase.preview(input, limit: rng.pick([0, 1, 140]))
             _ = try? OutputFormat.parse(input)
             _ = try? IntentPlanner.parsePlan(input)

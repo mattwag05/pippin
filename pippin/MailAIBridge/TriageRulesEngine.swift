@@ -40,7 +40,7 @@ public enum RuleApplyPlanner {
         for match in matches {
             // A message whose receipt or sent date won't parse is held, never acted on: the age
             // guard fails closed.
-            guard let date = parseISODate(match.message.receivedAt ?? match.message.date), date <= cutoff else {
+            guard let date = ISODate.parse(match.message.receivedAt ?? match.message.date), date <= cutoff else {
                 heldTooNew += 1
                 continue
             }
@@ -61,14 +61,6 @@ public enum RuleApplyPlanner {
             heldUnread: heldUnread,
             heldOverCap: max(0, eligible.count - maxActions)
         )
-    }
-
-    /// Parse an ISO 8601 timestamp with or without fractional seconds. Returns
-    /// nil when neither shape parses, which the age guard treats as "too new".
-    private static func parseISODate(_ string: String) -> Date? {
-        let withFraction = ISO8601DateFormatter()
-        withFraction.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return withFraction.date(from: string) ?? ISO8601DateFormatter().date(from: string)
     }
 }
 

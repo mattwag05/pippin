@@ -48,7 +48,7 @@ public struct MemosCaptureCommand: AgentCommand, AIFlagged {
             throw MemosCaptureError.memoTooShort(memoId: targetMemo.id)
         }
 
-        let systemPrompt = renderSystemPrompt(now: Date())
+        let systemPrompt = BuiltInTemplates.captureActionItems.dated(Date())
         // aiProvider.complete blocks via DispatchSemaphore — hop off the
         // cooperative pool.
         let rawResponse = try await detachBlocking {
@@ -132,18 +132,6 @@ public struct MemosCaptureCommand: AgentCommand, AIFlagged {
         let result = try db.transcribeMemo(id: memo.id, transcriber: transcriber)
         try cache.set(memoId: memo.id, transcript: result.transcription, provider: transcriber.cacheProvider)
         return result.transcription
-    }
-
-    private func renderSystemPrompt(now: Date) -> String {
-        let dateFmt = DateFormatter()
-        dateFmt.locale = Locale(identifier: "en_US_POSIX")
-        dateFmt.dateFormat = "yyyy-MM-dd"
-        let timeFmt = DateFormatter()
-        timeFmt.locale = Locale(identifier: "en_US_POSIX")
-        timeFmt.dateFormat = "HH:mm"
-        return BuiltInTemplates.captureActionItems.content
-            .replacingOccurrences(of: "{{CURRENT_DATE}}", with: dateFmt.string(from: now))
-            .replacingOccurrences(of: "{{CURRENT_TIME}}", with: timeFmt.string(from: now))
     }
 
     private func parseItems(from response: String) throws -> [LLMActionItem] {

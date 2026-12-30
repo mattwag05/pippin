@@ -486,19 +486,7 @@ public struct CalendarCommand: AsyncParsableCommand {
             )
 
             let now = Date()
-            let dateFormatter = DateFormatter()
-            dateFormatter.locale = Locale(identifier: "en_US_POSIX")
-            dateFormatter.dateFormat = "yyyy-MM-dd"
-            let today = dateFormatter.string(from: now)
-
-            let timeFormatter = DateFormatter()
-            timeFormatter.locale = Locale(identifier: "en_US_POSIX")
-            timeFormatter.dateFormat = "HH:mm"
-            let currentTime = timeFormatter.string(from: now)
-
-            let systemPrompt = BuiltInTemplates.smartCreateCalendar.content
-                .replacingOccurrences(of: "{{CURRENT_DATE}}", with: today)
-                .replacingOccurrences(of: "{{CURRENT_TIME}}", with: currentTime)
+            let systemPrompt = BuiltInTemplates.smartCreateCalendar.dated(now)
 
             let descriptionLocal = description
             // aiProvider.complete blocks via DispatchSemaphore — hop off the
@@ -606,11 +594,6 @@ public struct CalendarCommand: AsyncParsableCommand {
                 apiKeyFlag: apiKey
             )
 
-            let dateFormatter = DateFormatter()
-            dateFormatter.locale = Locale(identifier: "en_US_POSIX")
-            dateFormatter.dateFormat = "yyyy-MM-dd"
-            let today = dateFormatter.string(from: Date())
-
             let eventSummary: String
             if events.isEmpty {
                 eventSummary = "No events scheduled."
@@ -627,7 +610,7 @@ public struct CalendarCommand: AsyncParsableCommand {
             }
 
             let userPrompt = """
-            Today: \(today)
+            Today: \(formatEventDay(Date()))
             Period: \(days == 1 ? "today" : "next \(days) days")
             Events:
             \(eventSummary)

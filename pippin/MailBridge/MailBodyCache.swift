@@ -130,14 +130,8 @@ public final class MailBodyCache: Sendable {
     /// (`…:20Z` == `…:20.000Z`); unparseable strings fall back to exact match.
     static func sameInstant(_ lhs: String, _ rhs: String) -> Bool {
         if lhs == rhs { return true }
-        guard let a = parseInstant(lhs), let b = parseInstant(rhs) else { return false }
+        guard let a = ISODate.parse(lhs), let b = ISODate.parse(rhs) else { return false }
         return a == b
-    }
-
-    private static func parseInstant(_ s: String) -> Date? {
-        let fractional = ISO8601DateFormatter()
-        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return fractional.date(from: s) ?? ISO8601DateFormatter().date(from: s)
     }
 
     /// Write-through store. Best-effort: cache failures never propagate to the

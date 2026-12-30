@@ -319,7 +319,7 @@ final class SafetyGate: @unchecked Sendable {
             // What a token and an idempotency key are bound to.
             var hashed = dict
             hashed["confirm"] = nil
-            let hash = ArgRedactor.sha256(tool.name + "\n" + ArgRedactor.canonicalJSON(.object(hashed)))
+            let hash = (tool.name + "\n" + ArgRedactor.canonicalJSON(.object(hashed))).sha256Hex
 
             /// The tool's own preview of this call, where it has one.
             func nativePreview() -> [String]? {
@@ -416,7 +416,7 @@ final class SafetyGate: @unchecked Sendable {
                 )
                 let seen = ProtectedAction.fingerprint(args: argsNow, preview: shown, target: target)
                 // The approval covers this caller, these arguments and this state of the target.
-                let answer = await desk.ask(request, hash: ArgRedactor.sha256(hash + seen), wait: approvalWait)
+                let answer = await desk.ask(request, hash: (hash + seen).sha256Hex, wait: approvalWait)
                 line.approval = switch answer {
                 case .approved: "approved"
                 case .denied: "denied"

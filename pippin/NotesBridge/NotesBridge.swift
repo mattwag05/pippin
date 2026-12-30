@@ -38,9 +38,7 @@ enum NotesBridge {
 
     /// Keyset position of a listed note (newest modification first, then id ascending).
     static func pageAnchor(_ note: NoteInfo) -> Cursor.Anchor {
-        let parser = ISO8601DateFormatter()
-        parser.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let ms = parser.date(from: note.modificationDate).map { Int64(($0.timeIntervalSince1970 * 1000).rounded()) } ?? 0
+        let ms = ISODate.fractional().date(from: note.modificationDate).map { Int64(($0.timeIntervalSince1970 * 1000).rounded()) } ?? 0
         return Cursor.Anchor(epoch: ms, id: note.id)
     }
 

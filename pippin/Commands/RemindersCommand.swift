@@ -493,19 +493,7 @@ public struct RemindersCommand: AsyncParsableCommand {
             )
 
             let now = Date()
-            let dateFormatter = DateFormatter()
-            dateFormatter.locale = Locale(identifier: "en_US_POSIX")
-            dateFormatter.dateFormat = "yyyy-MM-dd"
-            let today = dateFormatter.string(from: now)
-
-            let timeFormatter = DateFormatter()
-            timeFormatter.locale = Locale(identifier: "en_US_POSIX")
-            timeFormatter.dateFormat = "HH:mm"
-            let currentTime = timeFormatter.string(from: now)
-
-            let systemPrompt = BuiltInTemplates.smartCreateReminders.content
-                .replacingOccurrences(of: "{{CURRENT_DATE}}", with: today)
-                .replacingOccurrences(of: "{{CURRENT_TIME}}", with: currentTime)
+            let systemPrompt = BuiltInTemplates.smartCreateReminders.dated(now)
 
             let descriptionLocal = description
             // aiProvider.complete blocks via DispatchSemaphore — hop off the

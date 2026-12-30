@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 
 public struct MessagesAuditEntry: Codable, Sendable {
@@ -62,11 +61,6 @@ public enum MessagesAuditLog {
         }
         let home = NSHomeDirectory()
         return "\(home)/.local/share/pippin/messages-audit.jsonl"
-    }
-
-    public static func hash(body: String) -> String {
-        let digest = SHA256.hash(data: Data(body.utf8))
-        return digest.compactMap { String(format: "%02x", $0) }.joined()
     }
 
     /// Build an entry with a `now()` timestamp and append it, best effort.

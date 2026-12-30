@@ -163,7 +163,7 @@ final class MessagesSendAuditTests: XCTestCase {
         _ = try send(body: body) { _, _ in Self.delivered }
         let log = try String(contentsOfFile: sandbox.auditPath, encoding: .utf8)
         XCTAssertFalse(log.contains(body))
-        XCTAssertEqual(try sandbox.auditEntries().first?["body_hash"] as? String, MessagesAuditLog.hash(body: body))
+        XCTAssertEqual(try sandbox.auditEntries().first?["body_hash"] as? String, body.sha256Hex)
     }
 
     // MARK: - Log file
