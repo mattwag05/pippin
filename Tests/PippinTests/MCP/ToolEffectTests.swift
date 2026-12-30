@@ -49,11 +49,11 @@ final class ToolEffectTests: XCTestCase {
         let response = await MCPDispatcher.handle(request, pippinPath: "/usr/bin/true")
         let root = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(XCTUnwrap(response))) as? [String: Any])
         let tools = try XCTUnwrap((root["result"] as? [String: Any])?["tools"] as? [[String: Any]])
-        func annotations(_ name: String) throws -> [String: Bool] {
-            try XCTUnwrap(tools.first { $0["name"] as? String == name }?["annotations"] as? [String: Bool], name)
+        func annotations(_ name: String) throws -> [String: AnyHashable] {
+            try XCTUnwrap(tools.first { $0["name"] as? String == name }?["annotations"] as? [String: AnyHashable], name)
         }
-        XCTAssertEqual(try annotations("mail_list"), ["readOnlyHint": true, "destructiveHint": false])
-        XCTAssertEqual(try annotations("mail_send"), ["readOnlyHint": false, "destructiveHint": true])
+        XCTAssertEqual(try annotations("mail_list"), ["title": "Mail: list", "readOnlyHint": true, "destructiveHint": false])
+        XCTAssertEqual(try annotations("mail_send"), ["title": "Mail: send", "readOnlyHint": false, "destructiveHint": true])
     }
 
     // MARK: - Timeout meaning
