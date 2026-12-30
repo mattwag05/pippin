@@ -31,6 +31,7 @@ description = json.load(open(os.path.join(root, "mcpb", "manifest.json")))["desc
 doc = {
     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
     "name": "io.github.mattwag05/pippin",
+    "title": "Pippin for macOS",
     "description": description,
     "repository": {"url": "https://github.com/mattwag05/pippin", "source": "github"},
     "version": version,

@@ -14,7 +14,7 @@ Pippin is a macOS command line tool that automates Apple's apps for AI agents: M
 - [docs/contract.md](docs/contract.md) owns the wire format: envelope, exit codes and error codes. Link to it, never restate it.
 - [docs/safety-model.md](docs/safety-model.md) owns the safety story. A new write path needs a gate there and a test that proves the gate.
 - [docs/gotchas/README.md](docs/gotchas/README.md) holds the traps. When you hit one, add the row.
-- A finished plan or superseded page is deleted, not kept: git holds the history. Say so in the commit.
+- Superseded material moves under [docs/archive/](docs/archive/README.md) with a dated banner, or is deleted once git's copy is enough. Nothing is deleted silently: say so in the commit and the changelog.
 
 ## Commands
 

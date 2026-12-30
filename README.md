@@ -2,9 +2,9 @@
   <img src="docs/social-preview.png" alt="Pippin: your Apple apps, one CLI away" width="720" />
 </p>
 
-<p align="center">
-  Mail, Calendar, Reminders, Notes, Contacts, Messages and Voice Memos on macOS, for AI agents.
-</p>
+# Pippin for macOS
+
+**An MCP server and command-line tool that lets an AI agent use Mail, Calendar, Reminders, Notes, Contacts, Messages and Voice Memos on your Mac. Sends and deletes wait for your click.**
 
 <p align="center">
   <img src="docs/demo.gif" alt="pippin answering a health check, a send preview and an error, each as a JSON envelope" width="720" />
@@ -19,9 +19,12 @@
   <a href="https://github.com/mattwag05/pippin/actions/workflows/codeql.yml"><img src="https://github.com/mattwag05/pippin/actions/workflows/codeql.yml/badge.svg" alt="CodeQL" /></a>
 </p>
 
----
+- **You approve what matters.** Sending mail and deleting anything opens a dialog on your Mac. No click, no action.
+- **You choose what each agent sees.** Limit an agent to some apps, accounts, calendars or lists. Messages stay hidden until you name a conversation.
+- **It runs on your Mac.** One local program, no account and no telemetry. What your agent reads does go to the model your agent uses. [What Pippin keeps](PRIVACY.md).
+- **Suspicious mail gets a warning.** Pippin flags look-alike senders, payment tricks and text aimed at AI assistants. It misses some, so treat it as help and not as a filter.
 
-Pippin gives an AI agent your Apple apps from one local binary, over MCP or the command line. Every call answers with one JSON document. Every error says what to do next. Over MCP, every change passes a safety gate, and sends and deletes wait for your own click on the Mac. Nothing leaves your Mac unless you point an AI feature at a remote provider or turn on [remote access](docs/remote-access.md) ([SECURITY.md](SECURITY.md#data-handling)).
+The approvals cover agents that use the MCP server. An agent with its own shell can run the command directly and skip them ([security model](SECURITY.md#threat-model)).
 
 ## Quickstart
 
@@ -39,7 +42,7 @@ Then ask your agent "what's on my calendar tomorrow?".
 | Claude Desktop | Download `pippin-<version>.mcpb` from the latest release and double-click it ([details](docs/mcp-server.md#claude-desktop-extension)) |
 | An agent on another machine in your tailnet | `pippin remote setup --agent-tokens --agents-only`, then a token from `pippin remote agent add` ([details](docs/remote-access.md#agents-on-your-own-network)) |
 
-`--apps` offers only the tool groups you name. That matters for small models and small contexts: the tool list of one app costs roughly 1,100 to 4,800 tokens per turn, all 81 tools roughly 19,800.
+`--apps` offers only the tool groups you name. That matters for small models and small contexts: the tool list of one app costs roughly 600 to 2,800 tokens per turn, all 81 tools roughly 11,300.
 
 ## What's new in 2.3
 
