@@ -14,14 +14,14 @@ final class DialogGuardTests: XCTestCase {
         XCTAssertEqual(DialogGuard.refusal(inTest: false) == nil, !set)
     }
 
-    /// No file but the guard's two callers may start a dialog.
-    func testDialogsAreOpenedInTwoPlacesOnly() throws {
+    /// No file but the sign-in approver may start a dialog.
+    func testOnlySignInOpensADialog() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("pippin")
         let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)?.compactMap { $0 as? URL } ?? []
         let openers = try files.filter { $0.pathExtension == "swift" }
             .filter { try String(contentsOf: $0, encoding: .utf8).contains("display dialog") }
             .map(\.lastPathComponent).sorted()
-        XCTAssertEqual(openers, ["MacActionApprover.swift", "MacApprover.swift"])
+        XCTAssertEqual(openers, ["MacApprover.swift"])
     }
 }

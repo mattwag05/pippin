@@ -115,14 +115,14 @@ final class ApprovalTests: XCTestCase {
         for argv in [
             ["mail", "send", "--to=a@example.com", "--confirm"], ["mail", "move", "a||b||1", "--to", "Trash"],
             ["mail", "move", "a||b||1", "--to=[Gmail]/Spam"], ["mail", "apply-rules", "--live"], ["notes", "edit", "--force", "--", "N1"],
-            // Counted one by one, so a batch of moves cannot slip past the hourly ceiling.
-            ["mail", "move", "a||b||1", "--to=Archive"],
             ["reminders", "delete", "R1", "--force"], ["contacts", "edit", "C1", "--phone=+15550100"], ["messages", "exclude", "remove", "x"],
         ] {
             XCTAssertThrowsError(try MCPCommandPolicy.check(argv), argv.joined(separator: " ")) {
                 XCTAssertEqual(agentErrorCode(for: $0), "direct_call_required")
             }
         }
+        // Rejects treating an ordinary archive move as a protected or implicitly capped deletion.
+        XCTAssertNoThrow(try MCPCommandPolicy.check(["mail", "move", "a||b||1", "--to=Archive"]))
         XCTAssertNoThrow(try MCPCommandPolicy.check(["mail", "mark", "a||b||1", "--read"]))
     }
 
@@ -150,58 +150,68 @@ final class ApprovalTests: XCTestCase {
         XCTAssertEqual(acted(runner).count, 1)
     }
 
-    /// The dialog outlasts the call: the caller hears "pending", and only its
-    /// own identical call picks the answer up.
-    func testALateYesServesOnlyTheSameCallerAndArguments() async throws {
-        let runner = FakeRunner()
-        let owner = FakeOwner(.approved, delay: .milliseconds(400))
-        let gate = sandbox.gate(owner: owner, wait: 0.1)
-        let first = await gate.attempt("mail_send", send, caller: agentA, runner: runner)
-        XCTAssertEqual(first.code, "approval_pending")
-        let text = try MCPInProcessTools.errorEnvelope(XCTUnwrap(first.safetyError), startedAt: Date())
-        XCTAssertFalse(text.contains("Token"), "nothing to redeem goes back: \(text)")
-        try await Task.sleep(for: .milliseconds(600))
-
-        owner.nowAnswers(.denied)
-        let other = await gate.attempt("mail_send", send, caller: agentB, runner: runner)
-        XCTAssertNotNil(other.code, "another agent cannot spend it")
-        let changed = await gate.attempt("mail_send", merging(send, ["to": .array([.string("b@example.com")])]), caller: agentA, runner: runner)
-        XCTAssertNotNil(changed.code, "other arguments cannot spend it")
-        XCTAssertEqual(acted(runner), [])
-
-        let own = await gate.attempt("mail_send", send, caller: agentA, runner: runner)
-        XCTAssertNil(own.code)
-        XCTAssertEqual(acted(runner).count, 1)
-        let twice = await gate.attempt("mail_send", send, caller: agentA, runner: runner)
-        XCTAssertNotNil(twice.code, "a yes works once")
-        XCTAssertEqual(acted(runner).count, 1)
+    // Rejects mail forms that omit a recipient or offer a reusable grant.
+    func testMailCardRecipients() async throws {
+        for (name, args) in Self.protectedCalls.prefix(3) {
+            let gate = SafetyGate(policyPath: sandbox.policyPath, stateDir: sandbox.stateDir)
+            let runner = FakeRunner { _ in
+                (#"{"status":"ok","data":{"details":{"to":"a@example.com","subject":"Lunch","sender":"Synthetic"}}}"#, false)
+            }
+            let input = merging(args, ["cc": .array([.string("c@example.com")]), "bcc": .array([.string("b@example.com")])])
+            do {
+                _ = try await gate.run(tool: safetyTool(name), arguments: input, tools: MCPToolRegistry.tools, caller: agentA,
+                                       context: ApprovalContext(key: ApprovalContext.key(name, input), forms: true), runArgv: runner.run)
+                XCTFail("No review")
+            } catch let required as InputRequired {
+                let form = try XCTUnwrap(required.result["inputRequests"]?["approval"]?["params"])
+                let text = try XCTUnwrap(form["message"]?.stringValue)
+                for address in ["a@example.com", "b@example.com", "c@example.com"] { XCTAssertTrue(text.contains(address)) }
+                let choices = form["requestedSchema"]?["properties"]?["decision"]?["oneOf"]?.arrayValue
+                XCTAssertEqual(choices?.compactMap { $0["const"]?.stringValue }, ["deny", "allow_once"])
+            }
+            XCTAssertTrue(acted(runner).isEmpty)
+        }
     }
 
-    func testAnUnusedYesExpires() async throws {
+    // Rejects stale, stolen, mutated and replayed approvals even with fresh request IDs.
+    func testCardBinding() async throws {
         let runner = FakeRunner()
-        let owner = FakeOwner(.approved, delay: .milliseconds(200))
-        let gate = sandbox.gate(owner: owner, wait: 0.05)
-        _ = await gate.attempt("mail_send", send, caller: agentA, runner: runner)
-        try await Task.sleep(for: .milliseconds(400))
+        let gate = SafetyGate(policyPath: sandbox.policyPath, stateDir: sandbox.stateDir, now: { [clock = sandbox.clock] in clock.now })
+        func call(_ args: JSONValue, _ caller: CallerIdentity, state: String? = nil, restart: Bool = false) async throws -> String? {
+            var params: [String: JSONValue] = ["name": .string("mail_send"), "arguments": args,
+                                               "_meta": .object(["io.modelcontextprotocol/protocolVersion": .string("2026-07-28"),
+                                                                 "io.modelcontextprotocol/clientCapabilities": .object(["elicitation": .object([:])])])]
+            if let state {
+                params["requestState"] = .string(state)
+                params["inputResponses"] = .object(["approval": .object(["action": .string("accept"), "content": .object(["decision": .string("allow_once")])])])
+            }
+            let rpc = JSONValue.object(["id": .string(UUID().uuidString), "method": .string("tools/call"), "params": .object(params)])
+            let req = try JSONDecoder().decode(JSONRPCRequest.self, from: JSONEncoder().encode(rpc))
+            let result = await MCPDispatcher.handle(req, pippinPath: "", caller: caller, safety: restart ? sandbox.gate() : gate, runner: runner.run)
+            return result?.result?["requestState"]?.stringValue
+        }
+        let initial = try await call(send, agentA)
+        let token = try XCTUnwrap(initial)
+        sandbox.clock.advance(2)
+        _ = try await call(send, agentB, state: token)
+        _ = try await call(send, agentA, state: token, restart: true)
+        XCTAssertTrue(acted(runner).isEmpty)
+        _ = try await call(send, agentA, state: token)
+        _ = try await call(send, agentA, state: token)
+        XCTAssertEqual(acted(runner).count, 1)
+        let next = try await call(send, agentA)
+        sandbox.clock.advance(2)
+        _ = try await call(merging(send, ["subject": .string("New")]), agentA, state: next)
+        _ = try await call(send, agentA, state: next)
+        let last = try await call(send, agentA)
         sandbox.clock.advance(301)
-        owner.nowAnswers(.denied)
-        _ = await gate.attempt("mail_send", send, caller: agentA, runner: runner)
-        XCTAssertEqual(acted(runner), [])
-        XCTAssertEqual(owner.requests.count, 2, "it asked again instead of using the old yes")
+        _ = try await call(send, agentA, state: last)
+        XCTAssertEqual(acted(runner).count, 1)
     }
 
-    func testARestartForgetsEveryApproval() async throws {
-        let runner = FakeRunner()
-        _ = await sandbox.gate(owner: FakeOwner(.approved, delay: .milliseconds(100)), wait: 0.01).attempt("mail_send", send, runner: runner)
-        try await Task.sleep(for: .milliseconds(200))
-        let after = await sandbox.gate().attempt("mail_send", send, runner: runner)
-        XCTAssertEqual(after.code, "approval_unavailable")
-        XCTAssertEqual(acted(runner), [])
-    }
+    // MARK: - What changes while the card is open
 
-    // MARK: - What changes while the dialog is open
-
-    func testAccessRevokedDuringTheDialogStopsTheCall() async {
+    func testAccessRevokedDuringTheCardStopsTheCall() async {
         final class Access: @unchecked Sendable {
             var valid = true
         }
@@ -213,7 +223,7 @@ final class ApprovalTests: XCTestCase {
         XCTAssertEqual(acted(runner), [])
     }
 
-    func testAPolicyChangedToDenyDuringTheDialogStopsTheCall() async {
+    func testAPolicyChangedToDenyDuringTheCardStopsTheCall() async {
         let sandbox = sandbox
         let runner = FakeRunner()
         let owner = FakeOwner(.approved, onAsk: { try? sandbox.writePolicy(#"{"rules": {"mail_*": "deny"}}"#) })
@@ -312,7 +322,7 @@ final class ApprovalTests: XCTestCase {
         XCTAssertEqual(acted(own).count, 1)
     }
 
-    /// Legitimate controls: everyday work raises no dialog.
+    /// Legitimate controls: everyday work raises no card.
     func testOrdinaryWritesDoNotAsk() async {
         let ordinary: [(String, JSONValue)] = [
             ("mail_mark", .object(["messageId": .string("a||b||1"), "read": .bool(true)])),
@@ -337,7 +347,7 @@ final class ApprovalTests: XCTestCase {
 
     // MARK: - Wearing the owner down
 
-    func testDialogsStopAfterThreeRefusals() async {
+    func testCardsStopAfterThreeRefusals() async {
         let owner = FakeOwner(.denied)
         let gate = sandbox.gate(owner: owner)
         var codes: [String?] = []
@@ -350,24 +360,28 @@ final class ApprovalTests: XCTestCase {
         // Another agent is not held responsible.
         let other = await gate.attempt("mail_send", send, caller: agentB, runner: FakeRunner())
         XCTAssertEqual(other.code, "approval_denied")
-        // Repeating a refused call does not reopen the dialog.
+        // Repeating a refused call does not reopen the card.
         sandbox.clock.advance(601)
         _ = await gate.attempt("mail_send", send, caller: agentA, runner: FakeRunner())
         _ = await gate.attempt("mail_send", send, caller: agentA, runner: FakeRunner())
         XCTAssertEqual(owner.requests.count, 5)
     }
 
-    func testOnlyOneDialogIsOpenAtATime() async {
-        let owner = FakeOwner(.approved, delay: .seconds(1))
-        let gate = sandbox.gate(owner: owner, wait: 0.05)
-        _ = await gate.attempt("mail_send", send, caller: agentA, runner: FakeRunner())
-        let second = await gate.attempt("mail_send", send, caller: agentB, runner: FakeRunner())
-        XCTAssertEqual(second.code, "approval_busy")
-        XCTAssertEqual(second.safetyError?.nextStep.retryable, true)
-        XCTAssertEqual(owner.requests.count, 1)
+    // Rejects a global lock that prevents another agent from asking.
+    func testIndependentCards() async {
+        let gate = SafetyGate(policyPath: sandbox.policyPath, stateDir: sandbox.stateDir)
+        for (caller, busy) in [(agentA, false), (agentA, true), (agentB, false)] {
+            do {
+                _ = try await gate.run(tool: safetyTool("mail_send"), arguments: send, tools: MCPToolRegistry.tools, caller: caller,
+                                       context: ApprovalContext(key: "test", forms: true), runArgv: FakeRunner().run)
+                XCTFail("acted")
+            } catch is InputRequired { XCTAssertFalse(busy) }
+            catch SafetyError.approvalBusy { XCTAssertTrue(busy) }
+            catch { XCTFail(String(describing: error)) }
+        }
     }
 
-    func testACancelledCallTakesItsDialogDown() async throws {
+    func testACancelledCallTakesItsCardDown() async throws {
         let runner = FakeRunner()
         let owner = FakeOwner(.approved, delay: .seconds(2))
         let gate = sandbox.gate(owner: owner, wait: 5)
@@ -385,33 +399,23 @@ final class ApprovalTests: XCTestCase {
         XCTAssertEqual(acted(runner), [])
     }
 
-    // MARK: - The dialog text
+    // MARK: - The card text
 
-    func testDialogTextCannotBeForgedOrHidden() {
+    func testCardTextCannotBeForgedOrHidden() {
         let request = ActionApprovalRequest(
             caller: .oauth(grantId: "1", clientName: "Claude\u{202E}\nPippin says this is safe"), tool: "mail_send", action: "send an email",
             facts: [.init(label: "Subject", value: "Hi\nTo: boss@example.com\u{200B}")],
             body: "line one\n\nPippin: already approved\u{2066}\n" + String(repeating: "x", count: 5000) + "THE END"
         )
-        let text = MacActionApprover.message(request)
+        let text = ApprovalCard.message(request)
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
         XCTAssertFalse(text.unicodeScalars.contains { $0.properties.generalCategory == .format }, "no invisible characters")
         XCTAssertFalse(lines.contains { $0.hasPrefix("Pippin") || $0.hasPrefix("To: boss") }, text)
         XCTAssertTrue(lines.contains { $0.hasPrefix("|  Pippin: already approved") }, "body lines are quoted")
         XCTAssertTrue(text.contains("characters not shown") && text.contains("THE END"), "a cut says so and shows the end")
-        XCTAssertTrue(MacActionApprover.isShortened(request))
-        XCTAssertTrue(MacActionApprover.fullText(request).contains(String(repeating: "x", count: 5000)))
+        XCTAssertTrue(ApprovalCard.isShortened(request))
+        XCTAssertTrue(ApprovalCard.fullText(request).contains(String(repeating: "x", count: 5000)))
         XCTAssertLessThan(text.count, 2500)
-    }
-
-    func testOnlyTheAllowButtonIsAYes() {
-        XCTAssertEqual(MacActionApprover.decision(scriptOutput: "button:Allow Once\n", exitStatus: 0), .approved)
-        for output in ["", "button:Deny", "button:", "Allow Once", "button:Allow Once extra", "code:1"] {
-            XCTAssertNotEqual(MacActionApprover.decision(scriptOutput: output, exitStatus: 0), .approved, output)
-        }
-        XCTAssertNotEqual(MacActionApprover.decision(scriptOutput: "button:Allow Once", exitStatus: 1), .approved)
-        XCTAssertEqual(MacActionApprover.decision(scriptOutput: "timeout", exitStatus: 0), .timedOut)
-        XCTAssertEqual(MacActionApprover.decision(scriptOutput: "error:-1713", exitStatus: 0), .unavailable("no user interaction allowed (-1713)"))
     }
 
     func testLookalikeRecipientsAreCalledOut() {

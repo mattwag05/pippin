@@ -188,6 +188,9 @@ struct RemoteSetup {
     func setup(port: Int, publicURL: String?, writes: Bool, apps: String?, clientHosts: String? = nil,
                servePort askedPort: Int? = nil, agentTokens: Bool = false, noOAuth: Bool = false,
                pippinPath: String) throws -> RemoteStatus {
+        let rates = "PIPPIN_AGENT_RATES"
+        let configuredRates = ProcessInfo.processInfo.environment[rates] ?? (loaded()?["EnvironmentVariables"] as? [String: String])?[rates]
+        if let configuredRates, CallerThrottle(json: configuredRates).hasInvalidRates { throw SafetyError.invalidAgentRates }
         let servePort = publicURL == nil ? askedPort ?? Self.defaultServePort : nil
         var tailscale: String?
         let url: String
@@ -218,9 +221,12 @@ struct RemoteSetup {
         }
 
         let log = NSHomeDirectory() + "/.config/pippin/remote.log"
-        let body = Self.plist(pippinPath: pippinPath, port: port, publicURL: url, writes: writes, apps: apps, clientHosts: clientHosts,
+        var body = Self.plist(pippinPath: pippinPath, port: port, publicURL: url, writes: writes, apps: apps, clientHosts: clientHosts,
                               agentTokens: agentTokens, noOAuth: noOAuth, servePort: tailscale == nil ? nil : servePort,
                               tailscale: tailscale, logPath: log)
+        if let value = configuredRates {
+            body["EnvironmentVariables"] = [rates: value]
+        }
         let data = try PropertyListSerialization.data(fromPropertyList: body, format: .xml, options: 0)
         _ = run("/bin/launchctl", ["bootout", "gui/\(uid)/\(Self.label)"])
         try PrivateFile.writeAtomically(data, to: plistPath)

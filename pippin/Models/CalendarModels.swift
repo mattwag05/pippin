@@ -49,6 +49,7 @@ public struct CalendarEvent: Codable, Sendable {
     /// Recurring events only: this occurrence's start, the value
     /// `calendar edit/delete/show --occurrence` takes.
     public let occurrenceDate: String?
+    public var isLocal: Bool?
 
     public init(
         id: String,
@@ -66,7 +67,7 @@ public struct CalendarEvent: Codable, Sendable {
         status: String = "none",
         alerts: [CalendarAlert]? = nil,
         isRecurring: Bool? = nil,
-        occurrenceDate: String? = nil
+        occurrenceDate: String? = nil, isLocal: Bool? = nil
     ) {
         self.id = id
         self.calendarId = calendarId
@@ -84,6 +85,7 @@ public struct CalendarEvent: Codable, Sendable {
         self.alerts = alerts
         self.isRecurring = isRecurring
         self.occurrenceDate = occurrenceDate
+        self.isLocal = isLocal
     }
 }
 

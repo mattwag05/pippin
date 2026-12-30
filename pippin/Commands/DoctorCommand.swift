@@ -209,6 +209,11 @@ public func runAllChecks(config: PippinConfig? = AIProviderFactory.loadConfig())
         { [checkPlaywright()] },
         { [checkPippinVersion()] },
         { [checkPolicyFile()] },
+        {
+            let valid = (try? StandingApprovals().list()) != nil
+            return [DiagnosticCheck(name: "Approvals file", status: valid ? .ok : .fail,
+                                    detail: valid ? "Readable or absent" : "Cannot read approvals. No standing approvals apply.")]
+        },
     ])
 }
 

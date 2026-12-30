@@ -22,7 +22,7 @@
   <a href="https://github.com/mattwag05/pippin/actions/workflows/codeql-swift.yml"><img src="https://github.com/mattwag05/pippin/actions/workflows/codeql-swift.yml/badge.svg" alt="CodeQL Swift" /></a>
 </p>
 
-- **You approve what matters.** Sending mail and deleting anything opens a dialog on your Mac. No click, no action.
+- **Review protected changes in your app.** Pippin checks each answer against the exact request.
 - **You choose what each agent sees.** Limit an agent to some apps, accounts, calendars or lists. Messages stay hidden until you name a conversation.
 - **It runs on your Mac.** One local program, no account and no telemetry. What your agent reads does go to the model your agent uses. Optional summaries and transcripts use models on your Mac unless you set up an outside service. [What Pippin keeps](PRIVACY.md).
 - **Suspicious mail gets a warning.** Pippin flags look-alike senders, payment tricks and text aimed at AI assistants. It misses some, so treat it as help and not as a filter.
@@ -51,7 +51,7 @@ Then ask your agent "what's on my calendar tomorrow?".
 
 Several of these break older callers. The full list, with before and after, is in the [CHANGELOG](CHANGELOG.md).
 
-- **Your own yes.** Sends, deletes, contact changes, memo exports and a few other actions wait for a click on **Allow Once** in a dialog on the Mac. The agent gets `approval_pending` and repeats the same call.
+- **Approvals.** Your MCP client shows the action and asks for your decision. See [saved approvals](docs/safety-model.md#saved-approvals) for unattended calls.
 - **Limits per agent.** An agent can be held to named apps, tools, mail accounts, calendars, reminder lists and conversations. Messages conversations are hidden until you name them. Agents attach files only from folders you allow.
 - **Local models only** for an agent's text, unless you list another provider.
 - **Scam warnings** in `security_notes`, beside the data, and `untrusted_fields` that mark other people's text.
@@ -135,13 +135,9 @@ Plus `digest`, `status`, `doctor`, `actions_extract`, `batch`, the `job_*` tools
 
 Changes made over MCP pass one gate. [docs/safety-model.md](docs/safety-model.md) has the test behind each line.
 
-<p align="center">
-  <img src="docs/images/demo-approval.gif" alt="An agent asks to send a made-up email. A drawn copy of the dialog shows the recipient, subject and text, and the email goes out only after a click on Allow Once." width="720" />
-</p>
-
-- **Your own yes** for sends, deletes and the other calls marked above. One click covers one caller and one exact action, once, for five minutes. No setting turns it off.
+- **Allow once** covers one caller and one exact action for up to five minutes. A batch can require additional decisions for sensitive actions.
 - **A policy file**, `~/.config/pippin/policy.json`, sets each tool to `allow`, `deny`, `confirm` or `approve`. A broken file refuses every tool.
-- **Limits.** 10 sends, 30 deletes and 60 mail moves per tool and hour by default. An agent with its own token sees only what you named.
+- **Limits.** You can set per-tool limits. Remote callers default to 240 calls a minute and 16 concurrent calls.
 - **A log and undo.** `pippin log` shows every write an agent asked for over MCP. `pippin undo <id>` reverses most edits. Sends, deletes and creates cannot be undone.
 - **Untrusted text.** Other people's text is marked, invisible characters are removed, and likely scams get a note in Pippin's own words. On 440 made-up mails that the rules were never tuned on, they warned about 119 of 160 scams and wrongly about 3 of 280 ordinary mails. Some scams get no note, so no note does not mean safe.
 

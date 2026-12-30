@@ -107,6 +107,8 @@ public struct McpServerCommand: AsyncParsableCommand {
         // at once, so a cancel or a ping gets through while a call is running.
         // The loop ends when the client closes stdin, and queued calls finish first.
         let calls = StdioCalls()
+        let pipe = FormPipe()
+        var forms = false
         while let line = readLine(strippingNewline: true) {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if trimmed.isEmpty { continue }
@@ -116,6 +118,14 @@ public struct McpServerCommand: AsyncParsableCommand {
                 continue
             }
 
+            if let reply = try? JSONDecoder().decode(JSONValue.self, from: data), reply["method"] == nil, let id = JSONRPCID(reply["id"]) {
+                if reply["result"] != nil || reply["error"] != nil {
+                    await pipe.receive(reply)
+                } else {
+                    try? MCPStdioWriter.send(JSONRPCResponse(id: id, error: JSONRPCError(code: JSONRPCError.invalidRequest, message: "Missing method")))
+                }
+                continue
+            }
             let request: JSONRPCRequest
             do {
                 request = try JSONDecoder().decode(JSONRPCRequest.self, from: data)
@@ -128,8 +138,13 @@ public struct McpServerCommand: AsyncParsableCommand {
                 if let id = JSONRPCID(request.params?["requestId"]) { calls.cancel(id) }
                 continue
             }
+            if request.method == "initialize" {
+                let version = request.params?["protocolVersion"]?.stringValue ?? ""
+                forms = mcpSupportedVersions.dropFirst().contains(version) && ApprovalContext.supports(request.params?["capabilities"])
+            }
+            let activePipe = forms ? pipe : nil
             let answer: @Sendable () async -> Void = {
-                guard let response = await MCPDispatcher.handle(request, pippinPath: pippinPath, apps: apps), !Task.isCancelled else { return }
+                guard let response = await MCPDispatcher.$legacyPipe.withValue(activePipe, operation: { await MCPDispatcher.handle(request, pippinPath: pippinPath, apps: apps) }), !Task.isCancelled else { return }
                 do {
                     try MCPStdioWriter.send(response)
                 } catch {
@@ -142,6 +157,7 @@ public struct McpServerCommand: AsyncParsableCommand {
                 await answer()
             }
         }
+        await pipe.close()
         await calls.finish()
 
         MCPStdioWriter.log("pippin mcp-server: stdin closed, exiting")

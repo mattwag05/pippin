@@ -9,10 +9,11 @@ import Foundation
 struct CallerIdentity: Sendable, Hashable {
     /// `local`, `agent:<name>` or `oauth:<grant id>`.
     let id: String
-    /// What the approval dialog calls it.
+    /// What the approval card calls it.
     let displayName: String
     /// What it may reach; nil for a caller the owner has not limited.
     var scope: AgentScope?
+    var generation: String?
 
     static let local = CallerIdentity(id: "local", displayName: "An app on this Mac")
 

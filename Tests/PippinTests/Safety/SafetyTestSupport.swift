@@ -68,7 +68,7 @@ final class FakeOwner: @unchecked Sendable {
 
     func nowAnswers(_ next: ActionDecision) { lock.withLock { answer = next } }
 
-    var approve: ActionApprover {
+    var approve: @Sendable (ActionApprovalRequest) async -> ActionDecision {
         { [self] request in
             lock.withLock { asked.append(request) }
             onAsk?()
@@ -100,8 +100,8 @@ struct SafetySandbox {
 
     /// A new gate over the same files: what a restarted server would be.
     /// Nobody is at the Mac unless `owner` says so, and no test shows a dialog.
-    func gate(owner: FakeOwner = FakeOwner(.unavailable("no one here")), wait: TimeInterval = 5) -> SafetyGate {
-        SafetyGate(policyPath: policyPath, stateDir: stateDir, approve: owner.approve, approvalWait: wait, outgoing: root + "/outgoing", now: { [clock] in clock.now })
+    func gate(owner: FakeOwner = FakeOwner(.unavailable("no one here")), wait _: TimeInterval = 5) -> SafetyGate {
+        SafetyGate(policyPath: policyPath, stateDir: stateDir, approve: owner.approve, outgoing: root + "/outgoing", now: { [clock] in clock.now })
     }
 
     func logText() -> String {

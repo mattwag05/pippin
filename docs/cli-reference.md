@@ -118,6 +118,9 @@ Not listed here: `audio` and `browser` (registered only with `PIPPIN_EXPERIMENTA
 | `pippin job logs` | Print a job's stdout/stderr; --stream to tail until terminal. |
 | `pippin job gc` | Prune terminal jobs older than --older-than (default: 7d). |
 | `pippin do` | Plan and execute Pippin tool calls for a natural-language intent. |
+| `pippin approvals allow` | Allow an exact action from Terminal. |
+| `pippin approvals list` | List saved approvals. |
+| `pippin approvals revoke` | Revoke a saved approval or all approvals. |
 | `pippin policy show` | Show the effective rule (allow, confirm, approve, deny) and rate limit for every MCP tool. Read-only. |
 | `pippin log` | List actions the MCP server ran or refused, newest first. |
 | `pippin undo` | Reverse a logged action by its id (from `pippin log`), where it can be reversed. |

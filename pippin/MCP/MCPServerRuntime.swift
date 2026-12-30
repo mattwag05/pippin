@@ -350,7 +350,7 @@ enum MCPStdioWriter {
 
     /// Write a JSON-RPC response as a single newline-terminated line. Must NOT use `print()` —
     /// stdout is reserved for JSON-RPC framing and `print` adds its own buffering.
-    static func send(_ response: JSONRPCResponse) throws {
+    static func send(_ response: some Encodable) throws {
         let encoder = MCPDispatcher.encoder()
         // One line, whole: answers come from more than one task.
         let line = try encoder.encode(response) + Data([0x0A])
@@ -379,6 +379,8 @@ enum MCPDispatcher {
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         return encoder
     }
+
+    @TaskLocal static var legacyPipe: FormPipe?
 
     static func handle(
         _ request: JSONRPCRequest,
@@ -584,6 +586,22 @@ enum MCPDispatcher {
             )
         }
         let toolArguments = params?["arguments"]
+        let meta = params?["_meta"]
+        let modern = meta?["io.modelcontextprotocol/protocolVersion"]?.stringValue == mcpSupportedVersions[0]
+        var context = ApprovalContext(key: ApprovalContext.key(toolName, toolArguments), authorized: stillAuthorized,
+                                      forms: modern && ApprovalContext.supports(meta?["io.modelcontextprotocol/clientCapabilities"]),
+                                      pipe: modern ? nil : legacyPipe)
+        if params?["requestState"] != nil || params?["inputResponses"] != nil {
+            do {
+                guard modern else { throw SafetyError.approvalStateInvalid }
+                context.answer = try await safety.desk.consume(params?["requestState"]?.stringValue,
+                                                               params?["inputResponses"]?["approval"], caller: caller.id, tool: toolName, key: context.key)
+                guard context.forms else { throw SafetyError.approvalStateInvalid }
+            } catch {
+                safety.auditApprovalFailure(caller: caller, tool: toolName, error: error)
+                return errorResult(id: id, error, startedAt: Date())
+            }
+        }
 
         guard let tool = exposed(tools, apps: apps, readOnly: readOnly, writeAllowlist: writeAllowlist, readAllowlist: caller.scope?.readTools).first(where: { $0.name == toolName }) else {
             return JSONRPCResponse(
@@ -606,23 +624,40 @@ enum MCPDispatcher {
         // policy, confirmation, rate limits, the action log and idempotency.
         guard tool.effect == .readOnly else {
             do {
+                if tool.name == "batch" {
+                    if toolArguments?["calls"] != nil {
+                        let visible = exposed(tools, apps: apps, readOnly: readOnly, writeAllowlist: writeAllowlist, readAllowlist: caller.scope?.readTools)
+                        let text = try await safety.runBatch(arguments: toolArguments, tools: tools, visible: visible, caller: caller,
+                                                             context: context, stillAuthorized: stillAuthorized, runArgv: runArgv)
+                        return toolResult(id: id, tool: tool, text: text, isError: false)
+                    }
+                    guard caller.id == "local" else { throw SafetyError.batchRefused([]) }
+                }
                 let result = try await safety.run(
                     tool: tool, arguments: toolArguments, tools: tools, caller: caller,
-                    stillAuthorized: stillAuthorized, runArgv: runArgv
+                    context: context, stillAuthorized: stillAuthorized, runArgv: runArgv
                 )
                 return toolResult(id: id, tool: tool, text: result.text, isError: result.isError)
+            } catch let required as InputRequired {
+                return JSONRPCResponse(id: id, result: required.result)
             } catch {
                 return errorResult(id: id, error, startedAt: toolStartedAt)
             }
         }
 
         do {
-            try safety.checkRead(tool, tools: tools)
             // buildArgs reads only the keys it knows, so without this an
             // unknown or mistyped key is silently dropped.
             try SchemaValidator.validate(args: toolArguments, against: tool.inputSchema)
             let argv = try tool.buildArgs(toolArguments)
 
+            if try safety.checkRead(tool, tools: tools) == .approve {
+                let request = ProtectedAction.request(caller: caller, tool: toolName, action: "read with " + toolName,
+                                                      args: toolArguments ?? .object([:]), preview: nil, target: nil)
+                _ = try await safety.desk.ask(request, fingerprint: context.key, context: context)
+                try safety.checkRead(tool, tools: tools)
+                guard stillAuthorized(), !Task.isCancelled else { throw SafetyError.accessRevoked }
+            } else if context.answer != nil { throw SafetyError.approvalStateInvalid }
             // In-process fast path: no child spawn, same command as the child runs.
             // A tool that wedges past the deadline moves to the child path, where
             // a hard kill exists, for the rest of the session.
@@ -645,6 +680,8 @@ enum MCPDispatcher {
             }
             let result = try await runArgv(argv)
             return toolResult(id: id, tool: tool, text: result.text, isError: result.isError)
+        } catch let required as InputRequired {
+            return JSONRPCResponse(id: id, result: required.result)
         } catch {
             // Every failure to run the tool is tool-level: the caller can act
             // on it, and the envelope says how.

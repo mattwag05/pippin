@@ -2,6 +2,10 @@
 
 What an agent or script may rely on, how it is versioned, and which test holds each statement. The tests named here live in `Tests/PippinTests/Contract/` unless a path says otherwise. A statement with no test is listed under "Not enforced by a test" at the end.
 
+## Approval round trips
+
+An MCP `input_required` result precedes the completed tool envelope. Repeat with a new JSON-RPC id, identical arguments, `requestState` and `inputResponses`. A spent or mismatched state returns `approval_state_invalid`. A missing or unoffered choice returns `approval_not_confirmed`. `batch_refused` reports preflight failures in `details.calls`. See `BatchApprovalTests.testConcurrentLostReply`.
+
 ## What is covered
 
 - The JSON envelope every command writes to stdout: `docs/schemas/v4/envelope.schema.json`.

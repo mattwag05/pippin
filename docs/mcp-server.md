@@ -64,10 +64,10 @@ shows each answer a client can get. In short:
 
 | Kind of write | What happens |
 | --- | --- |
-| Protected: `mail_send`, `mail_reply`, `mail_forward`, every `*_delete` tool, `contacts_create`, `contacts_edit`, `memos_export`, `messages_exclude_remove`, and a few cases of other tools | The person at the Mac must click **Allow Once** in a dialog. Until then the answer is `approval_pending`: repeat the identical call. |
+| Protected writes | The client asks with a native form unless a matching saved approval applies. See [approval cards](safety-model.md#2-approval-cards). |
 | `messages_send` | Only ever a draft. The first call returns a `confirmToken`; repeat the call with it. |
 | Any other write | Runs, and is logged. Most edits can be reversed with `undo`. |
-| Any write with `dryRun: true` | Only a preview. No dialog, no token. |
+| Any write with `dryRun: true` | Only a preview. No card, no token. |
 
 The delete tools also need `confirm: true` in the call. That argument alone deletes nothing; the click
 does. On the send tools `confirm: false` asks for a preview. `mail_apply_rules` returns its plan
@@ -84,7 +84,7 @@ None of this applies to the plain CLI.
   stops the work. The child process and anything it started are killed. A cancelled write answers with
   `outcome_unknown`, because it may have changed something before it stopped.
 - On stdio, `tools/call` runs in turn. Cancelling one call drops only that call.
-- On the HTTP endpoint, one remote caller may have at most 16 calls running at once and 240 calls a
+- On the HTTP endpoint, one remote caller may have at most 16 calls running at once and by default 240 calls a
   minute. Past either, the call is refused with `rate_limited`.
 
 ### `job_*`: background Pippin subprocesses
@@ -101,7 +101,11 @@ job_show   id="01a3"                       → { "status":"done", "stdout_tail":
 
 IDs are 16-char hex (millisecond timestamp + 20-bit random), and `job_show` / `job_wait` accept any unambiguous prefix: pass the first 6 to 8 chars to save tokens. `job_wait` waits 50 seconds at most, so call it again while the job runs. Status values and the command-line side are in [jobs.md](jobs.md).
 
-### `batch`: parallel sub-command dispatch
+### Ordered batches
+
+Pass `{"calls":[{"tool":"contacts_create","arguments":{"first":"Example"}}]}` to `batch`. Use 1 to 100 calls, each with its own arguments. Keep the list identical through review. Sensitive actions require separate decisions. Check each row for success or error. Resume only when the warning explicitly allows it. After cancellation or a changed target, review the results and submit only unfinished actions for fresh approval. Routine reminder and local single-event deletes without invitees share one list decision.
+
+### Parallel local entries
 
 Under MCP a batch entry (and a `job_run` argv) cannot run a command that has no MCP tool
 (`command_not_allowed`), another `batch`, `job_run` or `undo` (`nested_dispatch_not_allowed`),

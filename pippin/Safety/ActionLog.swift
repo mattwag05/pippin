@@ -84,9 +84,10 @@ struct ActionLogLine: Codable, Equatable {
     var caller: String?
     /// How the owner answered: `approved`, `denied`, `timed_out`, `unavailable` or `pending`.
     var approval: String?
+    var batch: String?
 
     private enum CodingKeys: String, CodingKey {
-        case ts, id, phase, tool, args, rule, outcome, undo, caller, approval
+        case ts, id, phase, tool, args, rule, outcome, undo, caller, approval, batch
         case errorCode = "error_code"
         case idempotencyKey = "idempotency_key"
     }

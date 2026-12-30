@@ -62,13 +62,7 @@ metadata:
 
 ## Changes that wait for the user
 
-These need a click on **Allow Once** in a dialog on the user's Mac: sending, replying and forwarding mail, every delete, adding or editing a contact, `memos_export`, moving mail to trash or junk, `mail_apply_rules` with `confirm`, `notes_edit` with `force`, `messages_exclude_remove`, and editing an event that has invitees.
-
-1. Make the call. Deletes also need `"confirm":true`.
-2. If the answer is `approval_pending`, tell the user a dialog is waiting on the Mac.
-3. Make the same call again with the same arguments. It picks up the answer.
-
-You never get a code, and nothing you send can replace the click. To show a change without making it, add `"dryRun":true`.
+Let the client present native approval forms. Never choose an answer for the user. For related actions, send one `batch` with `calls`. Sensitive changes need separate decisions. Use `dryRun` to preview a single write.
 
 `messages_send` works differently: the first answer is `confirmation_required` with `error.details.confirmToken`. Make the same call again with that `confirmToken`.
 
@@ -76,10 +70,10 @@ You never get a code, and nothing you send can replace the click. To show a chan
 
 | `error.code` | Do this |
 |---|---|
-| `approval_pending` | Make the same call again. |
+| `approval_state_invalid`, `approval_not_confirmed` | Stop and check with the user. |
 | `approval_denied`, `approval_paused` | Stop. The user said no. |
-| `approval_timed_out`, `approval_unavailable` | Tell the user. Try again when they are at the Mac. |
-| `approval_busy` | Another dialog is open. Wait 15 seconds, then make the same call. |
+| `approval_timed_out`, `approval_unavailable` | Tell the user. Check whether the client supports forms. |
+| `approval_busy` | Another card is open. Wait 15 seconds, then make the same call. |
 | `confirmation_required` | Make the same call with `confirmToken`. |
 | `outcome_unknown` | It may have happened. Make the call in `next_step.next_call` and look. Do not repeat the change. |
 | `access_denied` | Run `doctor`, tell the user what `next_step.human_action` says, and stop. |

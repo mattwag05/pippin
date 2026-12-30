@@ -17,7 +17,7 @@ A separate read gate applies to agents: a Messages conversation is hidden from e
 | Control | MCP tools | Plain CLI |
 | --- | --- | --- |
 | Policy file | yes | no |
-| Owner's approval dialog | yes | no |
+| Owner's approval card | yes | no |
 | Confirm tokens | yes | no |
 | Rate limits | yes | no |
 | Action log | written | read only (`pippin log`) |
@@ -27,12 +27,12 @@ A separate read gate applies to agents: a Messages conversation is hidden from e
 ## What this does not protect against
 
 - **An agent with a shell.** Anything that can run `pippin` directly, or `osascript`, bypasses every control here. These controls bound an agent whose only route to your data is the MCP server.
-- **A confirm token is not the owner's approval.** A confirm token goes back to the same caller, which can send it straight back. It forces a two-step commit bound to the exact arguments and preceded by a preview. Tools that need a person's yes use a dialog instead (section 2), and no confirm token stands in for that.
+- **A confirm token is not the owner's approval.** A confirm token goes back to the same caller, which can send it straight back. It forces a two-step commit bound to the exact arguments and preceded by a preview. Tools that need a person's yes use a card instead (section 2), and no confirm token stands in for that.
 - **The policy file is not protected from the agent's user account.** It is a file in your home directory. A process running as you can edit it. The MCP server offers no tool that writes it.
 - **The log is not tamper proof.** It is opened append-only and is mode 0600, so Pippin never rewrites a line and other users cannot read it. A process running as you can still edit or delete the file. Nothing signs or chains the lines.
 - **Prompt injection.** Results that hold other people's text are marked untrusted and the server tells the client to treat the text as data (section 9). The marker is a label. Whether the model obeys it is not something Pippin can enforce, and the scam warnings are a help and not a filter (section 9).
 - **An agent with the owner's own credentials.** An agent given a token can call its tools; the controls bound what one call can do, not what a determined agent can ask for over many calls.
-- **Someone at an unlocked Mac.** A person sitting at the Mac can click Allow. The dialog's default button is Deny, and the text shown is filtered (section 2).
+- **The client displays the form.** Use a client you trust to ask you before it replies.
 
 ## 1. Policy file
 
@@ -49,9 +49,9 @@ A key is an MCP tool name, a prefix ending in `*`, or `*`. A rule is `allow`, `d
 
 - The most specific key wins: exact name, then the longest prefix, then `*`. `SafetyPolicyTests.testMostSpecificRuleWins`
 - A tool no key matches keeps its built-in rule. `SafetyPolicyTests.testAToolNoRuleMatchesKeepsItsDefault`
-- With no file, the built-in policy applies: reads allow; `messages_send` confirms; a protected tool asks the owner in a dialog (section 2); other writes allow. `SafetyPolicyTests.testMissingFileIsTheBuiltInPolicy`
+- With no file, the built-in policy applies: reads allow; `messages_send` confirms; a protected tool asks the owner in a card (section 2); other writes allow. `SafetyPolicyTests.testMissingFileIsTheBuiltInPolicy`
 - `deny` returns `policy_denied`, not retryable, before anything runs. `SafetyGateTests.testDenyRefusesBeforeAnythingRuns`, `SafetyDispatcherTests.testDenyAndRateLimitEnvelopes`
-- `deny` applies to read tools too. `confirm` on a read tool means `allow`. `SafetyPolicyTests.testConfirmOnAReadMeansAllowAndDenyStillDenies`, `SafetyGateTests.testDenyAppliesToReads`
+- `deny` applies to read tools too. `confirm` on a read tool means `allow`. An explicit `approve` requests a card for the read. `SafetyPolicyTests.testConfirmOnAReadMeansAllowAndDenyStillDenies`, `SafetyGateTests.testDenyAppliesToReads`
 - A file that exists but cannot be used (bad JSON, an unknown top-level key, an unknown rule, a key that matches no tool, a bad limit) raises `invalid_policy`, and the message names the file. `SafetyPolicyTests.testAFileThatCannotBeUsedThrowsNamingTheFile`
 - While the file is broken, every tool is refused, reads included. Only the two diagnostics stay: `pippin policy show` (`policy_show`) and `pippin doctor` (`doctor`), which report the problem and read nothing from your apps. `SafetyGateTests.testABrokenPolicyFileFailsClosedForEveryMutatingTool`, `ApprovalTests.testABrokenPolicyFileStopsReadsToo`, `SafetyPolicyTests.testPolicyReportForABrokenFileDeniesAllButDiagnostics`
 - `pippin policy show` and the `policy_show` tool report the rule and limit for every tool, and where each came from. `SafetyPolicyTests.testPolicyReportShowsTheEffectivePolicy`
@@ -59,7 +59,7 @@ A key is an MCP tool name, a prefix ending in `*`, or `*`. A rule is `allow`, `d
 - `tools/list` leaves out the tools the policy denies, and shows a `confirmToken` argument only on a tool whose rule is `confirm`. While the file is broken it lists every tool, and each call says what is wrong. `SafetyDispatcherTests.testToolsListFollowsThePolicy`
 - The file cannot lower a protected tool below `approve`. A rule that asks for less for one of them reads back as `approve` with source `built-in`. `ApprovalTests.testThePolicyFileCannotLowerApproval`
 
-`batch` and `job_run` run a command without the dispatcher's gate, so an MCP client's entries are checked by `MCPCommandPolicy` first. Refused: any command that has no MCP tool (`command_not_allowed`); `batch`, `job_run` and `undo` (`nested_dispatch_not_allowed`); `--autonomous` (`autonomous_not_allowed`); `messages send` without `--draft` (`draft_required`); and, with `direct_call_required`, a write the policy denies, confirms, approves or rate limits, a protected command, `calendar_edit`, or any write with a rate limit. `--dry-run` entries are allowed. A write the policy allows with no limit still runs inside a batch, and is logged only as one `batch` action. `BatchCommandTests.testMCPBatchRefusesACommandThePolicyGates` (`Tests/PippinTests/BatchCommandTests.swift`), `ApprovalTests.testABatchOrJobCannotCarryAProtectedCommand`
+Raw `batch.entries` and `job_run` run a command without the dispatcher's gate, so an MCP client's entries are checked by `MCPCommandPolicy` first. Refused: any command that has no MCP tool (`command_not_allowed`); `batch`, `job_run` and `undo` (`nested_dispatch_not_allowed`); `--autonomous` (`autonomous_not_allowed`); `messages send` without `--draft` (`draft_required`); and, with `direct_call_required`, a write the policy denies, confirms, approves or rate limits, a protected command, `calendar_edit`, or any write with a rate limit. `--dry-run` entries are allowed. A write the policy allows with no limit still runs inside a batch, and is logged only as one `batch` action. `BatchCommandTests.testMCPBatchRefusesACommandThePolicyGates` (`Tests/PippinTests/BatchCommandTests.swift`), `ApprovalTests.testABatchOrJobCannotCarryAProtectedCommand`
 
 The plain CLI `pippin batch` and `pippin job run` do not go through this check.
 
@@ -73,11 +73,11 @@ Every mutating tool accepts `dryRun: true`. Where the command has a preview of i
 - A delete dry run needs no token and deletes nothing. `UntrustedContentTests.testADeleteDryRunNeedsNoTokenAndDeletesNothing`
 
 A gate-answered dry run does not look at the target: it cannot say whether the id exists or what the item currently holds. `UntrustedContentTests.testGateDryRunStillChecksTheArgumentsAndThePolicy`
-- Every safety envelope (dry run, confirmation required, approval pending, rate limited) validates against `docs/schemas/v4/envelope.schema.json`. `UntrustedContentTests.testEnvelopeSchemaAcceptsTheSafetyEnvelopes`
+- Every safety envelope (dry run, confirmation required, rate limited) validates against `docs/schemas/v4/envelope.schema.json`. `UntrustedContentTests.testEnvelopeSchemaAcceptsTheSafetyEnvelopes`
 
-## 2. The owner's approval dialog
+## 2. Approval cards
 
-Some calls need the yes of the person sitting at the Mac, in a dialog the server itself opens. The caller gets nothing it can send back: no code, no id, no token. The answer can only be given on the Mac itself; there is no way to approve from a phone or another device.
+The card trusts the app that shows it. Pippin refuses an answer with no choice, one it did not offer, one it already used and one that comes faster than a person can read. It cannot tell a person from a program that waits and then answers. If you let an app answer cards by itself, that app decides.
 
 ### What is protected
 
@@ -97,46 +97,47 @@ Some calls need the yes of the person sitting at the Mac, in a dialog the server
 
 `ProtectedAction.isAlwaysProtected` names the tools whose every acting call is protected (the ones `action(tool:argv: [])` already reports, which is what `pippin policy show` and the built-in policy use).
 
-- Every protected tool asks, and nothing acts unless the owner allows it: an allow answers, a denial, a timeout and a dialog that cannot open all leave the action unrun. `ApprovalTests.testNoProtectedCallActsUnlessTheOwnerAllowsIt`
+- Every protected tool asks, and nothing acts unless the owner allows it: an allow answers, a denial, a timeout and a card that cannot open all leave the action unrun. `ApprovalTests.testNoProtectedCallActsUnlessTheOwnerAllowsIt`
 - Every tool the built-in list protects is in that check, so the list cannot fall behind the registry. `ApprovalTests.testEveryAlwaysProtectedToolIsCovered`
-- Everyday writes raise no dialog: `mail_mark`, a move to a normal mailbox, a draft, an edit to an event with no invitees. `ApprovalTests.testOrdinaryWritesDoNotAsk`, `ApprovalTests.testEditingAnEventWithInviteesAsksAndWithoutDoesNot`
+- Everyday writes raise no card: `mail_mark`, a move to a normal mailbox, a draft, an edit to an event with no invitees. `ApprovalTests.testOrdinaryWritesDoNotAsk`, `ApprovalTests.testEditingAnEventWithInviteesAsksAndWithoutDoesNot`
 - The policy file cannot lower a protected tool to `allow` or `confirm`. `ApprovalTests.testThePolicyFileCannotLowerApproval`
-- `batch` and `job_run` cannot carry a protected command. `ApprovalTests.testABatchOrJobCannotCarryAProtectedCommand`
+- Raw `batch.entries` and `job_run` cannot carry a protected command. `ApprovalTests.testABatchOrJobCannotCarryAProtectedCommand`
 
 ### How the approval works
 
-`ApprovalDesk` (an actor, `pippin/Safety/ApprovalDesk.swift`) holds approvals in the server's memory only. Only the approver closure can create one. A caller can only repeat the identical call, and the desk matches the caller and the exact arguments itself.
+- MCP 2026-07-28 returns `input_required`. Earlier stdio clients receive `elicitation/create` and have 170 seconds. Older HTTP clients cannot answer. See `Tests/adversarial/approvals.py` (apps).
+- The server stores a random state for five minutes. The first answer from the caller spends it. The same tool, arguments and target must still match. A restart forgets the state. `ApprovalTests.testCardBinding`
+- A denial lasts 60 seconds. Three denials in ten minutes pause new requests for that caller. Another caller can ask independently. `ApprovalTests.testCardsStopAfterThreeRefusals`, `ApprovalTests.testIndependentCards`
+- Full local reviews use private files under the state directory. A remote review must fit in 20,000 characters. `ApprovalTests.testCardTextCannotBeForgedOrHidden`, `Tests/adversarial/approvals.py` (batch)
+- A reviewed batch has 1 to 100 ordered calls. One review covers nonrepeating reminder deletes and single, nonrecurring On My Mac events without guests or a span. Pippin cannot detect shared reminder lists, so this includes nonrepeating reminders in shared lists. Check the list name before approving. Repeating or uncertain items, iCloud and Google events, and subscribed calendars require individual review. Sensitive items and sends require separate decisions. Each write runs through the gate. A time-limited partial result can resume within ten minutes. After cancellation or a changed target, check completed rows and request fresh approval for unfinished items. `BatchApprovalTests.testPartialProgress`, `BatchApprovalTests.testConcurrentLostReply`
 
-- An approval covers one caller and one exact action (the same tool, the same arguments, and the same state of the target). It works once, for five minutes.
-- The first call opens a dialog and waits up to 40 seconds for the answer. If no answer arrives in that time the caller gets `approval_pending` (`next_step.retryable` true, so repeating the same call is allowed) and the next identical call collects the answer whenever it arrives. `ApprovalTests.testALateYesServesOnlyTheSameCallerAndArguments`
-- Another caller cannot spend it, and neither can changed arguments. `ApprovalTests.testALateYesServesOnlyTheSameCallerAndArguments`
-- An unused yes expires and the next call asks again. `ApprovalTests.testAnUnusedYesExpires`
-- A restart forgets every approval. `ApprovalTests.testARestartForgetsEveryApproval`
-- A no, or a dialog nobody answered, is remembered for a minute, so repeating a refused call does not reopen the dialog. After three refused dialogs within ten minutes, further protected calls from that same caller name get `approval_paused` instead of a dialog, so nobody can be worn down into clicking Allow. `ApprovalTests.testDialogsStopAfterThreeRefusals`
-- One dialog is open at a time on the Mac, whoever asks. Another caller's call gets `approval_busy` with a retry hint (15 seconds). `ApprovalTests.testOnlyOneDialogIsOpenAtATime`
-- Cancelling the call closes its dialog, and the abandoned request leaves no yes behind. `ApprovalTests.testACancelledCallTakesItsDialogDown`
+### Saved approvals
 
-What the owner sees is built from the arguments that will run, the tool's own preview and a fresh read of the target: who is asking (by its established caller name), what it wants to do, recipients, subject, the item's title, the account, attached file paths with sizes, a warning for lookalike address alphabets, the plan for `mail_apply_rules`, and up to 700 characters of the message or note text. "Show Full Text" opens the rest. The text is filtered: control, invisible and direction-changing characters are replaced, long text is cut in the middle with a count so nothing disappears without a word, and body lines are quoted so text written by the caller cannot pass for something Pippin says. The request's text reaches AppleScript only as argv items, never as script text.
+Only Terminal can manage `~/.config/pippin/approvals.json` (override with `PIPPIN_APPROVALS`). Use made-up arguments here only as a syntax example.
 
-- The dialog's text cannot be forged by a caller and cannot hide invisible characters. `ApprovalTests.testDialogTextCannotBeForgedOrHidden`
-- Only the "Allow Once" button is yes. Deny is the default button and the Escape key, giving up counts as a timeout, and a script error counts as a refusal. `ApprovalTests.testOnlyTheAllowButtonIsAYes`
-- Lookalike recipients are called out in the dialog. `ApprovalTests.testLookalikeRecipientsAreCalledOut`
+```sh
+pippin approvals allow contacts_create --for local --arguments '{"first":"Example"}' --days 1
+pippin approvals list --format agent
+pippin approvals revoke <id>
+```
 
-Before the action runs, the gate checks again what can have changed while the dialog was open: the caller's access (`access_revoked`), the policy file (a new `deny` stops the call), the target (a changed title or a swapped attachment gives `approval_target_changed`), the rate limit, and that the call was not cancelled. `ApprovalTests.testAccessRevokedDuringTheDialogStopsTheCall`, `ApprovalTests.testAPolicyChangedToDenyDuringTheDialogStopsTheCall`, `ApprovalTests.testATargetThatChangedAfterTheYesIsLeftAlone`, `ApprovalTests.testASwappedAttachmentIsCaught`
+A Terminal grant allows one use and expires after one day unless you set `--days`. A retry key does not change the permission. Changing an attachment does. Rotating an agent token invalidates saved approvals. Use `revoke --all` to clear the file. A mail grant also needs `--to` for each allowed address or exact domain, or explicit `--to any`. Attachments require individual addresses. A saved card covers the same tool, caller and place for 30 days on clients with forms. All local apps share one caller. Neither kind of rule expands an agent’s grant. `BatchApprovalTests.testExactRecipientsAndPlaces`
 
-An approved mail is sent from private copies of its attachments, made after the click and compared with what the owner was shown, so a file swapped later is not what leaves. Copies are cleared by a later send once they are an hour old. `ApprovalTests.testWhatLeavesIsTheFileTheOwnerSawEvenIfItIsSwappedLater` This has a limit: another program running as the same user could still swap a held copy in the few milliseconds before the send.
+Before the action runs, the gate checks again what can have changed while the card was open: the caller's access (`access_revoked`), the policy file (a new `deny` stops the call), the target (a changed title or a swapped attachment gives `approval_target_changed`), the rate limit, and that the call was not cancelled. `ApprovalTests.testAccessRevokedDuringTheCardStopsTheCall`, `ApprovalTests.testAPolicyChangedToDenyDuringTheCardStopsTheCall`, `ApprovalTests.testATargetThatChangedAfterTheYesIsLeftAlone`, `ApprovalTests.testASwappedAttachmentIsCaught`
+
+An approved mail is sent from private copies of its attachments, made after the click and compared with what the owner was shown, so a file swapped later is not what leaves. Copies are cleared by a later send once they are 60 minutes old. `ApprovalTests.testWhatLeavesIsTheFileTheOwnerSawEvenIfItIsSwappedLater` This has a limit: another program running as the same user could still swap a held copy in the few milliseconds before the send.
 
 An undo is judged by the change it makes: undoing a contact edit, or an edit to an event with invitees, asks again and shows what it puts back. `UndoTests.testUndoOfAProtectedChangeAsksTheOwnerAgain`
 
 An item edited in the instant between the last check and the action itself is not caught. The window is the start of one process.
 
-Nothing a caller sends counts as the owner's yes: not a `confirmToken`, not `approved: true`, not `approval: "approved"`, not `approvalId`, `human`, `confirm` or `force`, not an `idempotencyKey` of `"approved"`. `ApprovalTests.testNothingACallerSendsStandsInForTheOwner`
+Flags, confirmation tokens and idempotency keys cannot replace an approval. `ApprovalTests.testNothingACallerSendsStandsInForTheOwner`
 
 A call whose target cannot be read is refused and never put to the owner. `ApprovalTests.testATargetThatCannotBeReadIsNotPutToTheOwner`
 
-When the dialog cannot be shown at all (for example macOS refuses dialogs to a background launch, AppleScript error -1713) that is not a denial: the caller gets `approval_unavailable`, the answer says why, and nothing runs.
+Without forms, only an exact Terminal authorization can supply approval. Otherwise Pippin returns `approval_unavailable`. See `Tests/adversarial/approvals.py` (apps).
 
-Error codes: `approval_pending`, `approval_denied`, `approval_timed_out`, `approval_unavailable`, `approval_busy`, `approval_paused`, `approval_target_changed`, `access_revoked`.
+Other refusal codes include `approval_state_invalid`, `approval_not_confirmed`, `approval_denied`, `approval_timed_out`, `approval_busy`, `approval_paused`, `approval_target_changed` and `access_revoked`.
 
 ## 3. Confirm tokens
 
@@ -160,23 +161,23 @@ The `confirm` argument is not part of the hash, so the second call may pass it o
 
 ## 4. Rate limits
 
-A sliding window per tool. Defaults: 10 per hour for each send tool, 30 per hour for each delete tool, 60 per hour for `mail_move` (a loop of single moves is a bulk move), none for anything else, never for reads. `limits` in the policy file overrides them, with the same key matching as rules.
+No tool has a default hourly quota. Set a sliding window in `limits` for each write tool that needs one.
 
-- Defaults and overrides. `SafetyPolicyTests.testDefaultLimitsCoverSendsDeletesAndMailMoves`, `SafetyPolicyTests.testLimitFromFileOverridesDefaultAndReadsAreNeverLimited`, `SafetyGateTests.testDefaultSendLimitIsTenPerHour`
+- Defaults and overrides. `SafetyPolicyTests.testNoDefaultLimits`, `SafetyPolicyTests.testLimitFromFileOverridesDefaultAndReadsAreNeverLimited`, `SafetyGateTests.testConfiguredSendLimitIsTenPerHour`
 - The window slides, the count is read from `rate-limits.json` (mode 0600) so it survives a restart, and a dry run is not counted. `SafetyGateTests.testRateLimitIsASlidingWindowThatSurvivesARestart`
 - Over the limit returns `rate_limited`, retryable, with `next_step.retry_after_seconds`. `SafetyDispatcherTests.testDenyAndRateLimitEnvelopes`
-- The limit is checked before a token is issued and before a dialog opens. `SafetyGateTests.testTheRateLimitIsCheckedBeforeATokenIsIssued`
+- The limit is checked before a token is issued and before a card opens. `SafetyGateTests.testTheRateLimitIsCheckedBeforeATokenIsIssued`
 - Counts belong to one caller: one agent's calls do not use up another's limit. `ApprovalTests.testTokensKeysHistoryAndUndoBelongToOneCaller`
 
 Only calls that reach the action count. A refused or previewed call does not.
 
-Separately, a remote caller may have at most 16 calls running at once and 240 calls a minute over the whole remote endpoint, shared across its tools. Past either, the call is refused with `rate_limited`. `CancelAndLimitTests.testOneCallerCannotRunTooManyCallsAtOnceOrTooFast`
+Separately, a remote caller may have at most 16 calls running at once and by default 240 calls a minute over the whole remote endpoint, shared across its tools. Past either, the call is refused with `rate_limited`. `CancelAndLimitTests.testOneCallerCannotRunTooManyCallsAtOnceOrTooFast`
 
 ## 5. Action log
 
 `~/.local/share/pippin/actions.jsonl` (`PIPPIN_STATE_DIR` moves the directory). One JSON object per line, mode 0600, opened with `O_APPEND`. Each mutating tool call writes an `intent` line before anything runs and an `outcome` line after. Reads are not logged.
-Fields: `ts` (ISO 8601), `id`, `phase`, `tool`, `args` (intent only), `rule`, `outcome`, `error_code`, `undo`, `idempotency_key`, `caller`, and `approval` for a call that opened a dialog (approved, denied, timed_out, unavailable, cancelled, pending).
-Outcomes: `success`, `failed`, `outcome_unknown`, `refused`, `dry_run`, `denied`, `confirmation_required`, `approval_pending`, `rate_limited`, `cancelled`, `replayed`.
+The log records time, id, phase, tool, redacted intent, rule, outcome, error code, undo, idempotency key and caller. Writes in a reviewed list share a `batch` id. Approval sources include `approved`, `allowed_always` and `allowed_ahead`.
+Outcomes: `success`, `failed`, `outcome_unknown`, `refused`, `dry_run`, `denied`, `confirmation_required`, `input_required`, `rate_limited`, `cancelled`, `replayed`.
 
 - The intent line is on disk while the action runs, the outcome follows, and every outcome carries `undo`. `SafetyGateTests.testIntentIsWrittenBeforeTheActionAndOutcomeAfter`
 - If the intent line cannot be written the call is refused with `audit_log_unavailable` and nothing runs. `SafetyGateTests.testNoIntentLineNoAction`

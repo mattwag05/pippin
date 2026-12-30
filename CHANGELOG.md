@@ -9,6 +9,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Calendar events now report `isLocal` for On My Mac calendars. Reminders report `isRecurring`. Repeating items need individual review in a deletion batch.
+
+- Replace action dialogs and `approval_pending` with native MCP forms. Add exact Terminal approvals and reviewed batches. Remove default hourly quotas and keep configurable remote minute limits. (pippin-94ww)
+
 ## [3.0.0] - 2026-12-29
 
 ### Breaking

@@ -1,7 +1,7 @@
 {
   "$schema" : "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties" : false,
-  "description" : "Reply to a message. Asks the person at the Mac first. confirm false only previews it.",
+  "description" : "Reply to a message. Requires approval. confirm false only previews it.",
   "properties" : {
     "attach" : {
       "description" : "Absolute paths of files to attach.",

@@ -64,7 +64,7 @@ final class DoctorConcurrencyTests: XCTestCase {
     func testTheRealCheckListKeepsItsDocumentedOrder() {
         let names = runAllChecks(config: nil).map(\.name)
         XCTAssertEqual(names.first, "macOS version")
-        XCTAssertEqual(names.last, "Policy file")
+        XCTAssertEqual(Array(names.suffix(2)), ["Policy file", "Approvals file"])
         XCTAssertLessThan(
             try XCTUnwrap(names.firstIndex(of: "Mail automation")),
             try XCTUnwrap(names.firstIndex(of: "Notes automation"))

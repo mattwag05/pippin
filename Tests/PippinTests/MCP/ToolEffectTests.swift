@@ -52,8 +52,8 @@ final class ToolEffectTests: XCTestCase {
         func annotations(_ name: String) throws -> [String: AnyHashable] {
             try XCTUnwrap(tools.first { $0["name"] as? String == name }?["annotations"] as? [String: AnyHashable], name)
         }
-        XCTAssertEqual(try annotations("mail_list"), ["title": "Mail: list", "readOnlyHint": true, "destructiveHint": false])
-        XCTAssertEqual(try annotations("mail_send"), ["title": "Mail: send", "readOnlyHint": false, "destructiveHint": true])
+        XCTAssertEqual(try annotations("mail_list"), ["title": "Mail: list", "readOnlyHint": true, "destructiveHint": false, "openWorldHint": false])
+        XCTAssertEqual(try annotations("mail_send"), ["title": "Mail: send", "readOnlyHint": false, "destructiveHint": false, "openWorldHint": true])
     }
 
     // MARK: - Timeout meaning

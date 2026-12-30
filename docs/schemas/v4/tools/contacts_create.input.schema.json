@@ -1,7 +1,7 @@
 {
   "$schema" : "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties" : false,
-  "description" : "Create a contact; give at least a name or an email. Asks the person at the Mac first.",
+  "description" : "Create a contact; give at least a name or an email. Requires approval.",
   "properties" : {
     "confirmToken" : {
       "description" : "From a confirmation_required error.",

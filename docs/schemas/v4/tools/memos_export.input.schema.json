@@ -1,7 +1,7 @@
 {
   "$schema" : "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties" : false,
-  "description" : "Copy voice memos to a folder, with transcripts if asked. Asks the person at the Mac first.",
+  "description" : "Copy voice memos to a folder, with transcripts if asked. Requires approval.",
   "properties" : {
     "all" : {
       "description" : "Export every recording.",

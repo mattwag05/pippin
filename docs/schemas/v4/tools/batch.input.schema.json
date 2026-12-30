@@ -1,8 +1,31 @@
 {
   "$schema" : "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties" : false,
-  "description" : "Run several pippin commands at once, each with its own answer. Only commands that are also tools, with the command line's flags; no batch or job run.",
+  "description" : "Use calls for 1 to 100 ordered tools with individual results and separate decisions for sensitive changes. Local clients can instead use parallel command entries.",
   "properties" : {
+    "calls" : {
+      "description" : "Use calls alone. All other top-level options apply only to entries.",
+      "items" : {
+        "additionalProperties" : false,
+        "properties" : {
+          "arguments" : {
+            "type" : "object"
+          },
+          "tool" : {
+            "description" : "Granted tool",
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "tool",
+          "arguments"
+        ],
+        "type" : "object"
+      },
+      "maxItems" : 100,
+      "minItems" : 1,
+      "type" : "array"
+    },
     "concurrency" : {
       "default" : 4,
       "description" : "Maximum concurrent sub-commands (default: 4).",
@@ -45,9 +68,6 @@
       "type" : "string"
     }
   },
-  "required" : [
-    "entries"
-  ],
   "title" : "batch: arguments",
   "type" : "object"
 }

@@ -22,7 +22,7 @@ One row per page. Each fact has one home; the other pages link to it.
 | Doc | What it covers |
 | --- | --- |
 | [contract.md](contract.md) | The wire format: envelope, ids, times, exit codes, semver, deprecation. |
-| [safety-model.md](safety-model.md) | Policy, the owner's dialog, tokens, limits, log, undo, untrusted text, and the test behind each claim. |
+| [safety-model.md](safety-model.md) | Policy, the owner's approval card, tokens, limits, log, undo, untrusted text, and the test behind each claim. |
 | [schemas/](schemas/v4) | JSON schemas for the envelope and each tool. Generated, except the envelope. |
 
 ## Working on Pippin

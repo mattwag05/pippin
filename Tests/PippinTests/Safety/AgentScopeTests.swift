@@ -119,6 +119,34 @@ final class AgentScopeTests: XCTestCase {
         XCTAssertTrue(ScopedEventStore.make(.nothing) is ScopedEventStore)
     }
 
+    // Rejects broader child scope or an unlisted output folder on any of these five tools.
+    func testScopedMailAndAgendaTools() throws {
+        let caller = CallerIdentity.agent("synthetic", scope: limited)
+        for name in ["mail_attachments", "mail_triage", "mail_extract", "mail_sanitize", "calendar_agenda"] {
+            let tool = try safetyTool(name)
+            let scope = try XCTUnwrap(AgentScope.current(caller.childEnvironment))
+            XCTAssertTrue(scope.limits(app: MCPDispatcher.app(of: tool)))
+            XCTAssertNil(tool.inputSchema["properties"]?["provider"])
+            if name == "calendar_agenda" {
+                XCTAssertTrue(scope.allows(calendarTitle: "Home", id: "c", isReminders: false))
+                XCTAssertFalse(scope.allows(calendarTitle: "Work", id: "d", isReminders: false))
+            } else if name == "mail_triage" {
+                XCTAssertNoThrow(try MailBridge.requireScoped(account: "Work", mailboxes: ["INBOX"], scope: scope))
+                XCTAssertThrowsError(try MailBridge.requireScoped(account: "Work", mailboxes: ["Sent"], scope: scope))
+            } else {
+                let args = JSONValue.object(["messageId": .string("Work||Sent||12")])
+                let argv = try tool.buildArgs(args)
+                XCTAssertTrue(argv.contains("Work||Sent||12"))
+                XCTAssertFalse(scope.allowsMessage("Work||Sent||12"))
+                XCTAssertFalse(scope.allowsMessage("Other||INBOX||12"))
+                XCTAssertTrue(scope.allowsMessage("Work||INBOX||12"))
+            }
+            if name == "mail_attachments" {
+                XCTAssertThrowsError(try AgentFileAccess.checkSave("/tmp/fictional", caller: caller.id, config: .init()))
+            }
+        }
+    }
+
     // MARK: Tools
 
     func testAnAgentSeesOnlyTheReadToolsItWasGiven() {

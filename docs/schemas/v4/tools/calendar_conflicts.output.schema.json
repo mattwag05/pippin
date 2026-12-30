@@ -67,6 +67,9 @@
             "isAllDay" : {
               "type" : "boolean"
             },
+            "isLocal" : {
+              "type" : "boolean"
+            },
             "isRecurring" : {
               "type" : "boolean"
             },

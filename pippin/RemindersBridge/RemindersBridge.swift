@@ -464,6 +464,7 @@ public final class RemindersBridge: @unchecked Sendable {
             lastModifiedDate: lastModifiedDate,
             alerts: nonEmpty(r.alarms?.filter { $0.structuredLocation == nil }.map(ReminderFields.formatAlarm)),
             recurrence: r.recurrenceRules?.first.map(ReminderFields.formatRecurrence),
+            isRecurring: r.hasRecurrenceRules || r.recurrenceRules?.isEmpty == false,
             timeZone: r.timeZone?.identifier,
             location: r.alarms?.lazy.compactMap(mapLocation).first
         )

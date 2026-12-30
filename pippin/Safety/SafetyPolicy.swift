@@ -9,6 +9,12 @@ enum SafetyPaths {
     private static let testRoot: String? = NSClassFromString("XCTestCase") == nil
         ? nil : NSTemporaryDirectory() + "pippin-safety-tests-\(ProcessInfo.processInfo.processIdentifier)"
 
+    static func approvalsPath() -> String {
+        if let override = ProcessInfo.processInfo.environment["PIPPIN_APPROVALS"], !override.isEmpty { return override }
+        if let testRoot { return testRoot + "/approvals.json" }
+        return NSHomeDirectory() + "/.config/pippin/approvals.json"
+    }
+
     static func policyPath() -> String {
         if let override = ProcessInfo.processInfo.environment["PIPPIN_POLICY"], !override.isEmpty { return override }
         if let testRoot { return testRoot + "/policy.json" }
@@ -27,7 +33,7 @@ enum SafetyPaths {
 struct SafetyPolicy: Equatable {
     enum Rule: String, Codable {
         case allow, deny, confirm
-        /// The owner must allow each call in a dialog on this Mac.
+        /// The owner must allow each call through an approval form.
         case approve
 
         /// How much each rule asks for; a floor never lowers one.
@@ -68,13 +74,7 @@ struct SafetyPolicy: Equatable {
         return sendTools.contains(tool.name) || isDelete(tool.name) ? .confirm : .allow
     }
 
-    static func defaultLimit(for toolName: String) -> Limit? {
-        if sendTools.contains(toolName) { return Limit(max: 10, perSeconds: 3600) }
-        if isDelete(toolName) { return Limit(max: 30, perSeconds: 3600) }
-        // One move can be undone. A loop of them is a bulk move nobody allowed.
-        if toolName == "mail_move" { return Limit(max: 60, perSeconds: 3600) }
-        return nil
-    }
+    static func defaultLimit(for _: String) -> Limit? { nil }
 
     /// The most specific key that matches: exact name, then the longest
     /// `prefix*`, then `*`.
@@ -100,8 +100,8 @@ struct SafetyPolicy: Equatable {
 
     private func fileRule(for tool: MCPTool) -> (rule: Rule, source: String) {
         guard let match = Self.bestMatch(rules, tool.name) else { return (Self.defaultRule(for: tool), "default") }
-        // A read has nothing to confirm; only `deny` restricts it.
-        if tool.effect == .readOnly, match.value != .deny { return (.allow, match.key) }
+        // A read has nothing to confirm; approve still asks for consent.
+        if tool.effect == .readOnly, match.value == .confirm { return (.allow, match.key) }
         return (match.value, match.key)
     }
 
@@ -164,13 +164,15 @@ enum SafetyError: LocalizedError, RemediableError {
     case confirmTokenReused
     case confirmTokenExpired
     case confirmTokenMismatch
-    case approvalPending(tool: String, action: String)
+    case batchRefused([JSONValue])
+    case approvalStateInvalid, approvalNotConfirmed, duplicateBatch
     case approvalDenied(tool: String)
     case approvalTimedOut(tool: String)
     case approvalUnavailable(tool: String, reason: String)
     case approvalBusy(retryAfter: Int)
     case approvalPaused(retryAfter: Int)
     case approvalTargetChanged(tool: String)
+    case invalidAgentRates
     case accessRevoked
     case rateLimited(tool: String, limit: SafetyPolicy.Limit, retryAfter: Int)
     case tooManyAtOnce(limit: Int)
@@ -193,13 +195,16 @@ enum SafetyError: LocalizedError, RemediableError {
         case .confirmTokenReused: return "confirm_token_reused"
         case .confirmTokenExpired: return "confirm_token_expired"
         case .confirmTokenMismatch: return "confirm_token_mismatch"
-        case .approvalPending: return "approval_pending"
+        case .batchRefused: return "batch_refused"
+        case .approvalStateInvalid, .duplicateBatch: return "approval_state_invalid"
+        case .approvalNotConfirmed: return "approval_not_confirmed"
         case .approvalDenied: return "approval_denied"
         case .approvalTimedOut: return "approval_timed_out"
         case .approvalUnavailable: return "approval_unavailable"
         case .approvalBusy: return "approval_busy"
         case .approvalPaused: return "approval_paused"
         case .approvalTargetChanged: return "approval_target_changed"
+        case .invalidAgentRates: return "invalid_agent_rates"
         case .accessRevoked: return "access_revoked"
         case .rateLimited, .tooManyAtOnce: return "rate_limited"
         case .auditLogUnavailable: return "audit_log_unavailable"
@@ -216,6 +221,7 @@ enum SafetyError: LocalizedError, RemediableError {
 
     var nextStep: NextStep {
         switch self {
+        case .invalidAgentRates: return .human("Correct PIPPIN_AGENT_RATES on the server and restart it.")
         case let .invalidPolicy(path, _):
             return .human("Fix the JSON in \(path), or move that file aside to run on the built-in policy.")
         case .confirmationRequired:
@@ -225,11 +231,7 @@ enum SafetyError: LocalizedError, RemediableError {
         case let .rateLimited(_, _, retryAfter), let .approvalBusy(retryAfter), let .approvalPaused(retryAfter):
             return .retry(after: retryAfter)
         case .tooManyAtOnce: return .retry(after: 2)
-        case .approvalPending:
-            // The same call again picks up the answer; there is nothing to pass back.
-            return .retry(after: 10)
-        case .approvalTimedOut, .approvalUnavailable:
-            return .human("Ask the user to be at their Mac, unlocked, then repeat the call. Only they can allow it, in Pippin's dialog.")
+        case let .approvalUnavailable(_, reason): return .human(reason)
         case let .auditLogUnavailable(path, _):
             return .human("Make \(path) writable by this user.")
         default:
@@ -239,6 +241,8 @@ enum SafetyError: LocalizedError, RemediableError {
 
     /// Structured fields beside `message`, merged into the error envelope.
     var details: [String: JSONValue]? {
+        if case .duplicateBatch = self { return ["status": .string("duplicate")] }
+        if case let .batchRefused(rows) = self { return ["calls": .array(rows)] }
         guard case let .confirmationRequired(_, token, summary, expiresAt, preview) = self else { return nil }
         var details: [String: JSONValue] = [
             "confirmToken": .string(token), "summary": .string(summary), "expires_at": .string(expiresAt),
@@ -249,6 +253,7 @@ enum SafetyError: LocalizedError, RemediableError {
 
     var errorDescription: String? {
         switch self {
+        case .invalidAgentRates: return "Set PIPPIN_AGENT_RATES to a JSON object mapping agent names to positive integer calls per minute."
         case let .invalidPolicy(path, detail):
             return "pippin's policy file at \(path) could not be used: \(detail). Every tool that changes something is refused until it parses."
         case let .policyDenied(tool, source):
@@ -263,16 +268,18 @@ enum SafetyError: LocalizedError, RemediableError {
             return "confirmToken has expired. Call again without it to get a new one."
         case .confirmTokenMismatch:
             return "confirmToken was issued for a different tool or different arguments. Nothing was done."
-        case let .approvalPending(tool, action):
-            return "\(tool) is waiting for the user to answer Pippin's dialog on their Mac (to \(action)). Nothing was done. Repeat the same call to pick up the answer."
+        case .batchRefused: return "Supply 1 to 100 authorized calls with valid arguments. Use calls alone. Top-level dryRun, concurrency, idempotencyKey and confirmToken require entries. Nothing ran."
+        case .duplicateBatch: return "This batch answer was already consumed. Check the action log for completed writes."
+        case .approvalStateInvalid: return "This approval expired, was used or belongs to another request."
+        case .approvalNotConfirmed: return "The answer did not confirm an offered choice."
         case let .approvalDenied(tool):
             return "The user did not allow \(tool). Nothing was done. Do not ask again unless they tell you to."
         case let .approvalTimedOut(tool):
-            return "Nobody answered Pippin's dialog for \(tool), so nothing was done."
+            return "Nobody answered the approval request for \(tool), so nothing was done."
         case let .approvalUnavailable(tool, reason):
-            return "\(tool) needs the user's yes in a dialog on their Mac, and it could not be shown (\(reason)). Nothing was done."
+            return "\(tool) needs approval (\(reason)). Nothing was done."
         case let .approvalBusy(retryAfter):
-            return "Another request is waiting for the user's answer on their Mac. Nothing was done. Retry in \(retryAfter)s."
+            return "Another request is waiting. Combine related calls in a batch. Nothing was done. Retry in \(retryAfter)s."
         case let .approvalPaused(retryAfter):
             return "Several of your requests went unapproved, so Pippin will not show another for \(retryAfter)s. Nothing was done."
         case let .approvalTargetChanged(tool):

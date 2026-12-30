@@ -18,7 +18,7 @@ For the promises made to callers, read [contract.md](contract.md). For tool argu
 | [pippin/Formatting/](../pippin/Formatting) | The envelope, error codes, exit codes, field projection. |
 | [pippin/Pagination/](../pippin/Pagination) | Cursor encoding and page helpers. |
 | [pippin/Jobs/](../pippin/Jobs) | Detached jobs. |
-| [pippin/Safety/](../pippin/Safety) | The MCP safety gate: `SafetyGate` (the single chokepoint), `SafetyPolicy` (the policy file), `ProtectedAction`, `ApprovalDesk` and `MacActionApprover` (the owner's dialog), `AgentScope` and `AgentAccess` (agent limits), `UntrustedContent`, `MailRisk`, `OutsideText`, `ActionLog`, `Undo`, `CallerIdentity`. See [safety-model.md](safety-model.md). |
+| [pippin/Safety/](../pippin/Safety) | The MCP safety gate: `SafetyGate` (the single chokepoint), `SafetyPolicy` (the policy file), `ProtectedAction`, `ApprovalDesk` and `ApprovalCard` (native forms), `AgentScope` and `AgentAccess` (agent limits), `UntrustedContent`, `MailRisk`, `OutsideText`, `ActionLog`, `Undo`, `CallerIdentity`. See [safety-model.md](safety-model.md). |
 | [pippin/Scripting/](../pippin/Scripting) | `ScriptRunner` (osascript), JXA string escaping, the Automation pre-check. |
 | [Tests/PippinTests/](../Tests/PippinTests) | The test suite. |
 | [docs/schemas/v4/](schemas/v4) | Generated JSON schemas. |
@@ -138,7 +138,7 @@ A blocking framework call can be abandoned but not killed. So each in-process ca
 
 ### Command policy for `batch` and `job_run`
 
-Both tools take raw argv. [MCPCommandPolicy.check](../pippin/MCP/MCPCommandPolicy.swift) limits what that argv may be when the caller is an MCP client:
+Only `entries` and jobs take raw argv. `batch.calls` uses the gate for each item. [MCPCommandPolicy.check](../pippin/MCP/MCPCommandPolicy.swift) limits what that argv may be when the caller is an MCP client:
 
 - It must start with the command path of a registered tool (`commandPath(for:)`; `pathOverrides` covers tools whose path is not `<group> <rest-with-dashes>`).
 - `batch`, `job run` and `undo` cannot be nested.
@@ -160,7 +160,7 @@ Inside `run`, the order is:
 4. Dry run: run the tool's own preview, or answer from the gate. No token, no rate count.
 5. Idempotency: replay the stored result, or refuse a conflicting key.
 6. Rate limit, checked before a token is issued.
-7. Owner's approval: if the call is a protected action (or the rule is `approve`), read the target, open the dialog through `ApprovalDesk` / `MacActionApprover`, and wait up to 40 s for a click on Allow Once. Refuse with `approval_denied`, `approval_timed_out`, `approval_unavailable`, `approval_busy`, `approval_paused`, `approval_pending` or `approval_target_changed`. A protected call never issues a token.
+7. `ApprovalDesk` binds an in-memory form to the caller and exact request. After the answer, recheck access, policy, target and attachment hashes. `BatchCalls` keeps ordered progress and separate decisions for sensitive actions.
 8. Confirm token (only when the rule is `confirm`): issue one and return `confirmation_required`, or redeem the one presented.
 9. Record the call in the rate limiter and the idempotency store, snapshot the prior state for undo, run the child, then write the `outcome` line and the undo record.
 
@@ -344,7 +344,7 @@ All caches are best effort. A cache failure reads as a miss and the caller reads
 | Cache | File | Invalidation |
 | --- | --- | --- |
 | Mail body cache ([MailBodyCache](../pippin/MailBridge/MailBodyCache.swift)) | `~/.config/pippin/mail-cache.db` | Every read passes the message's current date. A row whose date differs is a miss and is deleted, because a compound id can name another message after Mail rebuilds its index. Read state is never served from it. |
-| Mail accounts map ([MailAccountsCache](../pippin/MailBridge/MailEnvelopeIndex.swift)) | `~/.config/pippin/mail-accounts.json` | Refreshed when empty, when `--account` names an unknown account, or (limited to once per hour, `isStale` with a one-hour TTL) when the index holds an account UUID it cannot map. A failed refresh falls back to the stale file. |
+| Mail accounts map ([MailAccountsCache](../pippin/MailBridge/MailEnvelopeIndex.swift)) | `~/.config/pippin/mail-accounts.json` | Refreshed when empty, when `--account` names an unknown account, or (limited to once every 60 minutes, `isStale` with a one-hour TTL) when the index holds an account UUID it cannot map. A failed refresh falls back to the stale file. |
 | Mail metadata store ([MailMetaStore](../pippin/MailBridge/MailMetaStore.swift)) | `~/.config/pippin/mail-meta.db` | Only fields that never change are stored. A row is trusted only when the live read agrees; a row whose date disagrees is evicted. A mailbox that was not fully filled is not used. |
 | Mail embeddings ([EmbeddingStore](../pippin/MailAIBridge/EmbeddingStore.swift)) | `~/.config/pippin/mail-embeddings.db` | Rows carry the model and `message_date`. |
 | Contact index ([ContactIndexCache](../pippin/ContactsBridge/ContactIndexCache.swift)) | `~/.config/pippin/contact-index.db` | Keyed by `CNContactStore.currentHistoryToken`. Any Contacts change changes the token, which makes the cache a miss. |
@@ -385,7 +385,7 @@ The SQLite caches open through `openCacheQueue` ([CacheDB.swift](../pippin/Cache
 | [RemoteGrantStore](../pippin/Remote/RemoteGrantStore.swift) | Approved clients in `~/.config/pippin/remote-grants.json` (mode 0600). Only SHA-256 hashes of tokens are stored. Agent tokens live beside it in `remote-agents.json`, hashes only, 90-day expiry by default. |
 | [RemoteSetup](../pippin/Remote/RemoteSetup.swift) | `pippin remote`: LaunchAgent, Tailscale Serve wiring, refuses a port that is busy or already published to the public internet, tears down a pre-3.0 Funnel. |
 
-Remote callers get the read-only tools by default; `--allow-writes` opts in for OAuth clients, and `--allow-write` per agent for agent tokens. The safety gate and the approval dialog apply either way. The setup walk-through and the full protection model are in [remote-access.md](remote-access.md).
+Remote callers get the read-only tools by default; `--allow-writes` opts in for OAuth clients, and `--allow-write` per agent for agent tokens. The safety gate and the approval rules apply either way. The setup walk-through and the full protection model are in [remote-access.md](remote-access.md).
 
 ## Test strategy
 

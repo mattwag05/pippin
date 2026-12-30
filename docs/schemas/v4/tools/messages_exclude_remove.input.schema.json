@@ -1,7 +1,7 @@
 {
   "$schema" : "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties" : false,
-  "description" : "Let agents see a hidden conversation again. Asks the person at the Mac first.",
+  "description" : "Let agents see a hidden conversation again. Requires approval.",
   "properties" : {
     "confirmToken" : {
       "description" : "From a confirmation_required error.",

@@ -13,13 +13,13 @@ Tool names are MCP tools. Without MCP, run the command of the same name.
 1. `mail_list` with `{"unread":true,"preview":200}`. The preview often saves opening each mail.
 2. `mail_show` with `{"messageIds":["<id>","<id>"]}` for the ones that matter.
 3. Tell the user about any `security_notes`.
-4. `mail_move` with `{"messageId":"<id>","to":"Archive"}` for what they want filed. Moving to Trash asks them on the Mac.
+4. `mail_move` with `{"messageId":"<id>","to":"Archive"}` for what they want filed. Moving to Trash asks in the app.
 
 ## Archive by rule
 
 1. `mail_apply_rules` with `{"account":"iCloud"}`. It returns a plan and changes nothing.
 2. Show the user the plan by sender. Look for a rule that catches real people.
-3. `mail_apply_rules` with `{"account":"iCloud","maxActions":50,"confirm":true}`. It asks them on the Mac.
+3. `mail_apply_rules` with `{"account":"iCloud","maxActions":50,"confirm":true}`. It asks in the app.
 
 `planned: 0` with a `matched` number above 0 means the mails are newer than 14 days (`minAgeDays`). It is not an error.
 
@@ -34,7 +34,7 @@ Tool names are MCP tools. Without MCP, run the command of the same name.
 1. `contacts_search` with `{"query":"Alice Smith"}`. If two people fit, ask which one.
 2. Show the user the recipient, the subject and the text.
 3. `mail_send` with `{"to":["alice@example.com"],"subject":"Friday","body":"Does 2 pm work?"}`.
-4. On `approval_pending`, tell them a dialog is open on the Mac, then make the same call again.
+4. Let the app show the approval request. Never choose an answer for the user.
 5. On `outcome_unknown`, look in Sent before anything else: `mail_search` with `{"query":"Friday","mailbox":"Sent"}`.
 
 ## Voice memo to reminders

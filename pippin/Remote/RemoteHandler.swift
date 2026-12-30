@@ -59,23 +59,39 @@ struct CallerThrottle {
     static let limit = SafetyPolicy.Limit(max: 240, perSeconds: 60)
     static let atOnce = 16
 
+    private let ceilings: [String: Int]
+
+    private let invalid: Bool
+    init(ceilings: [String: Int]? = nil, json: String = ProcessInfo.processInfo.environment["PIPPIN_AGENT_RATES"] ?? "{}") {
+        let values = try? JSONDecoder().decode([String: JSONValue].self, from: Data(json.utf8))
+        invalid = ceilings == nil && values == nil
+        self.ceilings = ceilings ?? values?.mapValues { value in guard case let .int(n) = value else { return 0 }; return Int(n) } ?? [:]
+    }
+
+    var hasInvalidRates: Bool { invalid || ceilings.values.contains { $0 <= 0 } }
+
     private var starts: [String: [Date]] = [:]
     private var running: [String: Int] = [:]
 
     /// Why this request must wait, or nil after counting it in.
-    mutating func begin(_ caller: String, tool: String?, now: Date) -> SafetyError? {
-        let cutoff = now - TimeInterval(Self.limit.perSeconds)
+    mutating func begin(_ caller: String, tool: String?, now: Date, cost: Int = 1) -> SafetyError? {
+        let maximum = caller.hasPrefix("agent:") ? ceilings[String(caller.dropFirst(6))] : nil
+        if caller.hasPrefix("agent:"), invalid || (maximum ?? 1) <= 0 { return .invalidAgentRates }
+        let limit = SafetyPolicy.Limit(max: max(1, maximum ?? Self.limit.max), perSeconds: 60)
+        let cutoff = now - TimeInterval(limit.perSeconds)
         let recent = (starts[caller] ?? []).filter { $0 > cutoff }
         starts[caller] = recent
-        guard recent.count < Self.limit.max else {
-            let wait = recent[recent.count - Self.limit.max].timeIntervalSince(cutoff)
-            return .rateLimited(tool: "This caller", limit: Self.limit, retryAfter: max(1, Int(wait.rounded(.up))))
+        let charge = max(1, cost)
+        guard charge <= limit.max else { return .rateLimited(tool: "Split the batch", limit: limit, retryAfter: 60) }
+        guard recent.count <= limit.max - charge else {
+            let wait = recent[recent.count + charge - limit.max - 1].timeIntervalSince(cutoff)
+            return .rateLimited(tool: "This caller", limit: limit, retryAfter: max(1, Int(wait.rounded(.up))))
         }
         if tool != nil {
             guard running[caller, default: 0] < Self.atOnce else { return .tooManyAtOnce(limit: Self.atOnce) }
             running[caller, default: 0] += 1
         }
-        starts[caller] = recent + [now]
+        starts[caller] = recent + Array(repeating: now, count: charge)
         return nil
     }
 
@@ -439,7 +455,9 @@ actor RemoteHandler {
             case let .success(access):
                 agent = access
                 let now = now
-                caller = RemoteCaller(identity: .agent(access.name, scope: access.scope)) {
+                var identity = CallerIdentity.agent(access.name, scope: access.scope)
+                identity.generation = RemoteGrantStore.hash(presented).sha256Hex
+                caller = RemoteCaller(identity: identity) {
                     agents.authorize(token: presented, now: now()) == .success(access)
                 }
             case let .failure(.expired(name)):
@@ -492,9 +510,13 @@ actor RemoteHandler {
             return HTTPResponse(status: 202)
         }
         let calledTool = rpc.method == "tools/call" ? rpc.params?["name"]?.stringValue ?? "" : nil
-        if let refusal = throttle.begin(callerId, tool: calledTool, now: now()) {
+        let cost = calledTool == "batch" && rpc.params?["requestState"] == nil ? rpc.params?["arguments"]?["calls"]?.arrayValue?.count ?? 1 : 1
+        if let refusal = throttle.begin(callerId, tool: calledTool, now: now(), cost: cost) {
             log("\(callerId): \(refusal.agentCode)")
             guard calledTool != nil, !rpc.isNotification else {
+                if case .invalidAgentRates = refusal {
+                    return .json(503, ["error": refusal.agentCode, "message": refusal.localizedDescription])
+                }
                 var retry: [String: String] = [:]
                 if case let .rateLimited(_, _, seconds) = refusal { retry["Retry-After"] = String(seconds) }
                 return .json(429, ["error": refusal.agentCode], headers: retry)

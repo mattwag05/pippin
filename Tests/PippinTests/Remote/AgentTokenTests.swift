@@ -86,7 +86,7 @@ final class AgentTokenTests: XCTestCase {
 
     func testGrantsAreCheckedAgainstTheRegistry() {
         XCTAssertNoThrow(try AgentTokenStore.checkGrant(apps: ["calendar", "reminders"], writeTools: ["reminders_create"]))
-        for tool in ["batch", "job_run", "undo"] {
+        for tool in ["job_run", "undo"] {
             XCTAssertThrowsError(try AgentTokenStore.checkGrant(apps: nil, writeTools: [tool])) {
                 XCTAssertEqual($0 as? AgentTokenError, .forbiddenWriteTool(tool))
             }
@@ -99,12 +99,18 @@ final class AgentTokenTests: XCTestCase {
     func testRotateReplacesAndRevokeRemoves() throws {
         let agents = store()
         let first = try agents.add(name: "agent-c", apps: ["calendar"], writeTools: [])
+        let generation = try agents.generation("agent-c")
+        try Data("[".utf8).write(to: URL(fileURLWithPath: agents.path + ".approvals"))
         let second = try agents.rotate(name: "agent-c")
+        let next = try agents.generation("agent-c")
+        XCTAssertNotEqual(generation, next)
         XCTAssertEqual(agents.authorize(token: first), .failure(.unknown))
         XCTAssertEqual(agents.authorize(token: second), .success(AgentAccess(name: "agent-c", apps: ["calendar"], writeTools: [], scope: AgentScope(apps: ["calendar"]))))
         XCTAssertEqual(try agents.revoke(name: "agent-c"), 1)
         XCTAssertEqual(agents.authorize(token: second), .failure(.unknown))
         XCTAssertThrowsError(try agents.rotate(name: "agent-c"))
+        _ = try agents.add(name: "agent-c", apps: nil, writeTools: [])
+        XCTAssertNotEqual(next, try agents.generation("agent-c"))
     }
 
     func testExpiryIsNamedNotSilent() throws {

@@ -183,6 +183,12 @@ final class CancelAndLimitTests: XCTestCase {
         }
         XCTAssertEqual(refused, 5)
 
+        // Rejects one agent's ceiling affecting the next.
+        var limited = CallerThrottle(ceilings: ["one": 1])
+        let instant = Date()
+        XCTAssertNil(limited.begin("agent:one", tool: "x", now: instant))
+        XCTAssertEqual(limited.begin("agent:one", tool: "x", now: instant)?.agentCode, "rate_limited")
+        XCTAssertNil(limited.begin("agent:two", tool: "x", now: instant))
         var throttle = CallerThrottle()
         let now = Date()
         for _ in 0 ..< CallerThrottle.limit.max {

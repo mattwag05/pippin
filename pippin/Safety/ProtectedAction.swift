@@ -120,12 +120,28 @@ enum ProtectedAction {
             facts.append(.init(label: label, value: value))
         }
         for (key, label) in identifying { add(label, target?[key]?.stringValue) }
+        if tool == "calendar_delete" || tool == "reminders_delete" {
+            if let rule = target?["recurrence"]?.stringValue, !rule.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                add("Repeats", rule)
+            } else if target?["isRecurring"]?.boolValue == true {
+                add("Repeats", "Yes")
+            } else if target?["isRecurring"]?.boolValue != false || target?["recurrence"] != nil {
+                add("Repeats", "Unknown")
+            }
+        }
         if let attendees = target?["attendees"]?.arrayValue, !attendees.isEmpty {
             add("Other people invited", "\(attendees.count)")
         }
         // A reply's recipient and subject come from the original, so they are in the preview, not the arguments.
         let details = preview?["details"]
-        if args["to"] == nil { add("To", details?["to"]?.stringValue) }
+        if args["to"] == nil {
+            add("To", details?["to"]?.stringValue)
+            for item in details?["to"]?.arrayValue ?? [] { add("To", item.stringValue) }
+        }
+        for (key, label) in [("cc", "Cc"), ("bcc", "Bcc")] where args[key] == nil {
+            add(label, details?[key]?.stringValue)
+            for item in details?[key]?.arrayValue ?? [] { add(label, item.stringValue) }
+        }
         if args["subject"] == nil { add("Subject", details?["subject"]?.stringValue) }
         if args["from"] == nil { add("From account", details?["fromAccount"]?.stringValue) }
         add("Email from", details?["sender"]?.stringValue)
@@ -137,7 +153,7 @@ enum ProtectedAction {
                 + dict.keys.filter { !order.contains($0) && !hiddenArguments.contains($0) }.sorted()
             for key in keys {
                 let values: [String] = switch dict[key] {
-                case let .array(items)?: items.compactMap(\.stringValue)
+                case let .array(items)?: items.map { $0.stringValue ?? ArgRedactor.canonicalJSON($0) }
                 case let .string(text)?: [text]
                 case let value?: [ArgRedactor.canonicalJSON(value)]
                 case nil: []
@@ -166,7 +182,8 @@ enum ProtectedAction {
     }
 
     static func attached(_ args: JSONValue) -> [String] {
-        (args["attach"]?.arrayValue ?? []).compactMap(\.stringValue)
+        if let path = args["attach"]?.stringValue { return [path] }
+        return (args["attach"]?.arrayValue ?? []).compactMap(\.stringValue)
     }
 
     static func fileHashes(_ paths: [String]) -> [String] {

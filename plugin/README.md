@@ -14,7 +14,7 @@ This plugin connects an AI agent to Pippin, a local macOS tool that reads and wr
 - The plugin and the server make no network calls by default. Pippin's AI features (`calendar_smart_create`, `memos_summarize`, `mail_triage` and a few more) use a model on your Mac. An agent cannot pick another one. Its text goes to a remote provider only if you set one up and list it under `ai.allowForAgents` in Pippin's config.
 - Remote access is off unless you run `pippin remote setup`, and then it is published only inside your own tailnet, never to the internet.
 - Your agent host decides where tool results go. If the host is a cloud model, the mail, events, notes or messages the agent reads are sent to that model, so connect only agents you trust with that data.
-- Sends, deletes, contact changes and a few other actions wait for your click on **Allow Once** in a dialog on the Mac. Other changes run and are logged, and most edits can be undone. Text messages are only drafted. See [docs/safety-model.md](../docs/safety-model.md).
+- Protected actions use native forms or matching saved approvals. See [the safety model](../docs/safety-model.md).
 - Pippin marks text that other people wrote, so the agent can treat it as data, and warns about mail that looks like a scam. The warnings miss some.
 
 ## Install

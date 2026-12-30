@@ -91,7 +91,7 @@ final class AgentTokenStore: @unchecked Sendable {
     static let tokenPrefix = "pip_ag_"
     static let defaultLifetimeDays = 90
     /// Tools that run other commands: granting one by name would grant everything.
-    static let neverGrantable: Set<String> = ["batch", "job_run", "undo"]
+    static let neverGrantable: Set<String> = ["job_run", "undo"]
 
     let path: String
 
@@ -164,7 +164,15 @@ final class AgentTokenStore: @unchecked Sendable {
             agents[index].expiresAt = now + TimeInterval(lifetimeDays) * 86400
             dirty = true
         }
+        try? removeApprovals([name])
         return token
+    }
+
+    func generation(_ name: String) throws -> String {
+        try locked { agents, _ in
+            guard let agent = agents.first(where: { $0.name == name && $0.expiresAt > Date() }) else { throw AgentTokenError.notFound(name) }
+            return agent.tokenHash.sha256Hex
+        }
     }
 
     /// Changes what an agent may reach, keeping its token. Applies from its next request.
@@ -179,12 +187,15 @@ final class AgentTokenStore: @unchecked Sendable {
     /// Revoke one agent by name, or every agent when `name` is nil. Returns how many went.
     @discardableResult
     func revoke(name: String?) throws -> Int {
-        try locked { agents, dirty in
+        let removed = try locked { agents, dirty in
             let before = agents.count
+            let names = agents.filter { name == nil || $0.name == name }.map(\.name)
             agents.removeAll { name == nil || $0.name == name }
             dirty = agents.count != before
-            return before - agents.count
+            return names
         }
+        try? removeApprovals(removed)
+        return removed.count
     }
 
     /// The agent behind a presented token. Expired tokens are kept on file (so
@@ -206,6 +217,13 @@ final class AgentTokenStore: @unchecked Sendable {
             ))
         }
         return outcome ?? .failure(.unknown)
+    }
+
+    private func removeApprovals(_ names: [String]) throws {
+        let store = StandingApprovals(path: path == Self.defaultPath ? SafetyPaths.approvalsPath() : path + ".approvals")
+        guard FileManager.default.fileExists(atPath: store.path) else { return }
+        let ids = Set(names.map { "agent:" + $0 })
+        try store.update { rows in rows.removeAll { ids.contains($0.caller) } }
     }
 
     // MARK: File

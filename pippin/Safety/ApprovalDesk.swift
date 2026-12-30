@@ -17,148 +17,186 @@ struct ActionApprovalRequest: Sendable, Equatable {
     let body: String?
 }
 
-/// The owner's answer to an action dialog.
+/// The owner's answer to an approval request.
 enum ActionDecision: Sendable, Equatable {
     case approved
     case denied
-    /// Nobody answered before the dialog gave up.
+    /// Nobody answered before the form gave up.
     case timedOut
-    /// The dialog could not be shown, so nobody was asked.
+    /// The form could not be shown, so nobody was asked.
     case unavailable(String)
 }
 
-/// Shows one dialog and returns the answer. Cancelling the task takes the dialog down.
-typealias ActionApprover = @Sendable (ActionApprovalRequest) async -> ActionDecision
+struct InputRequired: Error {
+    let result: JSONValue
+}
 
-/// Holds approvals between the dialog and the call that uses them.
-///
-/// An approval exists only here, in the server's memory, and only the approver
-/// closure can create one. A caller gets no code, id or token for it: it can
-/// only repeat the same call, and the desk matches caller and exact arguments
-/// itself. An approval works once, for five minutes.
+struct ApprovalContext: Sendable {
+    let key: String
+    var authorized: @Sendable () -> Bool = { true }
+    var forms = false
+    var pipe: FormPipe?
+    var answer: ApprovalDesk.Answer?
+    static func supports(_ capabilities: JSONValue?) -> Bool {
+        guard case let .object(e)? = capabilities?["elicitation"] else { return false }
+        if case .object? = e["form"] { return true }
+        return e.isEmpty
+    }
+
+    static func key(_ tool: String, _ args: JSONValue?) -> String {
+        (tool + "\n" + ArgRedactor.canonicalJSON(args ?? .object([:]))).sha256Hex
+    }
+}
+
+actor FormPipe {
+    private var pending: [String: JSONValue] = [:]
+    private var closed = false
+
+    func receive(_ response: JSONValue) {
+        guard let id = response["id"]?.stringValue, pending[id] == .null else { return }
+        pending[id] = response["error"] == nil ? response["result"] ?? .object([:]) : .object([:])
+    }
+
+    func close() { closed = true }
+
+    func ask(_ form: JSONValue) async throws -> JSONValue {
+        let id = UUID().uuidString
+        pending[id] = .null
+        defer { pending[id] = nil }
+        try MCPStdioWriter.send(JSONValue.object(["jsonrpc": .string("2.0"), "id": .string(id), "method": .string("elicitation/create"), "params": form]))
+        let deadline = ContinuousClock.now + .seconds(170)
+        while !closed, ContinuousClock.now < deadline {
+            if let reply = pending[id], reply != .null { return reply }
+            try await Task.sleep(for: .milliseconds(30))
+        }
+        return .object(["action": .string("cancel")])
+    }
+}
+
 actor ApprovalDesk {
-    enum Answer: Sendable, Equatable {
-        case approved
-        case denied
-        case timedOut
-        case unavailable(String)
-        /// The call itself was cancelled while the dialog was open.
-        case cancelled
-        /// The dialog is still open; ask again with the same call.
-        case pending
-        /// Another caller's dialog is open, or this caller already has one.
-        case busy(retryAfter: Int)
-        /// Too many of this caller's requests went unapproved.
-        case paused(retryAfter: Int)
+    struct Answer: Sendable {
+        let fingerprint: String
+        let always: Bool
+        var stage: Int = 0
     }
 
-    struct Key: Hashable, Sendable {
+    private struct Card {
+        let tool: String
         let caller: String
-        let hash: String
+        let key: String
+        let authorized: @Sendable () -> Bool
+        let issued: Date
+        let fingerprint: String
+        let offersAlways: Bool
+        let path: String?
+        let stage: Int
     }
 
-    static let approvalLifetime: TimeInterval = 300
-    /// After a no, the same call is answered from memory for this long.
-    static let refusalMemory: TimeInterval = 60
-    /// This many unapproved requests in `pauseWindow` stop further dialogs
-    /// from that caller, so nobody can be worn down into clicking Allow.
-    static let refusalsBeforePause = 3
-    static let pauseWindow: TimeInterval = 600
-
-    private enum Entry {
-        case open(Task<Void, Never>)
-        case decided(ActionDecision, at: Date)
-    }
-
-    private let approve: ActionApprover
-    private let now: @Sendable () -> Date
-    private var entries: [Key: Entry] = [:]
+    private var spent: [String: (caller: String, key: String)] = [:]
+    private var cards: [String: Card] = [:]
+    private var denied: [String: Date] = [:]
     private var refusals: [String: [Date]] = [:]
+    private let now: @Sendable () -> Date
+    private let directory: String
+    private let mock: (@Sendable (ActionApprovalRequest) async -> ActionDecision)?
 
-    init(approve: @escaping ActionApprover, now: @escaping @Sendable () -> Date = { Date() }) {
-        self.approve = approve
+    init(directory: String, mock: (@Sendable (ActionApprovalRequest) async -> ActionDecision)?, now: @escaping @Sendable () -> Date) {
+        self.directory = directory
+        self.mock = mock
         self.now = now
     }
 
-    /// Ask the owner, or pick up an answer already given to this exact call.
-    /// Waits up to `wait` seconds of real time for the dialog.
-    func ask(_ request: ActionApprovalRequest, hash: String, wait: TimeInterval) async -> Answer {
-        let key = Key(caller: request.caller.id, hash: hash)
-        purge()
-        if let answer = take(key) { return answer }
-        if entries[key] == nil {
-            if let pause = pauseRemaining(request.caller.id) { return .paused(retryAfter: pause) }
-            // One dialog at a time on this Mac, whoever asks.
-            guard !entries.values.contains(where: { if case .open = $0 { true } else { false } }) else {
-                return .busy(retryAfter: 15)
+    private func expire(_ state: String) {
+        if let card = cards[state] {
+            let log = ActionLog(path: (directory as NSString).deletingLastPathComponent + "/actions.jsonl")
+            try? log.append(ActionLogLine(ts: ISO8601DateFormatter().string(from: now()), id: String(UUID().uuidString.prefix(16)), phase: "outcome", tool: card.tool, rule: "approve", outcome: "refused", errorCode: "approval_timed_out", caller: card.caller, approval: "expired"))
+        }
+        discard(state)
+        spent[state] = nil
+    }
+
+    private func discard(_ state: String) {
+        if let path = cards.removeValue(forKey: state)?.path { try? FileManager.default.removeItem(atPath: path) }
+    }
+
+    func consume(_ state: String?, _ response: JSONValue?, caller: String, tool: String, key: String) throws -> Answer {
+        if let state, let duplicate = spent[state], duplicate.caller == caller, duplicate.key == key {
+            throw SafetyError.duplicateBatch
+        }
+        guard let state, let card = cards[state], card.caller == caller else { throw SafetyError.approvalStateInvalid }
+        discard(state)
+        let age = now().timeIntervalSince(card.issued)
+        guard age >= 0, age < 300, card.key == key else { throw SafetyError.approvalStateInvalid }
+        guard card.authorized() else { throw SafetyError.accessRevoked }
+        let action = response?["action"]?.stringValue
+        let choice = response?["content"]?["decision"]?.stringValue
+        if action == "cancel" { throw SafetyError.approvalTimedOut(tool: tool) }
+        if action == "decline" || (action == "accept" && choice == "deny") {
+            refused(caller, key)
+            throw SafetyError.approvalDenied(tool: tool)
+        }
+        guard action == "accept", age >= 1, choice == "allow_once" || (choice == "allow_always" && card.offersAlways)
+        else { throw SafetyError.approvalNotConfirmed }
+        if tool == "batch" { spent[state] = (caller, key) }
+        return Answer(fingerprint: card.fingerprint, always: choice == "allow_always", stage: card.stage)
+    }
+
+    private func refused(_ caller: String, _ key: String) {
+        denied[caller + key] = now()
+        refusals[caller, default: []].append(now())
+    }
+
+    func ask(_ request: ActionApprovalRequest, fingerprint: String, context: ApprovalContext, offersAlways: Bool = false, stage: Int = 0, list: [String]? = nil) async throws -> Answer {
+        let caller = request.caller.id
+        let tool = request.tool
+        if let answer = context.answer, answer.stage == stage {
+            guard answer.fingerprint == fingerprint else { throw SafetyError.approvalTargetChanged(tool: tool) }
+            return answer
+        }
+        guard mock != nil || context.forms || context.pipe != nil else {
+            if tool == "batch" || caller.hasPrefix("oauth:") || MCPToolRegistry.tool(named: tool)?.effect == .readOnly {
+                throw SafetyError.approvalUnavailable(tool: tool, reason: "Use a client that supports approval forms.")
             }
-            let approve = approve
-            entries[key] = .open(Task { [weak self] in
-                let decision = await approve(request)
-                await self?.decided(key, decision)
-            })
+            let name = caller.hasPrefix("agent:") ? String(caller.dropFirst(6)) : caller
+            throw SafetyError.approvalUnavailable(tool: tool, reason: "Use a client with forms or review the exact action in Terminal with pippin approvals allow \(tool) --for \(name) --arguments <JSON>.")
         }
-        let deadline = ContinuousClock.now + .seconds(wait)
-        while ContinuousClock.now < deadline {
-            do {
-                try await Task.sleep(for: .milliseconds(50))
-            } catch {
-                // The caller gave up on this call: take the dialog down, so a
-                // later click cannot allow something nobody is waiting for.
-                withdraw(key)
-                return .cancelled
+        let date = now()
+        denied = denied.filter { date.timeIntervalSince($0.value) < 60 }
+        if denied[caller + context.key] != nil { throw SafetyError.approvalDenied(tool: tool) }
+        let recent = (refusals[caller] ?? []).filter { date.timeIntervalSince($0) < 600 }
+        refusals[caller] = recent
+        if recent.count >= 3 { throw SafetyError.approvalPaused(retryAfter: max(1, Int(600 - date.timeIntervalSince(recent[0])))) }
+        for (id, card) in cards {
+            if date.timeIntervalSince(card.issued) >= 300 { expire(id) }
+            else if card.caller == caller {
+                if date.timeIntervalSince(card.issued) < 60 { throw SafetyError.approvalBusy(retryAfter: 15) }
+                discard(id)
             }
-            if let answer = take(key) { return answer }
         }
-        return .pending
-    }
-
-    private func withdraw(_ key: Key) {
-        if case let .open(task)? = entries[key] { task.cancel() }
-        entries[key] = nil
-    }
-
-    /// The stored answer for `key`. An approval is spent by being read.
-    private func take(_ key: Key) -> Answer? {
-        guard case let .decided(decision, _)? = entries[key] else { return nil }
-        switch decision {
-        case .approved:
-            entries[key] = nil
-            return .approved
-        case .denied: return .denied
-        case .timedOut: return .timedOut
-        case let .unavailable(reason):
-            // Nobody was asked, so the next call may try again at once.
-            entries[key] = nil
-            return .unavailable(reason)
+        if let mock {
+            switch await mock(request) {
+            case .approved: return Answer(fingerprint: fingerprint, always: false)
+            case .denied: refused(caller, context.key); throw SafetyError.approvalDenied(tool: tool)
+            case .timedOut: throw SafetyError.approvalTimedOut(tool: tool)
+            case let .unavailable(reason): throw SafetyError.approvalUnavailable(tool: tool, reason: reason)
+            }
         }
-    }
-
-    private func decided(_ key: Key, _ decision: ActionDecision) {
-        // Withdrawn while the dialog was open: the answer counts for nothing.
-        guard case .open? = entries[key] else { return }
-        entries[key] = .decided(decision, at: now())
-        if decision == .denied || decision == .timedOut {
-            refusals[key.caller, default: []].append(now())
+        let state = Data((0 ..< 32).map { _ in UInt8.random(in: 0 ... 255) }).base64EncodedString()
+            .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "=", with: "")
+        let (form, path) = try ApprovalCard.form(request, directory: directory, always: offersAlways, list: list)
+        cards[state] = Card(tool: tool, caller: caller, key: context.key, authorized: context.authorized, issued: now(), fingerprint: fingerprint, offersAlways: offersAlways, path: path, stage: stage)
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(300))
+            await self?.expire(state)
         }
-    }
-
-    private func purge() {
-        let current = now()
-        entries = entries.filter { _, entry in
-            guard case let .decided(decision, at) = entry else { return true }
-            let lifetime = decision == .approved ? Self.approvalLifetime : Self.refusalMemory
-            return current.timeIntervalSince(at) < lifetime
+        if let pipe = context.pipe {
+            defer { discard(state) }
+            let reply = try await pipe.ask(form)
+            return try consume(state, reply, caller: caller, tool: tool, key: context.key)
         }
-        refusals = refusals.compactMapValues { dates in
-            let recent = dates.filter { current.timeIntervalSince($0) < Self.pauseWindow }
-            return recent.isEmpty ? nil : recent
-        }
-    }
-
-    private func pauseRemaining(_ caller: String) -> Int? {
-        guard let dates = refusals[caller], dates.count >= Self.refusalsBeforePause else { return nil }
-        let oldest = dates[dates.count - Self.refusalsBeforePause]
-        return max(1, Int((Self.pauseWindow - now().timeIntervalSince(oldest)).rounded(.up)))
+        throw InputRequired(result: .object([
+            "resultType": .string("input_required"), "requestState": .string(state),
+            "inputRequests": .object(["approval": .object(["method": .string("elicitation/create"), "params": form])]),
+        ]))
     }
 }

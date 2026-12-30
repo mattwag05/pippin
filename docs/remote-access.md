@@ -42,7 +42,7 @@ By default remote clients get the read-only tools: they can read mail, events, r
 pippin remote setup --allow-writes
 ```
 
-Writes still go through Pippin's [safety gate](safety-model.md). Sends, replies, forwards, every delete, and the other protected actions wait for your yes in a dialog on this Mac, and `--allow-writes` does not change that: the caller gets no code or token it could send back. Rate limits, the action log and undo apply. Use `--apps` to narrow the tool groups the server offers at all.
+Protected writes still require approval. See [the safety gate](safety-model.md) for forms and Terminal rules.
 
 ## Manage it
 
@@ -65,7 +65,7 @@ The endpoint is reachable only from your tailnet. Every layer assumes the networ
 - **Standard OAuth.** Sign-in uses OAuth 2.1 with PKCE (S256), client identity from a Client ID Metadata Document fetched over HTTPS, and tokens bound to this server. Access tokens last one hour. Refresh tokens rotate on every use. Reusing an older one revokes the client; a second refresh with the token just replaced, within 30 seconds, is only refused, since a client can refresh twice at once.
 - **Nothing reusable on disk.** `~/.config/pippin/remote-grants.json` holds only SHA-256 hashes of tokens (mode 0600). `~/.config/pippin/remote-agents.json` holds only hashes of agent tokens, with each agent's name, expiry and limits.
 - **Read-only by default**, as above. `--apps` narrows the tool groups further.
-- **Per-caller limits.** One remote caller can have at most 16 calls running at once and 240 calls a minute, refused with `rate_limited`. A request with a wrong token is answered slowly, the delay grows with the number of recent wrong guesses, and a good token is answered at once. Past 32 held wrong-token requests in a minute, the server answers them 429 for 30 seconds.
+- **Per-caller limits.** One remote caller can have at most 16 calls running at once and defaults to 240 calls a minute. Set `PIPPIN_AGENT_RATES` on the server to a JSON object such as `{"research":60}` to customize the minute limit by agent. Each new batch reserves one call per item. Each approval response also counts as a request. An invalid ceiling blocks that agent, and malformed JSON blocks all agents. Remote setup carries the setting forward. Excess calls return `rate_limited`. A request with a wrong token is answered slowly, the delay grows with the number of recent wrong guesses, and a good token is answered at once. Past 32 held wrong-token requests in a minute, the server answers them 429 for 30 seconds.
 - **Request checks.** Requests addressed to another host name or sent from a web page (an `Origin` header) are refused, bodies are capped at 1 MB, and MCP headers must match the request body.
 - **Untrusted content.** Tool results that carry text written by other people are marked untrusted, as on every Pippin transport ([mcp-server.md](mcp-server.md), [safety-model.md](safety-model.md)).
 
@@ -83,7 +83,7 @@ pippin remote agent add agent-b --apps calendar,reminders --allow-write reminder
 
 Move each token into your password manager and delete the file. Pippin keeps only a hash and shows the token once (`--print-token` prints it instead of writing a file).
 
-- **One token per agent.** Each agent sees only the tool groups in `--apps` (narrowed further by the server's own `--apps`) and is read-only unless you name write tools with `--allow-write`. `batch`, `job_run` and `undo` can run other commands, so they cannot be granted. Writes still go through the [safety gate](safety-model.md): the protected ones ask you in a dialog on this Mac.
+- **One token per agent.** Grant `--allow-write batch` and each required write tool. Agents can use `calls` only. Each call still needs the applicable app and data scopes. Rotating or revoking a token invalidates its saved approvals even if cleanup fails.
 - **Limits per agent.** `--mail` (an account, or `Account/Mailbox`), `--calendar`, `--list`, `--chat` and `--read-tool` repeat to narrow what an agent can reach. They apply to `add` and to `limit`. `pippin remote agent limit <name> --mail inbox --clear chat` replaces the limits it names and clears the ones named with `--clear`. Changing limits keeps the token and applies from the next request. An agent sees no Messages conversation until you name one; clearing `--chat` hides them all again. There is no limit by Notes folder. See [safety-model.md](safety-model.md) section 8.
 - **No dialog.** `--agents-only` serves no OAuth sign-in, so nobody on the network can raise a dialog on the Mac, and OAuth tokens are refused.
 - **Expiry.** Tokens last 90 days (`--days` sets 1 to 365). An expired token gets 401 with `token expired`, and `remote.log` names the agent. `pippin remote agent rotate <name> --token-file <path>` issues a new one at once; the old one stops working.

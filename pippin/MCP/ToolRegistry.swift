@@ -57,10 +57,13 @@ struct MCPTool {
         let readOnly = effect == .readOnly
         // Every tool that is not read-only passes through `SafetyGate`, which
         // accepts confirmToken and idempotencyKey for all of them.
+        let advertised = name == "batch" ? BatchCalls.schema(inputSchema) : inputSchema
         return MCPToolDescriptor(
             name: name, description: description,
-            inputSchema: readOnly ? inputSchema : SafetyGate.withReservedArguments(inputSchema, token: asksForToken, key: takesKey),
-            annotations: .init(title: title, readOnlyHint: readOnly, destructiveHint: !readOnly)
+            inputSchema: readOnly ? inputSchema : SafetyGate.withReservedArguments(advertised, token: asksForToken, key: takesKey),
+            annotations: .init(title: title, readOnlyHint: readOnly, destructiveHint: name == "job_run" || name.hasSuffix("_delete") || name.hasSuffix("_edit") ||
+                ["mail_move", "mail_apply_rules", "batch", "undo", "messages_exclude_remove"].contains(name),
+                openWorldHint: ["mail_send", "mail_reply", "mail_forward"].contains(name))
         )
     }
 }
@@ -196,7 +199,7 @@ enum Schema {
 // MARK: - Special bindings
 
 /// Said by every tool whose call waits for the owner's yes.
-private let asksOwner = "Asks the person at the Mac first."
+private let asksOwner = "Requires approval."
 
 extension MCPProperty {
     /// `confirm` on a delete: refuses the call unless true, then passes `--force`.
@@ -372,7 +375,7 @@ enum MCPToolRegistry {
             .arg("dryRun", "--dry-run", "Report only; change nothing."),
             .expectMessageId,
         ]),
-        MCPToolSpec("mail_move", .mutating(verifyWith: "mail_list"), "Move a message to another mailbox of its account: archive, trash or file it. Trash and junk ask the person at the Mac first.", properties: [
+        MCPToolSpec("mail_move", .mutating(verifyWith: "mail_list"), "Move a message to another mailbox of its account: archive, trash or file it. Trash and junk require approval.", properties: [
             .arg("messageId", .positional, "Compound message ID from mail_list output."),
             .arg("to", "--to", "Mailbox name exactly as mail_mailboxes gives it, e.g. [Gmail]/Trash."),
             .arg("dryRun", "--dry-run", "Report only; move nothing."),
@@ -417,7 +420,7 @@ enum MCPToolRegistry {
             .arg("limit", "--limit", "Maximum messages to triage (default: 20).", as: .integer),
             .arg("noRules", "--no-rules", "Send every message to the AI, not only those no rule settles."),
         ]),
-        MCPToolSpec("mail_apply_rules", .mutating(verifyWith: "mail_list"), "Apply the user's triage rules file (move, mark) to a mailbox. Returns only the plan unless confirm is true, and then asks the person at the Mac first.", properties: [
+        MCPToolSpec("mail_apply_rules", .mutating(verifyWith: "mail_list"), "Apply the user's triage rules file (move, mark) to a mailbox. Returns only the plan unless confirm is true, then requires approval.", properties: [
             .arg("account", "--account"),
             .arg("mailbox", "--mailbox"),
             .arg("scanLimit", "--scan-limit", as: .integer),
@@ -809,7 +812,7 @@ enum MCPToolRegistry {
 
         // MARK: Batch (parallel sub-command dispatch)
 
-        MCPToolSpec("batch", .mutating(verifyWith: nil), "Run several pippin commands at once, each with its own answer. Only commands that are also tools, with the command line's flags; no batch or job run.", properties: [
+        MCPToolSpec("batch", .mutating(verifyWith: nil), "Use calls for 1 to 100 ordered tools with individual results and separate decisions for sensitive changes. Local clients can instead use parallel command entries.", properties: [
             // An array of objects, passed as one JSON string to --entries.
             .special("entries", schema: .object([
                 "type": .string("array"),

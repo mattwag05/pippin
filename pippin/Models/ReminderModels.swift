@@ -101,6 +101,7 @@ public struct ReminderItem: Codable, Sendable {
     public let lastModifiedDate: String?
     public let alerts: [String]?
     public let recurrence: String?
+    public let isRecurring: Bool?
     public let timeZone: String?
     public let location: ReminderLocation?
 
@@ -119,6 +120,7 @@ public struct ReminderItem: Codable, Sendable {
         lastModifiedDate: String? = nil,
         alerts: [String]? = nil,
         recurrence: String? = nil,
+        isRecurring: Bool? = nil,
         timeZone: String? = nil,
         location: ReminderLocation? = nil
     ) {
@@ -136,6 +138,7 @@ public struct ReminderItem: Codable, Sendable {
         self.lastModifiedDate = lastModifiedDate
         self.alerts = alerts
         self.recurrence = recurrence
+        self.isRecurring = isRecurring
         self.timeZone = timeZone
         self.location = location
     }

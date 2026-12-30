@@ -213,7 +213,8 @@ final class SafetyGateTests: XCTestCase {
         XCTAssertEqual(mode, 0o600)
     }
 
-    func testDefaultSendLimitIsTenPerHour() async {
+    func testConfiguredSendLimitIsTenPerHour() async throws {
+        try sandbox.writePolicy(#"{"limits":{"mail_send":{"max":10,"per_seconds":3600}}}"#)
         let runner = FakeRunner()
         let args = with(send, ["confirm": .bool(true)])
         for _ in 0 ..< 10 {

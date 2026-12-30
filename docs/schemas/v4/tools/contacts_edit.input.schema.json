@@ -1,7 +1,7 @@
 {
   "$schema" : "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties" : false,
-  "description" : "Edit a contact; only the fields you pass change. phone and email replace the whole list: use addPhone, removePhone, addEmail or removeEmail to change one. Asks the person at the Mac first.",
+  "description" : "Edit a contact; only the fields you pass change. phone and email replace the whole list: use addPhone, removePhone, addEmail or removeEmail to change one. Requires approval.",
   "properties" : {
     "addEmail" : {
       "description" : "Emails to add: ADDRESS or LABEL:ADDRESS (home, work).",

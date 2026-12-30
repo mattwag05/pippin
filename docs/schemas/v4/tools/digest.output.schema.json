@@ -68,6 +68,9 @@
               "isAllDay" : {
                 "type" : "boolean"
               },
+              "isLocal" : {
+                "type" : "boolean"
+              },
               "isRecurring" : {
                 "type" : "boolean"
               },
@@ -173,6 +176,9 @@
                 "type" : "string"
               },
               "isAllDay" : {
+                "type" : "boolean"
+              },
+              "isLocal" : {
                 "type" : "boolean"
               },
               "isRecurring" : {
@@ -435,6 +441,9 @@
               "isCompleted" : {
                 "type" : "boolean"
               },
+              "isRecurring" : {
+                "type" : "boolean"
+              },
               "lastModifiedDate" : {
                 "type" : "string"
               },
@@ -522,6 +531,9 @@
                 "type" : "string"
               },
               "isCompleted" : {
+                "type" : "boolean"
+              },
+              "isRecurring" : {
                 "type" : "boolean"
               },
               "lastModifiedDate" : {

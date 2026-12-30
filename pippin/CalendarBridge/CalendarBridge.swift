@@ -550,7 +550,8 @@ public final class CalendarBridge: @unchecked Sendable {
             status: statusStr,
             alerts: alerts,
             isRecurring: Self.isRecurring(event),
-            occurrenceDate: Self.isRecurring(event) ? Self.eventStart(event) : nil
+            occurrenceDate: Self.isRecurring(event) ? Self.eventStart(event) : nil,
+            isLocal: event.calendar?.source?.sourceType == .local
         )
     }
 

@@ -170,6 +170,7 @@ struct MCPToolDescriptor: Encodable {
         let title: String
         let readOnlyHint: Bool
         let destructiveHint: Bool
+        let openWorldHint: Bool
     }
 }
 

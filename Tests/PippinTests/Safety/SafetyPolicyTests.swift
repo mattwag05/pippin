@@ -38,14 +38,10 @@ final class SafetyPolicyTests: XCTestCase {
         XCTAssertEqual(try rule(policy, "mail_move"), .allow)
     }
 
-    func testDefaultLimitsCoverSendsDeletesAndMailMoves() throws {
+    // Rejects an implicit cap on any registered tool.
+    func testNoDefaultLimits() {
         let policy = SafetyPolicy()
-        XCTAssertEqual(try policy.limit(for: safetyTool("mail_send")), .init(max: 10, perSeconds: 3600))
-        XCTAssertEqual(try policy.limit(for: safetyTool("messages_send")), .init(max: 10, perSeconds: 3600))
-        XCTAssertEqual(try policy.limit(for: safetyTool("calendar_delete")), .init(max: 30, perSeconds: 3600))
-        XCTAssertEqual(try policy.limit(for: safetyTool("mail_move")), .init(max: 60, perSeconds: 3600))
-        XCTAssertNil(try policy.limit(for: safetyTool("reminders_create")))
-        XCTAssertNil(try policy.limit(for: safetyTool("mail_list")))
+        for tool in MCPToolRegistry.tools { XCTAssertNil(policy.limit(for: tool), tool.name) }
     }
 
     // MARK: - Specificity
@@ -113,7 +109,7 @@ final class SafetyPolicyTests: XCTestCase {
         XCTAssertEqual(report.source, "built-in")
         XCTAssertEqual(report.tools.count, MCPToolRegistry.tools.count)
         XCTAssertEqual(report.tools.first { $0.tool == "mail_send" }?.rule, "approve")
-        XCTAssertEqual(report.tools.first { $0.tool == "mail_send" }?.limit?.max, 10)
+        XCTAssertEqual(report.tools.first { $0.tool == "mail_send" }?.limit?.max, nil)
 
         try sandbox.writePolicy(#"{"rules": {"mail_*": "deny"}}"#)
         report = PolicyReport.make(path: sandbox.policyPath)

@@ -23,6 +23,9 @@
       "isCompleted" : {
         "type" : "boolean"
       },
+      "isRecurring" : {
+        "type" : "boolean"
+      },
       "lastModifiedDate" : {
         "type" : "string"
       },

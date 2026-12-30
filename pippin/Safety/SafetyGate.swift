@@ -68,17 +68,16 @@ struct IdempotencyStore {
 /// owner's approval, confirm tokens, rate limits, the action log, undo records and idempotency keys.
 /// `MCPDispatcher` calls `run` for any tool whose effect is not `.readOnly`.
 final class SafetyGate: @unchecked Sendable {
-    static let shared = SafetyGate(approve: MacActionApprover.live)
+    static let shared = SafetyGate()
     static let tokenLifetime: TimeInterval = 300
     static let reservedArguments = ["confirmToken", "idempotencyKey"]
 
     let policyPath: String
     let stateDir: String
-    private let now: @Sendable () -> Date
-    private let desk: ApprovalDesk
-    /// How long a call waits for the dialog before answering `approval_pending`.
-    /// Under the 60 s most MCP clients allow a call.
-    let approvalWait: TimeInterval
+    let batches = BatchCalls()
+    let now: @Sendable () -> Date
+    let desk: ApprovalDesk
+    let standing: StandingApprovals
     /// Where approved attachments wait for Mail to pick them up.
     private let outgoing: String
 
@@ -89,16 +88,16 @@ final class SafetyGate: @unchecked Sendable {
 
     init(
         policyPath: String = SafetyPaths.policyPath(), stateDir: String = SafetyPaths.stateDir(),
-        approve: @escaping ActionApprover, approvalWait: TimeInterval = 40,
-        outgoing: String = AgentFileAccess.ownFolder + "/outgoing",
+        approve: (@Sendable (ActionApprovalRequest) async -> ActionDecision)? = nil,
+        standing: StandingApprovals = StandingApprovals(), outgoing: String = AgentFileAccess.ownFolder + "/outgoing",
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.policyPath = policyPath
         self.stateDir = stateDir
         self.now = now
-        self.approvalWait = approvalWait
         self.outgoing = outgoing
-        desk = ApprovalDesk(approve: approve, now: now)
+        self.standing = standing
+        desk = ApprovalDesk(directory: stateDir + "/approvals", mock: approve, now: now)
     }
 
     var log: ActionLog { ActionLog(path: stateDir + "/actions.jsonl") }
@@ -111,6 +110,13 @@ final class SafetyGate: @unchecked Sendable {
         do { return try FileLock.hold(path, body) } catch let error as NSError where error.domain == NSPOSIXErrorDomain && error.userInfo[NSFilePathErrorKey] as? String == path {
             throw SafetyError.auditLogUnavailable(path: path, detail: error.localizedDescription)
         }
+    }
+
+    func auditApprovalFailure(caller: CallerIdentity, tool: String, error: Error) {
+        let code = agentErrorCode(for: error)
+        let safeTool = MCPToolRegistry.tool(named: tool)?.name ?? "unknown"
+        let line = ActionLogLine(ts: timestamp(now()), id: String(UUID().uuidString.prefix(16)), phase: "outcome", tool: safeTool, rule: "approve", outcome: "refused", errorCode: code, caller: caller.id, approval: Task.isCancelled ? "cancelled" : code)
+        try? log.append(line)
     }
 
     private func timestamp(_ date: Date) -> String {
@@ -155,6 +161,17 @@ final class SafetyGate: @unchecked Sendable {
         return .object(root)
     }
 
+    func countBatch(caller: CallerIdentity, policy: SafetyPolicy, tool: MCPTool) throws {
+        guard let limit = policy.limit(for: tool) else { return }
+        let key = caller.id == "local" ? tool.name : caller.id + " " + tool.name
+        try exclusively {
+            if let wait = limiter.retryAfter(tool: key, limit: limit, now: now()) {
+                throw SafetyError.rateLimited(tool: tool.name, limit: limit, retryAfter: wait)
+            }
+            try limiter.record(tool: key, limit: limit, now: now())
+        }
+    }
+
     // MARK: - Tokens
 
     private func issueToken(hash: String, caller: String) -> (token: String, expires: Date) {
@@ -169,7 +186,7 @@ final class SafetyGate: @unchecked Sendable {
 
     /// Single use: a token is spent by the first call that presents it with
     /// the right arguments in time.
-    private func redeemToken(_ token: String, hash: String, caller: String) throws {
+    private func redeemToken(_ token: String, hash: String, caller: String, checkingOnly: Bool = false) throws {
         lock.lock()
         defer { lock.unlock() }
         // Another caller's token reads as unknown, and stays good for its owner.
@@ -181,6 +198,7 @@ final class SafetyGate: @unchecked Sendable {
             throw SafetyError.confirmTokenExpired
         }
         guard issued.hash == hash else { throw SafetyError.confirmTokenMismatch }
+        if checkingOnly { return }
         tokens[token] = nil
         usedTokens.insert(token)
     }
@@ -193,16 +211,17 @@ final class SafetyGate: @unchecked Sendable {
 
     /// A read is stopped by an explicit `deny`, or by a policy file that does
     /// not parse: a typo must not reopen a tool the owner had turned off.
-    func checkRead(_ tool: MCPTool, tools: [MCPTool]) throws {
+    @discardableResult func checkRead(_ tool: MCPTool, tools: [MCPTool]) throws -> SafetyPolicy.Rule {
         let policy: SafetyPolicy
         do {
             policy = try SafetyPolicy.load(path: policyPath, tools: tools)
         } catch {
-            if Self.diagnostics.contains(tool.name) { return }
+            if Self.diagnostics.contains(tool.name) { return .allow }
             throw error
         }
         let (rule, source) = policy.rule(for: tool)
         if rule == .deny { throw SafetyError.policyDenied(tool: tool.name, source: source) }
+        return rule
     }
 
     // MARK: - Writes
@@ -227,7 +246,7 @@ final class SafetyGate: @unchecked Sendable {
         switch error {
         case SafetyError.policyDenied: return "denied"
         case SafetyError.confirmationRequired: return "confirmation_required"
-        case SafetyError.approvalPending: return "approval_pending"
+        case is InputRequired: return "input_required"
         case SafetyError.rateLimited: return "rate_limited"
         case MCPServerRuntimeError.cancelled: return "cancelled"
         default: return "refused"
@@ -251,8 +270,9 @@ final class SafetyGate: @unchecked Sendable {
     /// again after a wait for approval, since access can be revoked meanwhile.
     func run(
         tool: MCPTool, arguments: JSONValue?, tools: [MCPTool], caller: CallerIdentity = .local,
-        stillAuthorized: @Sendable () -> Bool = { true }, runArgv: ArgvRunner
+        context: ApprovalContext? = nil, preparing: Bool = false, batchID: String? = nil, reviewedTarget: String? = nil, stillAuthorized: @Sendable () -> Bool = { true }, runArgv: ArgvRunner
     ) async throws -> (text: String, isError: Bool) {
+        let context = context ?? ApprovalContext(key: ApprovalContext.key(tool.name, arguments))
         // Reserved arguments come off before the tool's own schema sees them.
         var dict: [String: JSONValue] = [:]
         if case let .object(given)? = arguments { dict = given }
@@ -280,17 +300,18 @@ final class SafetyGate: @unchecked Sendable {
         var line = ActionLogLine(
             ts: timestamp(now()), id: id, phase: "intent", tool: tool.name, args: redacted,
             rule: rule?.rule.rawValue ?? "invalid_policy", idempotencyKey: reserved["idempotencyKey"],
-            caller: caller.id
+            caller: caller.id, batch: batchID
         )
         // No intent line, no action: a write nobody can audit does not happen.
         do {
-            try log.append(line)
+            if !preparing { try log.append(line) }
         } catch {
             throw SafetyError.auditLogUnavailable(path: log.path, detail: error.localizedDescription)
         }
         line.phase = "outcome"
         line.args = nil
         func finish(_ outcome: String, code: String? = nil, undo: UndoInfo) {
+            if preparing { return }
             line.ts = timestamp(now())
             line.outcome = outcome
             line.errorCode = code
@@ -300,7 +321,8 @@ final class SafetyGate: @unchecked Sendable {
 
         // Counts and keys belong to one caller: another can neither use them up nor read them.
         let countKey = caller.id == CallerIdentity.local.id ? tool.name : "\(caller.id) \(tool.name)"
-        let idempotencyKey = reserved["idempotencyKey"].map { caller.id == CallerIdentity.local.id ? $0 : "\(caller.id)\u{1F}\($0)" }
+        let namespace = caller.id + (caller.generation.map { ":" + $0 } ?? "")
+        let idempotencyKey = reserved["idempotencyKey"].map { caller.id == CallerIdentity.local.id ? $0 : "\(namespace)\u{1F}\($0)" }
 
         // `ran`: the tool's child was started. `acting`: and not as a dry run.
         var ran = false
@@ -337,6 +359,7 @@ final class SafetyGate: @unchecked Sendable {
                 guard let previewArgv = try? tool.buildArgs(.object(previewArgs)), Self.isDryRun(previewArgv) else { return nil }
                 return previewArgv
             }
+            if preparing, gateDryRun || dryRun { throw BatchReview() }
             if gateDryRun, !dryRun {
                 if let previewArgv = nativePreview() {
                     ran = true
@@ -368,6 +391,7 @@ final class SafetyGate: @unchecked Sendable {
                 guard let text = earlier.result,
                       case var .object(envelope)? = try? JSONDecoder().decode(JSONValue.self, from: Data(text.utf8))
                 else { throw SafetyError.priorOutcomeUnknown(tool: tool.name, key: given) }
+                if preparing { throw BatchReview() }
                 envelope["replayed"] = .bool(true)
                 finish("replayed", undo: .no("a replay changes nothing"))
                 return (ArgRedactor.canonicalJSON(.object(envelope)), false)
@@ -424,26 +448,31 @@ final class SafetyGate: @unchecked Sendable {
                 )
                 let seen = ProtectedAction.fingerprint(args: argsNow, preview: shown, target: target)
                 // The approval covers this caller, these arguments and this state of the target.
-                let answer = await desk.ask(request, hash: (hash + seen).sha256Hex, wait: approvalWait)
-                line.approval = switch answer {
-                case .approved: "approved"
-                case .denied: "denied"
-                case .timedOut: "timed_out"
-                case .unavailable: "unavailable"
-                case .cancelled: "cancelled"
-                case .pending, .busy, .paused: "pending"
+                let place = StandingApprovals.place(tool: tool.name, args: argsNow, target: target)
+                let forms = context.forms || context.pipe != nil
+                func allowed() -> StandingApprovals.Rule? {
+                    standing.match(caller: caller.id, tool: tool.name, args: argsNow, key: StandingApprovals.permission(tool.name, args: argsNow, hashes: seenFiles),
+                                   place: place, preview: shown, forms: forms, now: now(), generation: caller.generation)
                 }
-                switch answer {
-                case .approved: break
-                case .denied: throw SafetyError.approvalDenied(tool: tool.name)
-                case .cancelled: throw MCPServerRuntimeError.cancelled
-                case .timedOut: throw SafetyError.approvalTimedOut(tool: tool.name)
-                case let .unavailable(reason): throw SafetyError.approvalUnavailable(tool: tool.name, reason: reason)
-                case .pending: throw SafetyError.approvalPending(tool: tool.name, action: protected)
-                case let .busy(retryAfter): throw SafetyError.approvalBusy(retryAfter: retryAfter)
-                case let .paused(retryAfter): throw SafetyError.approvalPaused(retryAfter: retryAfter)
+                let existing = context.answer == nil ? allowed() : nil
+                if preparing {
+                    let guests = target?["attendees"]
+                    let localEvent = tool.name == "calendar_delete" && target?["isLocal"]?.boolValue == true &&
+                        (guests == nil || guests?.arrayValue?.isEmpty == true) && argsNow["span"] == nil
+                    let routine = (tool.name == "reminders_delete" || localEvent) &&
+                        target?["isRecurring"]?.boolValue == false && target?["recurrence"] == nil
+                    throw BatchReview(request: existing == nil ? request : nil, fingerprint: seen, routine: routine)
                 }
-                // Time passed while the dialog was open: check again what can have changed.
+                if let reviewedTarget, seen != reviewedTarget { throw SafetyError.approvalTargetChanged(tool: tool.name) }
+                if batchID != nil, existing == nil, context.answer == nil { throw SafetyError.accessRevoked }
+                var save = false
+                if let existing {
+                    line.approval = existing.source == "card" ? "allowed_always" : "allowed_ahead"
+                } else {
+                    let answer = try await desk.ask(request, fingerprint: seen, context: context, offersAlways: place?.isEmpty == false)
+                    save = answer.always
+                    line.approval = "approved"
+                }
                 guard !Task.isCancelled else { throw MCPServerRuntimeError.cancelled }
                 guard stillAuthorized() else { throw SafetyError.accessRevoked }
                 let current = try SafetyPolicy.load(path: policyPath, tools: tools).rule(for: tool)
@@ -453,6 +482,12 @@ final class SafetyGate: @unchecked Sendable {
                 guard try await ProtectedAction.fingerprint(args: argsNow, preview: Undo.data(of: preview()), target: after) == seen else {
                     throw SafetyError.approvalTargetChanged(tool: tool.name)
                 }
+                if let existing, allowed()?.id != existing.id { throw SafetyError.accessRevoked }
+                if save, let place, !place.isEmpty {
+                    let row = StandingApprovals.Rule(caller: caller.id, tool: tool.name, place: place == "*" ? nil : place,
+                                                     source: "card", createdAt: now(), expiresAt: now() + 30 * 86400, generation: caller.generation)
+                    try standing.update { $0.append(row) }
+                }
                 if !files.isEmpty {
                     let held = try AgentFileAccess.holdForSending(files, in: outgoing)
                     guard ProtectedAction.fileHashes(held) == seenFiles else { throw SafetyError.approvalTargetChanged(tool: tool.name) }
@@ -460,6 +495,9 @@ final class SafetyGate: @unchecked Sendable {
                     sending["attach"] = .array(held.map(JSONValue.string))
                     argv = try tool.buildArgs(.object(sending))
                 }
+                if let existing { try standing.claim(existing, now: now()) }
+            } else if context.answer != nil {
+                throw SafetyError.approvalStateInvalid
             } else if rule.rule == .confirm {
                 guard let token = reserved["confirmToken"] else {
                     // Show what would happen through the tool's own preview, where it has one.
@@ -474,9 +512,12 @@ final class SafetyGate: @unchecked Sendable {
                         expiresAt: timestamp(issued.expires), preview: preview
                     )
                 }
-                try redeemToken(token, hash: hash, caller: caller.id)
+                try redeemToken(token, hash: hash, caller: caller.id, checkingOnly: preparing)
             }
 
+            guard !Task.isCancelled else { throw MCPServerRuntimeError.cancelled }
+            guard stillAuthorized() else { throw SafetyError.accessRevoked }
+            if preparing { throw BatchReview() }
             // From here the call counts and acts. A twin of it may have passed the
             // checks above in the meantime, so the last look and the count are one step.
             try exclusively {
@@ -513,6 +554,9 @@ final class SafetyGate: @unchecked Sendable {
             finish(outcome, code: code, undo: undo)
             return result
         } catch {
+            if case SafetyError.approvalDenied = error { line.approval = "denied" }
+            if case SafetyError.approvalTimedOut = error { line.approval = "timed_out" }
+            if case SafetyError.approvalUnavailable = error { line.approval = "unavailable" }
             // A child that timed out, crashed or never answered may have acted.
             let mapped = ran ? MCPServerRuntime.outcomeUnknownIfMutating(error, tool: tool, tools: tools) : error
             let unknown: Bool = {

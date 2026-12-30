@@ -24,7 +24,7 @@ enum MCPCommandPolicy {
             case .sendWithoutDraft:
                 return "`messages send` needs --draft here: MCP clients can only log a draft."
             case let .directCallRequired(command, tool):
-                return "`pippin \(command)` is gated by the safety policy (confirm, deny or a rate limit), so call the \(tool) tool directly instead of through batch or job_run."
+                return "`pippin \(command)` is gated by the safety policy (confirm, deny or a rate limit), so call the \(tool) tool directly or use batch with calls."
             }
         }
 
@@ -87,7 +87,7 @@ enum MCPCommandPolicy {
         let rule = policy.rule(for: tool).rule
         // An event other people are invited to needs the owner's yes, which only the gate can look up.
         let needsOwner = ProtectedAction.action(tool: tool.name, argv: argv) != nil || tool.name == "calendar_edit"
-        if rule == .deny || (tool.effect != .readOnly && !options.contains("--dry-run")
+        if rule == .deny || (tool.effect == .readOnly && rule == .approve) || (tool.effect != .readOnly && !options.contains("--dry-run")
             && (rule != .allow || needsOwner || policy.limit(for: tool) != nil)) {
             throw Violation.directCallRequired(command: commandPath(for: tool.name).joined(separator: " "), tool: tool.name)
         }
