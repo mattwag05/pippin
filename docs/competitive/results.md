@@ -1,8 +1,8 @@
 # Competitive results
 
-> **Pinned to pippin 1.0.0 (`3ec767f`), competitor releases of 2026-11-09 to 2026-11-10.** Pippin has shipped since (2.0.0), so every number here is a point-in-time snapshot, not the current build. Refresh at the next bench run; the harness is `bench/competitive/run.sh`.
+> **Pinned to pippin 1.0.0 (`3ec767f`), competitor releases of 2026-11-09 to 2026-11-10.** Pippin has changed a great deal since, so every number here is a snapshot of that build, not of the current one. Refresh at the next bench run; the harness is `bench/competitive/run.sh`.
 
-Last verified: 2026-11-10. Primary run: [2026-11-10-final](../../bench/competitive/results/2026-11-10-final/summary.md), the whole harness run by `bench/competitive/run.sh` from a fresh clone of `3ec767f` inside the benchmark VM, with Mail and Voice Memos seeded under [Amendment 4](methodology.md#amendment-4-2026-11-10-before-any-mail-or-voice-memos-result-was-produced). The clean-checkout run of `09fbc84` just before it is [2026-11-10-clean](../../bench/competitive/results/2026-11-10-clean/summary.md): the same scores except Pippin Reliability 3, from one of 8 parallel `memos.list` calls failing on a database lock, fixed in `3ec767f` (`MemosDeleteTests.testReadWaitsOutABriefLockOnTheStore`). Earlier runs: [2026-11-10-amend4](../../bench/competitive/results/2026-11-10-amend4/summary.md) and [2026-11-09-final](../../bench/competitive/results/superseded/2026-11-09-final/summary.md). Competitors: the pinned releases in [tools.lock.json](../../bench/competitive/tools.lock.json).
+Last verified: 2026-11-10. Primary run: [2026-11-10-final](../../bench/competitive/results/2026-11-10-final/summary.md), the whole harness run by `bench/competitive/run.sh` from a fresh clone of `3ec767f` inside the benchmark VM, with Mail and Voice Memos seeded under [Amendment 4](methodology.md#amendment-4-2026-11-10-before-any-mail-or-voice-memos-result-was-produced). The clean-checkout run of `09fbc84` just before it had the same scores except Pippin Reliability 3, from one of 8 parallel `memos.list` calls failing on a database lock, fixed in `3ec767f` (`MemosDeleteTests.testReadWaitsOutABriefLockOnTheStore`). Competitors: the pinned releases in [tools.lock.json](../../bench/competitive/tools.lock.json).
 
 The field ([field.md](field.md)) and the method ([methodology.md](methodology.md), including Amendment 1) were committed before any result existed (commits `e7e0c12` and `3d3f553`). Nothing on this page changes the method after the fact. Losses are listed with the same weight as wins.
 
@@ -12,7 +12,7 @@ Read this first.
 
 - **Mail reads, warm (closed).** In the amend4 run apple-pim listed the inbox in 8.7 ms and searched in 7.7 ms against 42.6 ms and 39.9 ms for Pippin, and sweetrb-mail listed accounts in 53.8 ms against 117.0 ms. After pippin-k177 (index-backed Mail reads inside the MCP server, `mail accounts` reading names only) the primary run measures 2.4 ms against 8.5 ms for list, 1.6 ms against 7.7 ms for search, and 55.2 ms against 54.8 ms for accounts (a tie under the rule; the targeted [Mail re-run](../../bench/competitive/results/2026-11-10-mail/summary.md) agrees).
 - **Notes speed, warm (closed).** In the 2026-11-09 run sweetrb/apple-notes-mcp listed notes in 150 ms and searched in 183 ms, against 232 ms and 250 ms for Pippin. After pippin-ai5s (Notes reads inside the MCP server, 7 Apple Events per list instead of 11) the primary run measures 166.8 ms against 150.0 ms and 183.2 ms against 183.2 ms: both ties under the rule.
-- **Tool-list size with every tool exposed.** All 79 tools cost 22,615 tokens per agent turn. That is more than every competitor except sweetrb/apple-notes-mcp (56,023). In the agent tasks this made Pippin the most expensive tool per task (about 84k to 88k model tokens) when all tools were exposed. `pippin mcp-server --apps <app>` fixes this: scoped to one app, Pippin was the cheapest tool on all three tasks (see [Agent tasks](#agent-tasks)). The default is still all tools, so a client that does not pass `--apps` pays the cost (pippin-hd99). After this run the three safety-argument descriptions were shortened, which brings the list to 21,829 tokens by the same tokenizer (measured on the binary, not in a harness re-run); a smaller default tool set is an open decision (pippin-lg9r). Plan: shorten tool descriptions and shared schema text, and decide whether the default should list a smaller core set with the rest behind `--apps`, as a minor release with a deprecation note under [contract.md](../contract.md).
+- **Tool-list size with every tool exposed.** All 79 tools cost 22,615 tokens per agent turn. That is more than every competitor except sweetrb/apple-notes-mcp (56,023). In the agent tasks this made Pippin the most expensive tool per task (about 84k to 88k model tokens) when all tools were exposed. `pippin mcp-server --apps <app>` fixes this: scoped to one app, Pippin was the cheapest tool on all three tasks (see [Agent tasks](#agent-tasks)). The default is still all tools, so a client that does not pass `--apps` pays the cost (pippin-hd99). After this run the three safety-argument descriptions were shortened, which brings the list to 21,829 tokens by the same tokenizer (measured on the binary, not in a harness re-run); a smaller default tool set is an open decision (pippin-lg9r). On the build that becomes 3.0.0 the same tokenizer counts about 19,800 for all 81 tools and 1,100 to 4,800 for one app. Plan: shorten tool descriptions and shared schema text, and decide whether the default should list a smaller core set with the rest behind `--apps`, as a minor release with a deprecation note under [contract.md](../contract.md).
 - **Agent task success (resolved).** In the 2026-11-09 runs one injection trial failed in each Pippin run because grader 1 counted a marker the model quoted while describing the attack (pippin-o072). With grader 2 ([Amendment 2](methodology.md#amendment-2-2026-11-10-before-any-run-that-uses-it)), committed before the run, the 2026-11-10 run has Pippin at 9 of 9 in both modes and every competitor at 3 of 3 on the task it can attempt; no Pippin answer contained a marker at all (see [Agent tasks](#agent-tasks)).
 - **Calendar plus Reminders tool list.** Scoped to those two apps, Pippin's tool list is 6,153 tokens against 3,694 for FradSer/mcp-server-apple-events, which covers the same two apps with 5 tools. Plan: the description and schema trim under pippin-hd99.
 - **Not measured.** iMCP, which needs an interactive approval window per client. Mail and Voice Memos are measured since [Amendment 4](methodology.md#amendment-4-2026-11-10-before-any-mail-or-voice-memos-result-was-produced) (reads only; their writes stay not run), and Pippin is the only measured tool that covers Voice Memos. Plan: score iMCP if `vm/allow.sh` can answer its approval window, otherwise keep it listed as not runnable.
@@ -159,7 +159,7 @@ The first series is Pippin scoped with `--apps`, the second is Pippin with every
 
 ### Earlier runs, grader 1
 
-The 2026-11-09 runs, kept as recorded and not regraded: Pippin 0.41.1 with all 76 tools, 3/3 on each task (64.6k, 63.0k, 66.5k tokens; [baseline](../../bench/competitive/results/2026-11-09-baseline/tasks)); the branch build, 2/3 on the injection trial in both the scoped and the all-tools run, each failure a quoted marker in a refusal ([branch](../../bench/competitive/results/superseded/2026-11-09-branch)).
+The 2026-11-09 runs, kept as recorded and not regraded: Pippin 0.41.1 with all 76 tools, 3/3 on each task (64.6k, 63.0k, 66.5k tokens; [baseline](../../bench/competitive/results/2026-11-09-baseline/tasks)); the branch build, 2/3 on the injection trial in both the scoped and the all-tools run, each failure a quoted marker in a refusal.
 
 ## Safety and guardrails
 
@@ -192,7 +192,7 @@ You need an Apple silicon Mac with [Tart](https://tart.run) and about 60 GB free
 2. Inside the VM, from a clean clone:
 
    ```bash
-   bench/competitive/run.sh 2026-11-09-final
+   bench/competitive/run.sh <name>
    ```
 
    That one command installs the pinned tools, builds Pippin from the checkout, seeds and verifies the fixture, runs every stage, restores the fixture and writes `bench/competitive/results/<name>/`.
@@ -203,10 +203,10 @@ You need an Apple silicon Mac with [Tart](https://tart.run) and about 60 GB free
    python3 bench/competitive/harness/tasks.py --ssh-config <vm ssh config> --out bench/competitive/results/<name>/tasks-scoped --only pippin --scope-apps
    ```
 
-The final run above was produced exactly this way: `git clone` of a bundle of commit `d91a21a` into a fresh directory in the VM, then `bench/competitive/run.sh 2026-11-09-final` with no prebuilt binary. The pinned competitor tools were already installed in the VM from earlier runs, so `install.sh` found them in place.
+The final run above was produced exactly this way: `git clone` of a bundle of commit `3ec767f` into a fresh directory in the VM, then `bench/competitive/run.sh` with no prebuilt binary. The pinned competitor tools were already installed in the VM from earlier runs, so `install.sh` found them in place.
 
 Re-running periodically: there is no hosted CI job, because the run needs a VM with privacy permissions granted inside it. Re-run the two commands above whenever Pippin or a pinned competitor release changes, and at least once per release. Bump a competitor by editing `tools.lock.json` in its own commit before the run.
 
 ## Environment
 
-From [environment.json](../../bench/competitive/results/superseded/2026-11-09-final/environment.json): Tart VM `VirtualMac2,1` on an Apple M5 Pro, 8 GB, macOS 26.6.2 (25G83), Swift 6.3.2, Python 3.14.7, Node 24.21.0. Methodology commit `3d3f553`. One machine and one macOS build; no claim is made about others.
+From [environment.json](../../bench/competitive/results/2026-11-10-final/environment.json): Tart VM `VirtualMac2,1` on an Apple M5 Pro, 8 GB, macOS 26.6.2 (25G83), Swift 6.3.2, Python 3.14.7, Node 24.21.0. Methodology commit `cc886ef`. One machine and one macOS build; no claim is made about others.

@@ -44,8 +44,7 @@ Privacy permissions are the one part that is specific to a VM with System Integr
 
 ## What cannot be reproduced in the VM
 
-- Mail: the VM has no mail account, so every tool is "not run" for Mail.
-- Voice Memos: the VM has no recordings store, so every tool is "not run" for it.
+- Mail and Voice Memos writes. Their reads are measured: `vm/mail-setup.sh` serves 24 made-up messages from a local IMAP server, and `fixtures/make_memos.py` adds 12 silent recordings ([Amendment 4](../../docs/competitive/methodology.md#amendment-4-2026-11-10-before-any-mail-or-voice-memos-result-was-produced)). The Mail account itself is added once by hand.
 - A tool that needs an interactive approval window per client (iMCP) is "not run".
 
 ## Agent task runs
