@@ -39,6 +39,7 @@ enum MacApprover {
     """
 
     private static func ask(_ prompt: ApprovalPrompt) -> ApprovalAnswer {
+        if let reason = DialogGuard.refusal() { return .unavailable(reason) }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
         process.arguments = ["-e", script, message(prompt)]

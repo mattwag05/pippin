@@ -4,14 +4,13 @@
   "description" : "Edit an existing calendar event. Only the fields you pass are changed.",
   "properties" : {
     "alert" : {
-      "description" : "New alerts, one per entry. Replaces every existing alert; 'none' clears them.",
+      "description" : "15m, 1h, 2d; replaces every alert; none clears them.",
       "items" : {
         "type" : "string"
       },
       "type" : "array"
     },
     "allDay" : {
-      "default" : false,
       "description" : "Convert to an all-day event.",
       "type" : "boolean"
     },
@@ -20,12 +19,11 @@
       "type" : "string"
     },
     "confirmToken" : {
-      "description" : "The confirmToken from a confirmation_required error, sent with the same arguments.",
+      "description" : "From a confirmation_required error.",
       "type" : "string"
     },
     "dryRun" : {
-      "default" : false,
-      "description" : "Report what the call would do without doing it.",
+      "description" : "Preview only: nothing changes.",
       "type" : "boolean"
     },
     "end" : {
@@ -33,36 +31,35 @@
       "type" : "string"
     },
     "id" : {
-      "description" : "Event ID from calendar_events / calendar_search.",
+      "description" : "Event id.",
       "type" : "string"
     },
     "idempotencyKey" : {
-      "description" : "A repeat of this key and arguments within 24 hours replays the first result.",
+      "description" : "Repeats within 24 hours return the first result.",
       "type" : "string"
     },
     "location" : {
-      "description" : "New location.",
+      "description" : "New location; 'none' clears it.",
       "type" : "string"
     },
     "noAllDay" : {
-      "default" : false,
       "description" : "Convert away from an all-day event.",
       "type" : "boolean"
     },
     "notes" : {
-      "description" : "New notes.",
+      "description" : "New notes; 'none' clears them.",
       "type" : "string"
     },
     "occurrence" : {
-      "description" : "For a recurring event: which occurrence, as the occurrenceDate from calendar_events (every occurrence shares one id). Required to edit or delete one unless span is 'all'.",
+      "description" : "Which date of a repeating event: its occurrenceDate. Required unless span is all.",
       "type" : "string"
     },
     "repeat" : {
-      "description" : "New repeat rule: daily, weekly, biweekly, monthly, yearly, weekdays, weekends or 'every N days|weeks|months|years'; weekly takes 'on mon,thu'; append 'until YYYY-MM-DD' or 'for N times'; 'none' stops the repeat. On an event that already repeats, needs --span all or future.",
+      "description" : "daily, weekdays, weekly on mon,thu, monthly, yearly or 'every N weeks'; may end in 'until YYYY-MM-DD' or 'for N times'; none stops it. A series needs span all or future.",
       "type" : "string"
     },
     "span" : {
-      "description" : "For a recurring event: 'this' occurrence (default), this and 'future' ones (both need occurrence), or 'all' for the whole series.",
+      "description" : "Of a repeating event: this date (default), this and future ones, or all.",
       "type" : "string"
     },
     "start" : {
@@ -74,7 +71,7 @@
       "type" : "string"
     },
     "url" : {
-      "description" : "New URL.",
+      "description" : "New URL; 'none' clears it.",
       "type" : "string"
     }
   },

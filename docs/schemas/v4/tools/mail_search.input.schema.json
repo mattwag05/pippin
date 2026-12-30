@@ -1,7 +1,7 @@
 {
   "$schema" : "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties" : false,
-  "description" : "Search messages by subject or sender. Use `from` for sender-only searches without body scanning. `body: true` performs the slower content scan; body-matched hits return a bodyPreview snippet.",
+  "description" : "Search mail by subject or sender; body true also searches the text (slower).",
   "properties" : {
     "account" : {
       "description" : "Restrict to a single account.",
@@ -16,8 +16,7 @@
       "type" : "string"
     },
     "body" : {
-      "default" : false,
-      "description" : "Search message body too (slower). Hits matched via the body include a bodyPreview snippet.",
+      "description" : "Search bodies too (slower).",
       "type" : "boolean"
     },
     "cursor" : {
@@ -25,7 +24,7 @@
       "type" : "string"
     },
     "fields" : {
-      "description" : "Comma-separated JSON field names to include (e.g. id,subject,from). Trims the payload to fewer tokens.",
+      "description" : "Only these fields, comma-separated (id,subject,from).",
       "type" : "string"
     },
     "from" : {
@@ -42,7 +41,7 @@
       "type" : "string"
     },
     "page" : {
-      "description" : "1-based page number. Ignored when cursor is set.",
+      "description" : "Page number, from 1.",
       "type" : "integer"
     },
     "pageSize" : {
@@ -50,7 +49,7 @@
       "type" : "integer"
     },
     "preview" : {
-      "description" : "Include a plain-text bodyPreview of up to N chars on every hit. Uncached hits cost one batched body fetch (slower).",
+      "description" : "Characters of each body to show (slower).",
       "type" : "integer"
     },
     "query" : {
@@ -58,8 +57,7 @@
       "type" : "string"
     },
     "semantic" : {
-      "default" : false,
-      "description" : "Use embedding-based semantic search (requires prior `mail index`).",
+      "description" : "Search by meaning (needs `pippin mail index` first).",
       "type" : "boolean"
     },
     "to" : {

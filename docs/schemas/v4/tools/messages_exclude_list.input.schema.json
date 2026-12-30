@@ -1,7 +1,7 @@
 {
   "$schema" : "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties" : false,
-  "description" : "Show the thread exclude list: conversations hidden from every messages_* read. Read-only.",
+  "description" : "List the conversations hidden from agents.",
   "properties" : {
 
   },

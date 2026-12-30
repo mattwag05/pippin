@@ -55,7 +55,7 @@ public struct OutputOptions: ParsableArguments {
                 }
             }
             return try projectedAgentJSON(
-                result.payload, fields: effectiveFields, startedAt: startedAt,
+                result.payload, fields: effectiveFields, shortId: requested == nil ? result.shortId : nil, startedAt: startedAt,
                 warnings: warnings.isEmpty ? nil : warnings, partial: result.partial, nextCursor: result.nextCursor,
                 securityNotes: result.securityNotes
             )

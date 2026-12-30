@@ -1,32 +1,34 @@
 {
   "$schema" : "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties" : false,
-  "description" : "Create a new Apple Note.",
+  "description" : "Create a note.",
   "properties" : {
+    "account" : {
+      "description" : "Account to create it in, by name.",
+      "type" : "string"
+    },
     "body" : {
-      "description" : "Note body. Plain text; newlines become formatted HTML unless html=true.",
+      "description" : "Plain text unless html is true.",
       "type" : "string"
     },
     "confirmToken" : {
-      "description" : "The confirmToken from a confirmation_required error, sent with the same arguments.",
+      "description" : "From a confirmation_required error.",
       "type" : "string"
     },
     "dryRun" : {
-      "default" : false,
-      "description" : "Report what the call would do without doing it.",
+      "description" : "Preview only: nothing changes.",
       "type" : "boolean"
     },
     "folder" : {
-      "description" : "Folder name to create the note in.",
+      "description" : "Folder: name, path (Account/Folder/Sub) or id.",
       "type" : "string"
     },
     "html" : {
-      "default" : false,
-      "description" : "Treat body as raw HTML (skip plain-text-to-HTML conversion).",
+      "description" : "body is HTML.",
       "type" : "boolean"
     },
     "idempotencyKey" : {
-      "description" : "A repeat of this key and arguments within 24 hours replays the first result.",
+      "description" : "Repeats within 24 hours return the first result.",
       "type" : "string"
     },
     "title" : {

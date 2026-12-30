@@ -1,33 +1,32 @@
 {
   "$schema" : "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties" : false,
-  "description" : "Edit an existing contact. Only the fields you pass are changed. To change one phone or email and keep the rest, use addPhone/removePhone and addEmail/removeEmail; phone and email replace the whole list. The person at the Mac is asked first, in a dialog. On approval_pending, repeat the same call.",
+  "description" : "Edit a contact; only the fields you pass change. phone and email replace the whole list: use addPhone, removePhone, addEmail or removeEmail to change one. Asks the person at the Mac first.",
   "properties" : {
     "addEmail" : {
-      "description" : "Emails to add, keeping the others. Each entry is ADDRESS or LABEL:ADDRESS (home, work, other or a custom label).",
+      "description" : "Emails to add: ADDRESS or LABEL:ADDRESS (home, work).",
       "items" : {
         "type" : "string"
       },
       "type" : "array"
     },
     "addPhone" : {
-      "description" : "Phones to add, keeping the others. Each entry is NUMBER or LABEL:NUMBER (mobile, home, work, iphone, main, other or a custom label).",
+      "description" : "Phones to add: NUMBER or LABEL:NUMBER (mobile, home, work).",
       "items" : {
         "type" : "string"
       },
       "type" : "array"
     },
     "confirmToken" : {
-      "description" : "The confirmToken from a confirmation_required error, sent with the same arguments.",
+      "description" : "From a confirmation_required error.",
       "type" : "string"
     },
     "dryRun" : {
-      "default" : false,
-      "description" : "Report what the call would do without doing it.",
+      "description" : "Preview only: nothing changes.",
       "type" : "boolean"
     },
     "email" : {
-      "description" : "Replaces EVERY email on the contact. Each entry is ADDRESS or LABEL:ADDRESS; 'none' clears them.",
+      "description" : "Replaces EVERY email. ADDRESS or LABEL:ADDRESS; none clears them.",
       "items" : {
         "type" : "string"
       },
@@ -38,11 +37,11 @@
       "type" : "string"
     },
     "idempotencyKey" : {
-      "description" : "A repeat of this key and arguments within 24 hours replays the first result.",
+      "description" : "Repeats within 24 hours return the first result.",
       "type" : "string"
     },
     "identifier" : {
-      "description" : "Contact identifier from contacts_search / contacts_show.",
+      "description" : "Contact id.",
       "type" : "string"
     },
     "jobTitle" : {
@@ -58,7 +57,7 @@
       "type" : "string"
     },
     "phone" : {
-      "description" : "Replaces EVERY phone on the contact. Each entry is NUMBER or LABEL:NUMBER; 'none' clears them.",
+      "description" : "Replaces EVERY phone. NUMBER or LABEL:NUMBER; none clears them.",
       "items" : {
         "type" : "string"
       },

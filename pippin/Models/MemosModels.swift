@@ -3,6 +3,7 @@ import GRDB
 
 extension VoiceMemo: EssentialRow {
     public static let essentialFields = ["id", "title", "durationSeconds", "createdAt", "hasTranscript"]
+    public static func shortId(_ row: [String: Any]) -> String? { uuidStart(row) }
 }
 
 public struct VoiceMemo: Codable, FetchableRecord, Sendable {
@@ -20,8 +21,9 @@ public struct VoiceMemo: Codable, FetchableRecord, Sendable {
     public var transcription: String?
     /// Whether a cached transcript exists for this memo (transcripts.db).
     public var hasTranscript: Bool
-    /// Whether the audio has been evicted to iCloud (not available locally) —
-    /// transcribe/export will fail until the recording is re-downloaded.
+    /// Whether the recording is in Voice Memos' Recently Deleted. Voice Memos
+    /// sets `ZEVICTIONDATE` on delete (pippin-nx7d), so transcribe/export will
+    /// fail until the recording is recovered in the app (pippin-32c3).
     public let isEvicted: Bool
 
     /// Custom FetchableRecord init mapping Core Data columns.

@@ -118,7 +118,7 @@ enum MCPServerRuntime {
         var signals = sigset_t()
         sigemptyset(&signals)
         posix_spawnattr_setsigmask(&attributes, &signals)
-        sigaddset(&signals, SIGTERM)
+        for signal in [SIGTERM, SIGINT, SIGHUP, SIGQUIT] { sigaddset(&signals, signal) }
         posix_spawnattr_setsigdefault(&attributes, &signals)
         flags |= POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF
         posix_spawnattr_setflags(&attributes, Int16(flags))
@@ -351,7 +351,7 @@ enum MCPStdioWriter {
     /// Write a JSON-RPC response as a single newline-terminated line. Must NOT use `print()` —
     /// stdout is reserved for JSON-RPC framing and `print` adds its own buffering.
     static func send(_ response: JSONRPCResponse) throws {
-        let encoder = JSONEncoder()
+        let encoder = MCPDispatcher.encoder()
         // One line, whole: answers come from more than one task.
         let line = try encoder.encode(response) + Data([0x0A])
         lock.lock()
@@ -372,6 +372,14 @@ enum MCPStdioWriter {
 /// for notifications). Does no stdio itself so it's trivially testable; tool
 /// calls run either in-process (`MCPTool.inProcess`) or via a child `pippin`.
 enum MCPDispatcher {
+    /// Keys in one order every time: a model's prompt cache holds only while the
+    /// tool list reads the same from one start to the next.
+    static func encoder() -> JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        return encoder
+    }
+
     static func handle(
         _ request: JSONRPCRequest,
         pippinPath: String,
@@ -448,7 +456,8 @@ enum MCPDispatcher {
         case "server/discover":
             return makeDiscoverResponse(id: id)
         case "tools/list":
-            return makeToolsListResponse(id: id, tools: exposed(tools, apps: apps, readOnly: readOnly, writeAllowlist: writeAllowlist, readAllowlist: caller.scope?.readTools))
+            let shown = exposed(tools, apps: apps, readOnly: readOnly, writeAllowlist: writeAllowlist, readAllowlist: caller.scope?.readTools)
+            return makeToolsListResponse(id: id, descriptors: safety.listed(shown, known: tools))
         case "tools/call":
             return await makeToolCallResponse(
                 id: id,
@@ -540,8 +549,7 @@ enum MCPDispatcher {
         }
     }
 
-    private static func makeToolsListResponse(id: JSONRPCID, tools: [MCPTool]) -> JSONRPCResponse {
-        let descriptors = tools.map { $0.descriptor }
+    private static func makeToolsListResponse(id: JSONRPCID, descriptors: [MCPToolDescriptor]) -> JSONRPCResponse {
         guard case var .object(value)? = encodeToJSONValue(MCPToolsListResult(tools: descriptors)) else {
             return JSONRPCResponse(
                 id: id,

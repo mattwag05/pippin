@@ -1,26 +1,25 @@
 {
   "$schema" : "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties" : false,
-  "description" : "Fork a detached pippin sub-command as a background job. Returns {id, pid, status: \"running\"} immediately; poll via job_show or block via job_wait. Use this for slow work (memos summarize, actions extract) so the caller isn't blocked. The argv must be a command that has an MCP tool of its own; batch and job run cannot be nested.",
+  "description" : "Run a slow pippin command in the background, such as memos summarize; then job_wait or job_show. Only commands that are also tools; no batch or job run.",
   "properties" : {
     "argv" : {
-      "description" : "Argv for the pippin child process (e.g. [\"memos\", \"summarize\", \"--all\"]).",
+      "description" : "The pippin command, e.g. [\"memos\", \"summarize\", \"--all\"].",
       "items" : {
         "type" : "string"
       },
       "type" : "array"
     },
     "confirmToken" : {
-      "description" : "The confirmToken from a confirmation_required error, sent with the same arguments.",
+      "description" : "From a confirmation_required error.",
       "type" : "string"
     },
     "dryRun" : {
-      "default" : false,
-      "description" : "Report what the call would do without doing it.",
+      "description" : "Preview only: nothing changes.",
       "type" : "boolean"
     },
     "idempotencyKey" : {
-      "description" : "A repeat of this key and arguments within 24 hours replays the first result.",
+      "description" : "Repeats within 24 hours return the first result.",
       "type" : "string"
     }
   },

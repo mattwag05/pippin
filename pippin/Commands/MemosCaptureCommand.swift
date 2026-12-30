@@ -7,7 +7,7 @@ public struct MemosCaptureCommand: AgentCommand, AIFlagged {
         abstract: "Transcribe a voice memo, extract action items, create Reminders."
     )
 
-    @Option(name: .long, help: "Memo UUID or prefix (default: most recent recording).")
+    @Option(name: .long, help: "Memo id (default: the newest).")
     public var memo: String?
 
     @Flag(name: .customLong("to-reminders"), help: "Required: commit action items to Reminders. Present for future --to-notes etc.")

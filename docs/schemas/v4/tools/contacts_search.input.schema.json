@@ -8,16 +8,15 @@
       "type" : "string"
     },
     "email" : {
-      "default" : false,
       "description" : "Treat the query as an email address.",
       "type" : "boolean"
     },
     "fields" : {
-      "description" : "Comma-separated fields to include (e.g. id,fullName,emails).",
+      "description" : "Only these fields, comma-separated (id,fullName,emails).",
       "type" : "string"
     },
     "page" : {
-      "description" : "1-based page number. Ignored when cursor is set.",
+      "description" : "Page number, from 1.",
       "type" : "integer"
     },
     "pageSize" : {
@@ -26,11 +25,11 @@
     },
     "phone" : {
       "default" : false,
-      "description" : "Treat the query as a phone number (digits-only match, last-10 fallback).",
+      "description" : "The query is a phone number.",
       "type" : "boolean"
     },
     "query" : {
-      "description" : "Search query (a name, an email, or a phone number).",
+      "description" : "A name, an email or a phone number.",
       "type" : "string"
     }
   },

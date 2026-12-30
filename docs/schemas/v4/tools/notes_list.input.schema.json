@@ -1,18 +1,22 @@
 {
   "$schema" : "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties" : false,
-  "description" : "List Apple Notes, defaulting to 50 most recently modified.",
+  "description" : "List notes, last changed first.",
   "properties" : {
+    "account" : {
+      "description" : "Only this account, by name.",
+      "type" : "string"
+    },
     "cursor" : {
       "description" : "Opaque next_cursor from a previous response.",
       "type" : "string"
     },
     "fields" : {
-      "description" : "Comma-separated row keys, or `all`. Default: essential fields.",
+      "description" : "Row keys, comma-separated, or `all`.",
       "type" : "string"
     },
     "folder" : {
-      "description" : "Filter by folder name.",
+      "description" : "Only this folder: name, path (Account/Folder/Sub) or id.",
       "type" : "string"
     },
     "limit" : {
@@ -21,7 +25,7 @@
       "type" : "integer"
     },
     "page" : {
-      "description" : "1-based page number. Ignored when cursor is set.",
+      "description" : "Page number, from 1.",
       "type" : "integer"
     },
     "pageSize" : {

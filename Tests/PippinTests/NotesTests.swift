@@ -268,7 +268,8 @@ final class NotesTests: XCTestCase {
         // only inside the `_folderOfNote` fallback.
         let script = NotesBridge.buildListScript(folder: nil, limit: 10)
         XCTAssertTrue(script.contains("'container'"))
-        XCTAssertEqual(script.components(separatedBy: ".container()").count - 1, 1)
+        XCTAssertEqual(script.components(separatedBy: "_notesRef.byId(noteId).container()").count - 1, 1)
+        XCTAssertFalse(script.contains("note.container()"))
     }
 
     func testBuildSearchScriptReusesMatchTestReads() {

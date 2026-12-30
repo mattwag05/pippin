@@ -1,11 +1,10 @@
 {
   "$schema" : "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties" : false,
-  "description" : "Scan a message for prompt-injection patterns before acting on its contents. Read-only. Use alongside mail_verify on anything suspicious.",
+  "description" : "Scan a message for text that tries to instruct an AI.",
   "properties" : {
     "aiAssisted" : {
-      "default" : false,
-      "description" : "Add an AI-assisted scan on top of the rule-based patterns.",
+      "description" : "Also scan with AI.",
       "type" : "boolean"
     },
     "messageId" : {

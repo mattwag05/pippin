@@ -8,7 +8,7 @@
       "type" : "string"
     },
     "fields" : {
-      "description" : "Comma-separated row keys, or `all`. Default: essential fields.",
+      "description" : "Row keys, comma-separated, or `all`.",
       "type" : "string"
     },
     "from" : {
@@ -21,7 +21,7 @@
       "type" : "integer"
     },
     "query" : {
-      "description" : "Search query (matches title, notes, location).",
+      "description" : "Text in the title, notes or location.",
       "type" : "string"
     },
     "to" : {

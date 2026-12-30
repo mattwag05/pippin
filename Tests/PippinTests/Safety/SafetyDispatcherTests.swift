@@ -135,18 +135,32 @@ final class SafetyDispatcherTests: XCTestCase {
         XCTAssertEqual(Set(ActionLog(path: sandbox.logPath).entries().map(\.tool)), Set(mutating.map(\.name)))
     }
 
-    func testToolsListAdvertisesReservedArgumentsOnMutatingToolsOnly() async throws {
-        let request = try JSONDecoder().decode(JSONRPCRequest.self, from: Data(#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#.utf8))
-        let response = await MCPDispatcher.handle(request, pippinPath: "/usr/bin/false")
-        let root = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(XCTUnwrap(response))) as? [String: Any])
-        let listed = try XCTUnwrap((root["result"] as? [String: Any])?["tools"] as? [[String: Any]])
-        for tool in MCPToolRegistry.tools {
-            let schema = try XCTUnwrap(listed.first { $0["name"] as? String == tool.name }?["inputSchema"] as? [String: Any])
-            let properties = schema["properties"] as? [String: Any] ?? [:]
-            for name in SafetyGate.reservedArguments {
-                XCTAssertEqual(properties[name] != nil, tool.effect != .readOnly, "\(tool.name).\(name)")
-            }
+    /// `tools/list` offers what the policy leaves usable: `confirmToken` only
+    /// where a token is asked for, and no tool the policy denies.
+    func testToolsListFollowsThePolicy() async throws {
+        func list(_ policy: String) async throws -> [String: [String: Any]] {
+            try sandbox.writePolicy(policy)
+            let request = try JSONDecoder().decode(JSONRPCRequest.self, from: Data(#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#.utf8))
+            let response = await MCPDispatcher.handle(request, pippinPath: "/usr/bin/false", safety: sandbox.gate())
+            let root = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(XCTUnwrap(response))) as? [String: Any])
+            let tools = try XCTUnwrap((root["result"] as? [String: Any])?["tools"] as? [[String: Any]])
+            return Dictionary(uniqueKeysWithValues: tools.map { tool in
+                (tool["name"] as? String ?? "", (tool["inputSchema"] as? [String: Any])?["properties"] as? [String: Any] ?? [:])
+            })
         }
+        let shown = try await list(#"{"rules": {"notes_edit": "confirm", "mail_send": "deny", "mail_list": "deny"}}"#)
+        XCTAssertEqual(shown.count, MCPToolRegistry.tools.count - 2)
+        XCTAssertNil(shown["mail_send"])
+        XCTAssertNil(shown["mail_list"])
+        XCTAssertNotNil(shown["notes_edit"]?["confirmToken"])
+        for tool in MCPToolRegistry.tools {
+            guard let properties = shown[tool.name] else { continue }
+            XCTAssertEqual(properties["idempotencyKey"] != nil, tool.effect != .readOnly, tool.name)
+            let asks = tool.name == "notes_edit" || SafetyPolicy.defaultRule(for: tool) == .confirm
+            XCTAssertEqual(properties["confirmToken"] != nil, asks, tool.name)
+        }
+        let broken = try await list("not json")
+        XCTAssertEqual(broken.count, MCPToolRegistry.tools.count, "a policy that cannot be read hides nothing; every call says why it fails")
     }
 
     func testNewToolsAreRegistered() throws {

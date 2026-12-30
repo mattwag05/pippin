@@ -20,6 +20,8 @@ public struct AgentResult {
     let exitCode: Int32
     /// Row keys kept when the caller did not ask for fields (pippin-w5j3).
     let defaultFields: [String]?
+    /// Shortens the ids of rows trimmed to `defaultFields`.
+    let shortId: (([String: Any]) -> String?)?
     /// Pippin's own remarks about outside text in the payload (`MailRisk`).
     let securityNotes: [SecurityNote]?
 
@@ -39,7 +41,9 @@ public struct AgentResult {
         self.partial = partial
         self.nextCursor = nextCursor
         self.exitCode = exitCode
-        defaultFields = untrimmed ? nil : (payload as? EssentialRows)?.essentialFields
+        let rows = untrimmed ? nil : payload as? EssentialRows
+        defaultFields = rows?.essentialFields
+        shortId = rows?.shortId
         self.securityNotes = securityNotes ?? MailRisk.notes(forPayload: payload)
     }
 
@@ -88,14 +92,29 @@ public struct AgentResult {
 /// answers with an array of them. Single-object answers (`show`) stay whole.
 public protocol EssentialRow {
     static var essentialFields: [String] { get }
+    /// A shorter form of the row's `id`, which every command that takes an id
+    /// also accepts; nil keeps the full one. `row` holds every field.
+    static func shortId(_ row: [String: Any]) -> String?
+}
+
+public extension EssentialRow {
+    static func shortId(_: [String: Any]) -> String? { nil }
+
+    /// The first 13 characters of a UUID: enough to stay unique, and more than
+    /// the 8 a change asks for.
+    static func uuidStart(_ row: [String: Any]) -> String? {
+        (row["id"] as? String).flatMap { UUID(uuidString: $0) == nil ? nil : String($0.prefix(13)) }
+    }
 }
 
 protocol EssentialRows {
     var essentialFields: [String] { get }
+    var shortId: ([String: Any]) -> String? { get }
 }
 
 extension Array: EssentialRows where Element: EssentialRow {
     var essentialFields: [String] { Element.essentialFields }
+    var shortId: ([String: Any]) -> String? { Element.shortId }
 }
 
 /// A command whose behavior is one call returning an `AgentResult`. `run()` is

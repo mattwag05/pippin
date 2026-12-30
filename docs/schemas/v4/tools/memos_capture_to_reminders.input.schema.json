@@ -1,19 +1,18 @@
 {
   "$schema" : "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties" : false,
-  "description" : "Transcribe a Voice Memos recording, extract action items via the configured LLM, and create Reminders. Commits by default in agent mode; pass dryRun=true to preview.",
+  "description" : "Turn the action items in a voice memo into reminders, with AI. dryRun true only shows them.",
   "properties" : {
     "confirmToken" : {
-      "description" : "The confirmToken from a confirmation_required error, sent with the same arguments.",
+      "description" : "From a confirmation_required error.",
       "type" : "string"
     },
     "dryRun" : {
-      "default" : false,
       "description" : "Preview items without creating reminders.",
       "type" : "boolean"
     },
     "idempotencyKey" : {
-      "description" : "A repeat of this key and arguments within 24 hours replays the first result.",
+      "description" : "Repeats within 24 hours return the first result.",
       "type" : "string"
     },
     "list" : {
@@ -21,7 +20,7 @@
       "type" : "string"
     },
     "memo" : {
-      "description" : "Memo UUID or prefix (default: most recent recording).",
+      "description" : "Memo id (default: the newest).",
       "type" : "string"
     }
   },

@@ -32,6 +32,42 @@ public struct ElementRef: Codable, Sendable {
     }
 }
 
+// MARK: - Snapshot Record
+
+/// What the last snapshot in a session saw: the page it was taken on and the
+/// element each `@ref` points at. `click` and `fill` check a ref against this,
+/// so a ref from an older snapshot or another page is refused instead of being
+/// applied to whatever element now holds that number.
+public struct SnapshotRecord: Codable, Sendable {
+    public struct Element: Codable, Sendable {
+        public let ref: String
+        public let role: String
+        public let name: String?
+
+        public init(ref: String, role: String, name: String? = nil) {
+            self.ref = ref
+            self.role = role
+            self.name = name
+        }
+    }
+
+    public let url: String
+    public let elements: [Element]
+
+    public init(url: String, elements: [Element]) {
+        self.url = url
+        self.elements = elements
+    }
+
+    /// Every element with a ref in `snapshot`, in tree order.
+    public static func elements(of snapshot: [ElementRef]) -> [Element] {
+        snapshot.flatMap { node -> [Element] in
+            let selfEntry = node.ref.isEmpty ? [] : [Element(ref: node.ref, role: node.role, name: node.name)]
+            return selfEntry + elements(of: node.children)
+        }
+    }
+}
+
 // MARK: - Snapshot Result
 
 public struct SnapshotResult: Codable, Sendable {
@@ -97,6 +133,7 @@ public enum BrowserBridgeError: LocalizedError, Sendable {
     case sessionNotActive // no active browser session
     case navigationFailed(String)
     case elementNotFound(String) // ref ID not found
+    case staleRef(String, String) // ref, why it cannot be trusted
     case scriptFailed(String) // node script exited non-zero or setup error
     case decodingFailed(String) // JSON parse or decode error
     case timeout // node script exceeded timeout
@@ -114,6 +151,8 @@ public enum BrowserBridgeError: LocalizedError, Sendable {
             return "Browser navigation failed: \(msg)"
         case let .elementNotFound(ref):
             return "Element not found: \(ref)"
+        case let .staleRef(ref, why):
+            return "Element reference \(ref) is stale: \(why). Take a new snapshot with 'pippin browser snapshot'."
         case let .scriptFailed(msg):
             return "Browser script failed: \(msg)"
         case let .decodingFailed(msg):
@@ -145,6 +184,7 @@ extension BrowserBridgeError: RemediableError {
         case .sessionNotActive: return "session_not_active"
         case .navigationFailed: return "navigation_failed"
         case .elementNotFound: return "element_not_found"
+        case .staleRef: return "stale_ref"
         case .scriptFailed: return "script_failed"
         case .decodingFailed: return "decoding_failed"
         case .timeout: return "timeout"
@@ -156,7 +196,7 @@ extension BrowserBridgeError: RemediableError {
         switch self {
         case .nodeNotInstalled: return .human("Install Node.js with `brew install node`.")
         case .playwrightNotInstalled: return .human("Install Playwright with `npm install -g playwright`.")
-        case .sessionNotActive, .navigationFailed, .elementNotFound, .decodingFailed, .fetchFailed: return .none
+        case .sessionNotActive, .navigationFailed, .elementNotFound, .decodingFailed, .fetchFailed, .staleRef: return .none
         case .scriptFailed: return .call(tool: "doctor", argv: ["doctor"])
         case .timeout: return .retry(after: 5)
         }

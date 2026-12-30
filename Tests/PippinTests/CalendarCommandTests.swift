@@ -147,6 +147,26 @@ final class CalendarCommandTests: XCTestCase {
         ]))
     }
 
+    func testEditAcceptsNoneForURL() throws {
+        let parsed = try CalendarCommand.Edit.parse(["some-event-id", "--url", "none"])
+        XCTAssertEqual(parsed.url, "none")
+        XCTAssertTrue(try ReminderFields.clears(XCTUnwrap(parsed.url)))
+    }
+
+    func testEditAcceptsNoneForLocationAndNotes() throws {
+        let parsed = try CalendarCommand.Edit.parse([
+            "some-event-id", "--location", "none", "--notes", "none",
+        ])
+        XCTAssertEqual(parsed.location, "none")
+        XCTAssertEqual(parsed.notes, "none")
+    }
+
+    func testCreateAcceptsNoneForURL() {
+        XCTAssertNoThrow(try CalendarCommand.Create.parse([
+            "--title", "Meeting", "--start", "2026-03-07", "--url", "none",
+        ]))
+    }
+
     // MARK: - Delete: --force required
 
     func testDeleteWithoutForceFails() {

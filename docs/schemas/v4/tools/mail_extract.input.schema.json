@@ -1,7 +1,7 @@
 {
   "$schema" : "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties" : false,
-  "description" : "Extract structured data (dates, amounts, contacts, action items) from one message using AI. Read-only.",
+  "description" : "Extract dates, amounts, contacts and action items from one message with AI.",
   "properties" : {
     "messageId" : {
       "description" : "Compound message ID from mail_list output.",

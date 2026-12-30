@@ -1,19 +1,18 @@
 {
   "$schema" : "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties" : false,
-  "description" : "Scan recent Sent mail and recently-modified Notes for commitments you made (\"I'll send you…\", \"I'll follow up…\") and emit draft reminders with a confidence score. Read-only by default; set create=true to also create the reminders in a list. Slow (per-batch AI calls): under MCP the AI pass is bounded to ~50s and returns partial results with a timedOut warning: lower limit/days or run via job_run for an exhaustive scan.",
+  "description" : "Find promises the user made in recent sent mail and notes, with AI. Slow; stops after 50 seconds with what it has.",
   "properties" : {
     "account" : {
       "description" : "Mail account to scan (default: all accounts).",
       "type" : "string"
     },
     "confirmToken" : {
-      "description" : "The confirmToken from a confirmation_required error, sent with the same arguments.",
+      "description" : "From a confirmation_required error.",
       "type" : "string"
     },
     "create" : {
-      "default" : false,
-      "description" : "Create reminders from the extracted actions (side-effecting).",
+      "description" : "Also create the reminders.",
       "type" : "boolean"
     },
     "days" : {
@@ -22,12 +21,11 @@
       "type" : "integer"
     },
     "dryRun" : {
-      "default" : false,
-      "description" : "Report what the call would do without doing it.",
+      "description" : "Preview only: nothing changes.",
       "type" : "boolean"
     },
     "idempotencyKey" : {
-      "description" : "A repeat of this key and arguments within 24 hours replays the first result.",
+      "description" : "Repeats within 24 hours return the first result.",
       "type" : "string"
     },
     "limit" : {
@@ -36,7 +34,7 @@
       "type" : "integer"
     },
     "list" : {
-      "description" : "Reminder list name to create into (used when create=true).",
+      "description" : "Reminder list for create.",
       "type" : "string"
     },
     "mail" : {
@@ -46,7 +44,7 @@
     },
     "min_confidence" : {
       "default" : 0.5,
-      "description" : "Minimum confidence (0.0-1.0) to include an action (default: 0.5).",
+      "description" : "Least confidence, 0 to 1 (default: 0.5).",
       "type" : "number"
     },
     "notes" : {

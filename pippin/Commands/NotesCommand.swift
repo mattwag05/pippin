@@ -34,8 +34,11 @@ public struct NotesCommand: ParsableCommand {
             abstract: "List notes. Defaults to 50 most recently modified."
         )
 
-        @Option(name: .long, help: "Filter by folder name.")
+        @Option(name: .long, help: "Only this folder: name, path (Account/Folder/Sub) or id.")
         public var folder: String?
+
+        @Option(name: .long, help: "Only this account, by name.")
+        public var account: String?
 
         @Option(name: .long, help: "Maximum notes to return (default: 50). Ignored when --cursor or --page-size is set.")
         public var limit: Int = 50
@@ -57,8 +60,8 @@ public struct NotesCommand: ParsableCommand {
                 return try await runPaginated()
             }
             let fields = NotesCommand.emittedFields(output)
-            let outcome = try await detachBlocking { [folder, limit] in
-                try NotesBridge.listNotes(folder: folder, limit: limit, fields: fields)
+            let outcome = try await detachBlocking { [folder, account, limit] in
+                try NotesBridge.listNotes(folder: folder, account: account, limit: limit, fields: fields)
             }
             let notes = outcome.results
             // The shared helper applies --fields projection and the structured
@@ -67,7 +70,7 @@ public struct NotesCommand: ParsableCommand {
         }
 
         private func runPaginated() async throws -> AgentResult {
-            let hash = Pagination.filterHash(["folder": folder])
+            let hash = Pagination.filterHash(["folder": folder, "account": account])
             let (offset, pageSize) = try Pagination.resolve(
                 pagination, defaultPageSize: limit, filterHash: hash
             )
@@ -79,9 +82,9 @@ public struct NotesCommand: ParsableCommand {
             // (surfaced as timedOut), not by a fixed offset ceiling.
             let fields = NotesCommand.emittedFields(output)
             let anchor = Pagination.anchor(of: pagination)
-            let outcome = try await detachBlocking { [folder] in
+            let outcome = try await detachBlocking { [folder, account] in
                 try NotesBridge.listNotes(
-                    folder: folder, limit: pageSize + 1, offset: offset, seekingAfter: anchor, fields: fields
+                    folder: folder, account: account, limit: pageSize + 1, offset: offset, seekingAfter: anchor, fields: fields
                 )
             }
             let page = try Pagination.pageFromPushdown(
@@ -128,8 +131,11 @@ public struct NotesCommand: ParsableCommand {
         @Argument(help: "Search query.")
         public var query: String
 
-        @Option(name: .long, help: "Filter by folder name.")
+        @Option(name: .long, help: "Only this folder: name, path (Account/Folder/Sub) or id.")
         public var folder: String?
+
+        @Option(name: .long, help: "Only this account, by name.")
+        public var account: String?
 
         @Option(name: .long, help: "Maximum results to return (default: 50).")
         public var limit: Int = 50
@@ -146,8 +152,8 @@ public struct NotesCommand: ParsableCommand {
 
         public mutating func execute() async throws -> AgentResult {
             let fields = NotesCommand.emittedFields(output)
-            let outcome = try await detachBlocking { [query, folder, limit] in
-                try NotesBridge.searchNotes(query: query, folder: folder, limit: limit, fields: fields)
+            let outcome = try await detachBlocking { [query, folder, account, limit] in
+                try NotesBridge.searchNotes(query: query, folder: folder, account: account, limit: limit, fields: fields)
             }
             let notes = outcome.results
             return .emit(notes, timedOut: outcome.timedOut, timedOutHint: NotesCommand.timedOutHint)
@@ -163,12 +169,15 @@ public struct NotesCommand: ParsableCommand {
             subcommands: [FoldersCreate.self]
         )
 
+        @Option(name: .long, help: "Only this account, by name.")
+        public var account: String?
+
         @OptionGroup public var output: OutputOptions
 
         public init() {}
 
         public mutating func execute() async throws -> AgentResult {
-            let outcome = try await detachBlocking { try NotesBridge.listFolders() }
+            let outcome = try await detachBlocking { [account] in try NotesBridge.listFolders(account: account) }
             let folders = outcome.results
             return .emit(folders, timedOut: outcome.timedOut, timedOutHint: NotesCommand.timedOutHint)
         }
@@ -183,10 +192,10 @@ public struct NotesCommand: ParsableCommand {
         @Argument(help: "Folder name.")
         public var name: String
 
-        @Option(name: .long, help: "Parent folder name: look and create directly inside it (default: any folder with this name counts, and a new one goes at the top level).")
+        @Option(name: .long, help: "Parent folder, by name, path (Account/Folder/Sub) or id. Default: the top level.")
         public var folder: String?
 
-        @Flag(name: .long, help: "Report whether the folder exists without creating it.")
+        @Flag(name: .long, help: "Report only; create nothing.")
         public var dryRun: Bool = false
 
         @OptionGroup public var output: OutputOptions
@@ -222,8 +231,11 @@ public struct NotesCommand: ParsableCommand {
         @Argument(help: "Note title.")
         public var title: String
 
-        @Option(name: .long, help: "Folder name to create the note in.")
+        @Option(name: .long, help: "Folder: name, path (Account/Folder/Sub) or id.")
         public var folder: String?
+
+        @Option(name: .long, help: "Account to create it in, by name.")
+        public var account: String?
 
         @Option(name: .long, help: "Note body content. Plain text; newlines are converted to formatted HTML unless --html is passed.")
         public var body: String?
@@ -236,8 +248,8 @@ public struct NotesCommand: ParsableCommand {
         public init() {}
 
         public mutating func execute() async throws -> AgentResult {
-            let result = try await detachBlocking { [title, body, folder, html] in
-                try NotesBridge.createNote(title: title, body: body, folder: folder, html: html)
+            let result = try await detachBlocking { [title, body, folder, account, html] in
+                try NotesBridge.createNote(title: title, body: body, folder: folder, account: account, html: html)
             }
             return AgentResult(result)
         }
@@ -350,6 +362,7 @@ struct NoteAgentView: Encodable {
     /// HTML body; only with `--html`.
     let body: String?
     let folder: String
+    let account: String?
     let modifiedAt: String
 
     init(note: NoteInfo, includeHTML: Bool = false) {
@@ -358,6 +371,7 @@ struct NoteAgentView: Encodable {
         plainText = note.plainText
         body = includeHTML ? note.body : nil
         folder = note.folder
+        account = note.account
         modifiedAt = note.modificationDate
     }
 }

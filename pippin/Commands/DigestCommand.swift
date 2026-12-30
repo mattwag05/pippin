@@ -11,7 +11,7 @@ public struct DigestCommand: AgentCommand {
         abstract: "Aggregated daily digest: unread mail, today's calendar, due reminders, and recent notes."
     )
 
-    @Option(name: .long, help: "Max unread messages per mail account (default: 5).")
+    @Option(name: .long, help: "Unread mails per account (default: 5).")
     public var mailLimit: Int = 5
 
     @Option(name: .long, help: "Max recent notes to include (default: 5).")

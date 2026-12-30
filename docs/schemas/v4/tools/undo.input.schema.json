@@ -1,15 +1,14 @@
 {
   "$schema" : "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties" : false,
-  "description" : "Reverse one logged action by its id from action_log, where its entry says undo.supported=true (mail move and mark, reminders complete and edit, calendar, notes and contacts edit). Refuses with undo_target_changed if the target was changed since. Sends and deletes cannot be undone.",
+  "description" : "Undo one change by its id from action_log (moves, marks and edits, never sends or deletes).",
   "properties" : {
     "confirmToken" : {
-      "description" : "The confirmToken from a confirmation_required error, sent with the same arguments.",
+      "description" : "From a confirmation_required error.",
       "type" : "string"
     },
     "dryRun" : {
-      "default" : false,
-      "description" : "Report what the call would do without doing it.",
+      "description" : "Preview only: nothing changes.",
       "type" : "boolean"
     },
     "id" : {
@@ -17,7 +16,7 @@
       "type" : "string"
     },
     "idempotencyKey" : {
-      "description" : "A repeat of this key and arguments within 24 hours replays the first result.",
+      "description" : "Repeats within 24 hours return the first result.",
       "type" : "string"
     }
   },

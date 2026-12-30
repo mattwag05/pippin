@@ -8,7 +8,7 @@
       "type" : "string"
     },
     "fields" : {
-      "description" : "Comma-separated row keys, or `all`. Default: essential fields.",
+      "description" : "Row keys, comma-separated, or `all`.",
       "type" : "string"
     },
     "limit" : {
@@ -17,7 +17,7 @@
       "type" : "integer"
     },
     "page" : {
-      "description" : "1-based page number. Ignored when cursor is set.",
+      "description" : "Page number, from 1.",
       "type" : "integer"
     },
     "pageSize" : {

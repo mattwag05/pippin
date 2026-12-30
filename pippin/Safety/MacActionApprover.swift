@@ -108,6 +108,7 @@ enum MacActionApprover {
     // MARK: - Dialog
 
     private static func ask(_ request: ActionApprovalRequest) async -> ActionDecision {
+        if let reason = DialogGuard.refusal() { return .unavailable(reason) }
         let deadline = Date().addingTimeInterval(TimeInterval(dialogSeconds))
         let shortened = isShortened(request)
         var opened: String?

@@ -212,30 +212,24 @@ final class AgentTokenStore: @unchecked Sendable {
 
     private func locked<T>(_ body: (inout [AgentToken], inout Bool) throws -> T) throws -> T {
         try PrivateFile.ensureDirectory((path as NSString).deletingLastPathComponent)
-        let lockFD = open(path + ".lock", O_RDWR | O_CREAT, 0o600)
-        guard lockFD >= 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
-        defer { close(lockFD) }
-        while flock(lockFD, LOCK_EX) != 0 {
-            guard errno == EINTR else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
+        return try FileLock.hold(path + ".lock") {
+            let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = .iso8601
+            // A file that exists but cannot be read is an error, never "no agents":
+            // writing over it would drop every other agent without a word.
+            var agents: [AgentToken] = []
+            if let data = FileManager.default.contents(atPath: path), !data.isEmpty {
+                agents = try decoder.decode([AgentToken].self, from: data)
+            }
+            var dirty = false
+            let result = try body(&agents, &dirty)
+            if dirty {
+                let encoder = JSONEncoder()
+                encoder.dateEncodingStrategy = .iso8601
+                encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+                try PrivateFile.writeAtomically(encoder.encode(agents), to: path)
+            }
+            return result
         }
-        defer { flock(lockFD, LOCK_UN) }
-
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        // A file that exists but cannot be read is an error, never "no agents":
-        // writing over it would drop every other agent without a word.
-        var agents: [AgentToken] = []
-        if let data = FileManager.default.contents(atPath: path), !data.isEmpty {
-            agents = try decoder.decode([AgentToken].self, from: data)
-        }
-        var dirty = false
-        let result = try body(&agents, &dirty)
-        if dirty {
-            let encoder = JSONEncoder()
-            encoder.dateEncodingStrategy = .iso8601
-            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            try PrivateFile.writeAtomically(encoder.encode(agents), to: path)
-        }
-        return result
     }
 }

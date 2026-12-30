@@ -1,7 +1,7 @@
 {
   "$schema" : "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties" : false,
-  "description" : "Block until a job reaches a terminal state. Prefer this over polling when you know the job is quick. Returns AgentError.wait_timed_out if deadline hits.",
+  "description" : "Wait until a job has finished.",
   "properties" : {
     "id" : {
       "description" : "Job id or unambiguous prefix.",
@@ -9,7 +9,7 @@
     },
     "timeout" : {
       "default" : 50,
-      "description" : "Maximum seconds to wait (default and maximum: 50, under the tool-call cap).",
+      "description" : "Seconds to wait (default and most: 50).",
       "type" : "integer"
     }
   },

@@ -6,6 +6,31 @@ import Foundation
 /// write JSON null as the string "null". Whatever the description does not
 /// support is dropped here, so a copied part never reaches the calendar.
 enum SmartCreateCleanup {
+    /// The due date of a reminder, in the form `--due` takes. A date the words
+    /// never state is dropped, and one with no clock time stays a plain day.
+    static func due(_ value: String?, description: String, now: Date) -> String? {
+        guard let value = text(value) else { return nil }
+        let spoken = SpokenTime(description, now: now)
+        guard spoken.day != nil || spoken.moment != nil || spoken.clock != nil || spoken.isLoose else { return nil }
+        let model = parseCalendarDate(value)
+        guard model != nil || spoken.day != nil || spoken.moment != nil || spoken.clock != nil else { return nil }
+        let due = spoken.start(model: model, fallback: now)
+        return spoken.clock == nil && spoken.moment == nil && value.count == 10 ? formatEventDay(due) : localDateTime(due)
+    }
+
+    /// Whether the words name a first and a last day ("January 5 to 8").
+    static func namesTwoDays(_ description: String) -> Bool {
+        description.lowercased().firstMatch(of: /\d(st|nd|rd|th)?\s?(-|–|to|through|thru|until|till)\s?([a-z]+ )?\d|day (to|through|thru|until|till) [a-z]+day/) != nil
+    }
+
+    /// Local ISO 8601 without a zone, the form the prompt asks the model for.
+    static func localDateTime(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
+        return formatter.string(from: date)
+    }
+
     /// nil for an empty value or a spelled-out null ("null", "unknown").
     static func text(_ value: String?) -> String? {
         guard let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return nil }
@@ -39,6 +64,8 @@ enum SmartCreateCleanup {
     static func repeatRule(_ value: String?, description: String, start: Date) -> String? {
         guard var rule = text(value)?.lowercased() else { return nil }
         let said = words(description)
+        // A repeat none of the words states was invented (pippin-jda4).
+        guard statesRepeat(said) else { return nil }
 
         var end = ""
         if let match = rule.firstMatch(of: /\ (until (\d{4}-\d{2}-\d{2})|for (\d+) times?)$/) {
@@ -114,6 +141,14 @@ enum SmartCreateCleanup {
             }
         }
         return nil
+    }
+
+    /// "every", "daily", "Mondays": a word that says it happens more than once.
+    private static func statesRepeat(_ said: Set<String>) -> Bool {
+        !said.isDisjoint(with: ["every", "each", "daily", "weekly", "biweekly", "monthly", "yearly", "annual", "annually",
+                                "weekdays", "weekends", "repeat", "repeats", "repeating", "recurring", "fortnightly",
+                                "classes", "lessons", "sessions", "meetings", "times"])
+            || said.contains { $0.hasSuffix("days") && dayWords.values.joined().contains($0) }
     }
 
     private static let weekOrder = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"]

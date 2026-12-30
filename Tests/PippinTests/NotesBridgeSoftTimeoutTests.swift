@@ -121,10 +121,10 @@ final class NotesBridgeSoftTimeoutTests: XCTestCase {
     }
 
     /// The folders script has no per-folder Apple Events left to bound: it is
-    /// three bulk reads (see `NotesScriptBehaviorTests`).
+    /// six bulk reads (see `NotesScriptBehaviorTests`).
     func testFoldersScriptHasNoPerFolderLoopToBound() {
         let script = NotesBridge.buildListFoldersScript()
-        XCTAssertTrue(script.contains("_folderIndex(true)"))
+        XCTAssertTrue(script.contains("_folders(true)"))
         XCTAssertFalse(script.contains("f.notes().length"))
     }
 

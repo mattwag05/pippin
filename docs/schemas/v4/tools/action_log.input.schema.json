@@ -1,7 +1,7 @@
 {
   "$schema" : "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties" : false,
-  "description" : "List the mutating tool calls this server ran or refused, newest first: id, time, tool, arguments (bodies and secrets shown only as length and hash), policy rule, outcome, and whether the action can be undone. Pass an entry's id to undo.",
+  "description" : "List the changes this server made or refused, newest first, and whether each can be undone.",
   "properties" : {
     "cursor" : {
       "description" : "Opaque next_cursor from a previous response.",
@@ -13,7 +13,7 @@
       "type" : "integer"
     },
     "page" : {
-      "description" : "1-based page number. Ignored when cursor is set.",
+      "description" : "Page number, from 1.",
       "type" : "integer"
     },
     "pageSize" : {
@@ -21,7 +21,7 @@
       "type" : "integer"
     },
     "since" : {
-      "description" : "Only actions at or after this time: YYYY-MM-DD or ISO 8601.",
+      "description" : "On or after this date (YYYY-MM-DD).",
       "type" : "string"
     },
     "tool" : {

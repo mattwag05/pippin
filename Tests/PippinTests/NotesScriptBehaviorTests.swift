@@ -18,8 +18,22 @@ final class NotesScriptBehaviorTests: XCTestCase {
     function __ev(name) { __events[name] = (__events[name] || 0) + 1; }
     function __total() { var n = 0; for (var k in __events) n += __events[k]; return n; }
     function __folderOf(row) {
-        for (var i = 0; i < __folders.length; i++) { if (__folders[i].name === row.folder) return __folders[i]; }
+        // A row names its folder; with two of one name it gives the id.
+        for (var i = 0; i < __folders.length; i++) {
+            if (__folders[i].id === row.folder || __folders[i].name === row.folder) return __folders[i];
+        }
         return null;
+    }
+    // What a folder sits in: another folder, or an account.
+    function __containerOf(f) {
+        var up = f.parent || f.account || 'a-icloud';
+        var folder = __folders.filter(function(x) { return x.id === up; })[0];
+        if (folder) return {display: 'folders', id: up, specifier: __folder(folder)};
+        var account = __accounts.filter(function(x) { return x.id === up; })[0];
+        return {display: 'accounts', id: up, specifier: {
+            id: function() { __ev('account.id'); return up; },
+            name: function() { __ev('account.name'); return account.name; }
+        }};
     }
     function __note(row) {
         var note = {
@@ -98,8 +112,9 @@ final class NotesScriptBehaviorTests: XCTestCase {
         return {
             id: function() { __ev('folder.id'); return f.id; },
             name: function() { __ev('folder.name'); return f.name; },
+            container: function() { __ev('folder.container'); return __containerOf(f).specifier; },
             folders: __foldersSpec(function() { return __folders.filter(function(c) { return c.parent === f.id; }); }),
-            notes: __notesSpec(function() { return __rows.filter(function(r) { return r.folder === f.name; }); })
+            notes: __notesSpec(function() { return __rows.filter(function(r) { return __folderOf(r) === f; }); })
         };
     }
     function __foldersSpec(foldersOf) {
@@ -115,11 +130,18 @@ final class NotesScriptBehaviorTests: XCTestCase {
                 return foldersOf().filter(function(f) { return f.name === cond.name; }).map(__folder);
             };
         };
-        // byName resolves nothing until a property is read; a missing folder's
-        // notes answer -1728, as Notes does.
-        spec.byName = function(name) {
-            var f = foldersOf().filter(function(x) { return x.name === name; })[0];
-            return f ? __folder(f) : {notes: __notesSpec(function() { return []; })};
+        spec.byId = function(id) {
+            var f = foldersOf().filter(function(x) { return x.id === id; })[0];
+            if (!f) throw new Error("Can't get object. (-1728)");
+            return __folder(f);
+        };
+        spec.container = function() {
+            __ev('folders.container');
+            if (__bulkThrows['folders.container']) throw new Error('bulk getter failed');
+            return foldersOf().map(function(f) {
+                var up = __containerOf(f);
+                return {__display: 'Application("Notes").' + up.display + '.byId("' + up.id + '")'};
+            });
         };
         // Chained plural specifier: one Apple Event for every folder's note ids.
         spec.notes = {
@@ -127,15 +149,32 @@ final class NotesScriptBehaviorTests: XCTestCase {
                 __ev('folders.notes.id');
                 if (__bulkThrows['folders.notes.id']) throw new Error('chained getter refused');
                 return foldersOf().map(function(f) {
-                    return __rows.filter(function(r) { return r.folder === f.name; }).map(function(r) { return r.id; });
+                    return __rows.filter(function(r) { return __folderOf(r) === f; }).map(function(r) { return r.id; });
                 });
             }
         };
         Object.defineProperty(spec, 'length', {get: function() { __ev('folders.length'); return foldersOf().length; }});
         return spec;
     }
+    function __accountsSpec() {
+        var spec = {
+            id: function() {
+                __ev('accounts.id');
+                if (__bulkThrows['accounts.id']) throw new Error('bulk getter failed');
+                return __accounts.map(function(a) { return a.id; });
+            },
+            name: function() { __ev('accounts.name'); return __accounts.map(function(a) { return a.name; }); },
+            byId: function(id) {
+                return {defaultFolder: function() {
+                    return __folder(__folders.filter(function(f) { return (f.account || 'a-icloud') === id; })[0]);
+                }};
+            }
+        };
+        return spec;
+    }
     function Application() {
         return {
+            accounts: __accountsSpec(),
             notes: __notesSpec(function() { return __rows; }),
             folders: __foldersSpec(function() { return __folders; }),
             defaultAccount: function() { return {name: function() { return 'iCloud'; }}; },
@@ -145,6 +184,7 @@ final class NotesScriptBehaviorTests: XCTestCase {
                     return {id: function() { return 'f-new'; }, name: function() { return args.withProperties.name; }};
                 }
                 __writes.push({op: 'make', name: args.withProperties.name, at: args.at ? args.at.name() : null});
+                __madeIn = args.at ? args.at.id() : null;
                 if (__storedCreateName === null) __storedCreateName = args.withProperties.name;
                 return {
                     id: function() { return 'x-coredata://new/ICNote/p999'; },
@@ -156,6 +196,8 @@ final class NotesScriptBehaviorTests: XCTestCase {
     }
     var __bulkThrows = {};
     var __onBulk = null;
+    var __madeIn = null;
+    var __accounts = [{id: 'a-icloud', name: 'iCloud'}];
     var __folders = [
         {id: 'f-notes', name: 'Notes'}, {id: 'f-work', name: 'Work'}, {id: 'f-trash', name: 'Recently Deleted'}
     ];
@@ -440,6 +482,17 @@ final class NotesScriptBehaviorTests: XCTestCase {
 
     // MARK: - notes create --folder (RT-5)
 
+    func testCreateKeepsTheTitleOutOfTheBody() throws {
+        // Notes takes the title from the name given at create; the body is
+        // stored as given, so the title must not be repeated as its first line.
+        let context = try makeContext()
+        let script = NotesBridge.buildCreateScript(title: "My Title", body: "first line\nsecond", folder: nil)
+        _ = try run(script, in: context)
+        XCTAssertTrue(try writes(context).contains(["op": "make", "name": "My Title"]))
+        XCTAssertTrue(script.contains("name: 'My Title', body: '<div>first line</div><div>second</div>'"), script)
+        XCTAssertFalse(script.contains("<div>My Title</div>"), "create must not add a title line")
+    }
+
     func testCreateInAMissingFolderFailsInsteadOfUsingTheDefaultFolder() throws {
         let context = try makeContext()
         let script = NotesBridge.buildCreateScript(title: "T", body: "b", folder: "No Such Folder")
@@ -565,27 +618,27 @@ final class NotesScriptBehaviorTests: XCTestCase {
         XCTAssertEqual(outcome.results.map(\.noteCount), [2, 2])
         let seen = try events(context)
         XCTAssertNil(seen["notes()"], "counting must not materialize every note: \(seen)")
-        XCTAssertLessThan(seen.values.reduce(0, +), 6, "cost must not scale with the folder count: \(seen)")
+        XCTAssertLessThan(seen.values.reduce(0, +), 7, "cost must not scale with the folder count: \(seen)")
     }
 
     // MARK: - List and search behavior
 
     private func list(
-        folder: String? = nil, limit: Int = 50, offset: Int = 0, seekingAfter anchor: Cursor.Anchor? = nil,
-        fields: Set<String>? = nil, in context: JSContext
+        folder: String? = nil, account: String? = nil, limit: Int = 50, offset: Int = 0,
+        seekingAfter anchor: Cursor.Anchor? = nil, fields: Set<String>? = nil, in context: JSContext
     ) throws -> NotesBridge.Outcome<[NoteInfo]> {
         let script = NotesBridge.buildListScript(
-            folder: folder, limit: limit, offset: offset, seekingAfter: anchor, fields: fields
+            folder: folder, account: account, limit: limit, offset: offset, seekingAfter: anchor, fields: fields
         )
         return try NotesBridge.decode(NotesBridge.Outcome<[NoteInfo]>.self, from: run(script, in: context))
     }
 
     private func search(
-        _ query: String, folder: String? = nil, limit: Int = 50, fields: Set<String>? = nil,
+        _ query: String, folder: String? = nil, account: String? = nil, limit: Int = 50, fields: Set<String>? = nil,
         softTimeoutMs: Int = 22000, in context: JSContext
     ) throws -> NotesBridge.Outcome<[NoteInfo]> {
         let script = NotesBridge.buildSearchScript(
-            query: query, folder: folder, limit: limit, fields: fields, softTimeoutMs: softTimeoutMs
+            query: query, folder: folder, account: account, limit: limit, fields: fields, softTimeoutMs: softTimeoutMs
         )
         return try NotesBridge.decode(NotesBridge.Outcome<[NoteInfo]>.self, from: run(script, in: context))
     }
@@ -868,6 +921,192 @@ final class NotesScriptBehaviorTests: XCTestCase {
         let inFolder = try makeContext()
         XCTAssertEqual(try run(NotesBridge.buildCountScript(folder: "Work"), in: inFolder), #"{"count":2}"#)
         XCTAssertNil(try events(inFolder)["notes()"])
+    }
+
+    // MARK: - Accounts and folders with one name (pippin-566y, pippin-44xe)
+
+    /// iCloud: Notes, Work (note 2), Work/Archive (note 3), "Q1/Q2" (note 5).
+    /// Gmail: Notes (note 6), Work (note 7), Work/Archive.
+    static let twoAccounts = """
+    __accounts = [{id: 'a-icloud', name: 'iCloud'}, {id: 'a-gmail', name: 'Gmail'}];
+    __folders = [
+        {id: 'f-notes', name: 'Notes'}, {id: 'f-work', name: 'Work'}, {id: 'f-arch', name: 'Archive', parent: 'f-work'},
+        {id: 'f-slash', name: 'Q1/Q2'}, {id: 'f-trash', name: 'Recently Deleted'},
+        {id: 'g-notes', name: 'Notes', account: 'a-gmail'}, {id: 'g-work', name: 'Work', account: 'a-gmail'},
+        {id: 'g-arch', name: 'Archive', parent: 'g-work'}, {id: 'g-trash', name: 'Recently Deleted', account: 'a-gmail'}
+    ];
+    __rows = [
+        __mk(1, 'f-notes'), __mk(2, 'f-work'), __mk(3, 'f-arch'), __mk(4, 'f-trash'), __mk(5, 'f-slash'),
+        __mk(6, 'g-notes'), __mk(7, 'g-work'), __mk(8, 'g-trash')
+    ];
+    """
+
+    private func folders(account: String? = nil, in context: JSContext) throws -> [NoteFolder] {
+        let json = try run(NotesBridge.buildListFoldersScript(account: account), in: context)
+        return try NotesBridge.decode(NotesBridge.Outcome<[NoteFolder]>.self, from: json).results
+    }
+
+    /// The typed error a throwing script reaches the caller as.
+    private func bridgeError(_ body: () throws -> Void) -> NotesBridgeError? {
+        do { try body() } catch { return NotesBridge.mapScriptFailure("execution error: \(error) (-2700)") }
+        return nil
+    }
+
+    private func assertAmbiguous(_ matches: [String], line: UInt = #line, _ body: () throws -> Void) {
+        guard case let .ambiguousFolder(_, found)? = bridgeError(body) else { return XCTFail("not ambiguous", line: line) }
+        XCTAssertEqual(found, matches, line: line)
+    }
+
+    func testNotesNameTheirAccountThroughNestedFolders() throws {
+        let context = try makeContext(setup: Self.twoAccounts)
+        let notes = try list(in: context).results
+        XCTAssertEqual(ids(notes), [7, 6, 5, 3, 2, 1])
+        XCTAssertEqual(notes.map(\.account), ["Gmail", "Gmail", "iCloud", "iCloud", "iCloud", "iCloud"])
+        let seen = try events(context)
+        XCTAssertNil(seen["folder.container"], "one bulk read places every folder: \(seen)")
+        XCTAssertEqual(try search("title 3", in: context).results.map(\.account), ["iCloud"])
+
+        let shown = try run(NotesBridge.buildShowScript(id: Self.noteId(3)), in: context)
+        XCTAssertEqual(try NotesBridge.decode(NoteInfo.self, from: shown).account, "iCloud")
+    }
+
+    func testAccountIsReadOnlyWhenAsked() throws {
+        let context = try makeContext(setup: Self.twoAccounts)
+        XCTAssertNil(try list(fields: Set(NoteInfo.essentialFields), in: context).results[0].account)
+        let seen = try events(context)
+        XCTAssertNil(seen["accounts.id"], "\(seen)")
+        XCTAssertNil(seen["folders.container"], "\(seen)")
+        XCTAssertEqual(try list(fields: ["id", "account"], in: context).results[0].account, "Gmail")
+    }
+
+    func testARefusedContainerReadAsksEachFolderOnce() throws {
+        let context = try makeContext(
+            setup: Self.twoAccounts + "for (var n = 10; n < 60; n++) { __rows.push(__mk(n, 'f-arch')); }"
+                + "__bulkThrows['folders.container'] = true;"
+        )
+        let notes = try list(limit: 100, in: context).results
+        XCTAssertEqual(notes.count, 56)
+        XCTAssertEqual(notes.last?.account, "iCloud")
+        XCTAssertEqual(try events(context)["folder.container"], 9, "one read per folder, not per note")
+    }
+
+    func testUnreadableAccountsLeaveTheListWholeButFailAnAccountFilter() throws {
+        let context = try makeContext(setup: Self.twoAccounts + "__bulkThrows['accounts.id'] = true;")
+        let notes = try list(in: context).results
+        XCTAssertEqual(notes.count, 6)
+        XCTAssertNil(notes[0].account)
+        XCTAssertThrowsError(try list(account: "iCloud", in: context), "not an empty answer")
+    }
+
+    func testAFolderLoopEndsWithoutAnAccount() throws {
+        let context = try makeContext(setup: Self.twoAccounts + "__folders[1].parent = 'f-arch';")
+        XCTAssertNil(try list(folder: "f-work", in: context).results.first?.account)
+    }
+
+    func testFoldersShowAccountPathAndParent() throws {
+        let context = try makeContext(setup: Self.twoAccounts)
+        let all = try folders(in: context)
+        XCTAssertEqual(all.map(\.path), [
+            "iCloud/Notes", "iCloud/Work", "iCloud/Work/Archive", "iCloud/Q1/Q2",
+            "Gmail/Notes", "Gmail/Work", "Gmail/Work/Archive",
+        ])
+        XCTAssertEqual(all.map(\.parentId), [nil, nil, "f-work", nil, nil, nil, "g-work"])
+        XCTAssertEqual(all.map(\.noteCount), [1, 1, 1, 1, 1, 1, 0])
+        XCTAssertEqual(try folders(account: "gmail", in: context).map(\.id), ["g-notes", "g-work", "g-arch"])
+    }
+
+    func testTheAccountFilterAppliesBeforePagingAndToSearch() throws {
+        for setup in ["", "__bulkThrows['notes.container'] = true;"] {
+            let context = try makeContext(setup: Self.twoAccounts + setup)
+            XCTAssertEqual(try ids(list(account: "iCloud", limit: 2, in: context).results), [5, 3])
+            XCTAssertEqual(try ids(list(account: "Gmail", in: context).results), [7, 6])
+            XCTAssertEqual(try ids(search("title", account: "gmail", in: context).results), [7, 6])
+        }
+    }
+
+    func testAnUnknownAccountIsATypedErrorEverywhere() throws {
+        let context = try makeContext(setup: Self.twoAccounts)
+        let calls: [() throws -> Void] = [
+            { _ = try self.list(account: "Yahoo", in: context) },
+            { _ = try self.search("x", account: "Yahoo", in: context) },
+            { _ = try self.folders(account: "Yahoo", in: context) },
+            { _ = try self.run(NotesBridge.buildCreateScript(title: "T", body: nil, folder: nil, account: "Yahoo"), in: context) },
+        ]
+        for call in calls {
+            let error = try XCTUnwrap(bridgeError(call))
+            XCTAssertEqual(error.agentCode, "account_not_found")
+            XCTAssertEqual(error.errorDescription, "No Notes account named \"Yahoo\". Accounts: iCloud, Gmail.")
+            XCTAssertEqual(PippinExitCode.from(error), 3)
+        }
+        XCTAssertEqual(try writes(context), [])
+    }
+
+    func testAFolderIsFoundByIdPathOrName() throws {
+        let context = try makeContext(setup: Self.twoAccounts)
+        for (value, note) in [
+            ("g-work", 7), ("Gmail/Work", 7), ("icloud/work", 2), ("iCloud/Work/Archive", 3),
+            ("Q1/Q2", 5), ("iCloud/Q1/Q2", 5),
+        ] {
+            XCTAssertEqual(try ids(list(folder: value, in: context).results), [note], value)
+            XCTAssertEqual(try ids(search("title", folder: value, in: context).results), [note], value)
+        }
+        XCTAssertEqual(try ids(list(folder: "Work/Archive", account: "iCloud", in: context).results), [3])
+        XCTAssertEqual(try ids(list(folder: "Work", account: "Gmail", in: context).results), [7])
+        for none in ["Work/Nope", "Archive/Work", "Gmail/Recently Deleted", "f-trash", "f-gone"] {
+            XCTAssertEqual(try ids(list(folder: none, in: context).results), [], none)
+        }
+        XCTAssertEqual(try ids(list(folder: "g-work", account: "iCloud", in: context).results), [])
+    }
+
+    func testAFolderValueThatFitsSeveralIsRefusedWithTheirPaths() throws {
+        let context = try makeContext(setup: Self.twoAccounts)
+        assertAmbiguous(["iCloud/Work", "Gmail/Work"]) { _ = try self.list(folder: "Work", in: context) }
+        assertAmbiguous(["iCloud/Work/Archive", "Gmail/Work/Archive"]) { _ = try self.search("x", folder: "Work/Archive", in: context) }
+        assertAmbiguous(["iCloud/Notes", "Gmail/Notes"]) {
+            _ = try self.run(NotesBridge.buildCreateScript(title: "T", body: nil, folder: "Notes"), in: context)
+        }
+        assertAmbiguous(["iCloud/Work", "Gmail/Work"]) { _ = try self.createFolder("Work", in: context) }
+        assertAmbiguous(["iCloud/Work", "Gmail/Work"]) { _ = try self.createFolder("New", parent: "Work", in: context) }
+        XCTAssertEqual(try writes(context), [], "nothing may be made in an arbitrary one")
+
+        // Two folders side by side with one name: only the ids differ.
+        let twins = try makeContext(setup: "__folders.push({id: 'f-twin', name: 'Work'});")
+        assertAmbiguous(["iCloud/Work (id f-work)", "iCloud/Work (id f-twin)"]) { _ = try self.list(folder: "Work", in: twins) }
+    }
+
+    func testAnAmbiguousFolderIsATypedError() {
+        let error = NotesBridge.mapScriptFailure(
+            #"execution error: Error: Error: NOTESBRIDGE_ERR_AMBIGUOUS_FOLDER: {"wanted":"A {b}","names":["x/A {b}","y/A {b}"]} (-2700)"#
+        )
+        XCTAssertEqual(error.agentCode, "ambiguous_folder")
+        XCTAssertEqual(
+            error.errorDescription,
+            "\"A {b}\" fits more than one Notes folder: x/A {b}, y/A {b}. Pass one of these paths, or the folder's id from `notes folders`."
+        )
+        XCTAssertEqual(error.nextStep.nextCall?.tool, "notes_folders")
+    }
+
+    func testCreateFilesTheNoteInTheNamedAccountAndFolder() throws {
+        for (folder, account, id) in [
+            ("Gmail/Work/Archive", nil, "g-arch"), ("Work", "Gmail", "g-work"), ("g-notes", nil, "g-notes"), (nil, "gmail", "g-notes"),
+        ] as [(String?, String?, String)] {
+            let context = try makeContext(setup: Self.twoAccounts)
+            _ = try run(NotesBridge.buildCreateScript(title: "T", body: "b", folder: folder, account: account), in: context)
+            XCTAssertEqual(context.evaluateScript("__madeIn")?.toString(), id)
+        }
+        let context = try makeContext(setup: Self.twoAccounts)
+        XCTAssertEqual(try createFolder("Archive", parent: "Gmail/Work", in: context)["id"], "g-arch")
+    }
+
+    func testTheAccountOptionReachesTheCommandsAndMCP() throws {
+        XCTAssertEqual(try NotesCommand.List.parse(["--account", "iCloud"]).account, "iCloud")
+        XCTAssertEqual(try NotesCommand.Folders.parse(["--account", "iCloud"]).account, "iCloud")
+        for (name, extra) in [("notes_list", [:]), ("notes_folders", [:]), ("notes_search", ["query": "x"]), ("notes_create", ["title": "x"])] {
+            let tool = try XCTUnwrap(MCPToolRegistry.tool(named: name))
+            var args: [String: JSONValue] = ["account": .string("iCloud")]
+            for (key, value) in extra { args[key] = .string(value) }
+            XCTAssertTrue(try tool.buildArgs(.object(args)).contains { $0.contains("iCloud") }, name)
+        }
     }
 
     // MARK: - Fields reach the bridge

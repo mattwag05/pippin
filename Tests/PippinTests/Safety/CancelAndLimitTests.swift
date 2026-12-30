@@ -41,7 +41,7 @@ final class CancelAndLimitTests: XCTestCase {
     func testCancellingACallKillsTheChildAndEverythingItStarted() async throws {
         let tool = try slowTool()
         let call = try request(1, "mail_accounts")
-        let gate = SafetyGate(policyPath: dir.appendingPathComponent("none.json").path, stateDir: dir.path)
+        let gate = SafetyGate(policyPath: dir.appendingPathComponent("none.json").path, stateDir: dir.path, approve: { _ in .denied })
         // Without the in-process path, so a child runs.
         let tools = MCPToolRegistry.tools.map {
             MCPTool(name: $0.name, effect: $0.effect, description: $0.description, inputSchema: $0.inputSchema, buildArgs: $0.buildArgs)
@@ -83,7 +83,7 @@ final class CancelAndLimitTests: XCTestCase {
     }
 
     func testACancelledWriteIsLoggedAsUnknown() async throws {
-        let gate = SafetyGate(policyPath: dir.appendingPathComponent("none.json").path, stateDir: dir.path)
+        let gate = SafetyGate(policyPath: dir.appendingPathComponent("none.json").path, stateDir: dir.path, approve: { _ in .denied })
         let create = try XCTUnwrap(MCPToolRegistry.tools.first { $0.name == "reminders_create" })
         do {
             _ = try await gate.run(tool: create, arguments: .object(["title": .string("x")]), tools: MCPToolRegistry.tools) { _ in

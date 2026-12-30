@@ -88,13 +88,23 @@ final class UntrustedContentTests: XCTestCase {
             XCTAssertEqual(JSONSchema.errors(reply.envelope, schema), [], tool.name)
             if let paths = UntrustedContent.fields[tool.name] {
                 XCTAssertEqual(reply.envelope["content_trust"], .string("untrusted"), tool.name)
-                XCTAssertEqual(reply.envelope["untrusted_fields"], .array(paths.map { .string($0) }), tool.name)
+                let named = reply.envelope["untrusted_fields"]?.arrayValue?.compactMap(\.stringValue) ?? []
+                XCTAssertFalse(named.isEmpty, tool.name)
+                XCTAssertTrue(Set(named).isSubset(of: paths), tool.name)
                 XCTAssertEqual(reply.envelope["data"], .array([]), "\(tool.name): the payload is untouched")
             } else {
                 XCTAssertNil(reply.envelope["content_trust"], tool.name)
                 XCTAssertNil(reply.envelope["untrusted_fields"], tool.name)
             }
         }
+    }
+
+    /// Fields a row does not hold are left out; one that only appears inside a
+    /// text does not count, and one that is there is always named.
+    func testOnlyFieldsThatAreThereAreNamed() throws {
+        let envelope = #"{"v":4,"status":"ok","data":[{"id":"1","subject":"see \"body\": x","from":"a"}]}"#
+        let marked = try JSONDecoder().decode(JSONValue.self, from: Data(UntrustedContent.mark(envelope, tool: "mail_list").utf8))
+        XCTAssertEqual(marked["untrusted_fields"], .array([.string("data[].subject"), .string("data[].from")]))
     }
 
     func testAnErrorIsNotMarkedAndTheServerSaysHowToTreatMarkedFields() async throws {

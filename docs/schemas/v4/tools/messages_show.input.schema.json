@@ -1,7 +1,7 @@
 {
   "$schema" : "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties" : false,
-  "description" : "Show messages in a conversation thread by GUID. Read-only.",
+  "description" : "Read one conversation.",
   "properties" : {
     "conversationId" : {
       "description" : "Conversation GUID from messages_list.",

@@ -53,6 +53,8 @@ public enum VoiceMemosError: LocalizedError, Sendable {
         case let .memoNotFound(id):
             return "No recording found with ID: \(id)"
         case let .memoEvicted(id):
+            // `ZEVICTIONDATE` marks Recently Deleted, not an iCloud download
+            // (pippin-32c3). Keep the message about Recently Deleted.
             return "Recording \(id) is in Voice Memos' Recently Deleted, so its audio cannot be used."
         case let .fileNotFound(path):
             return "Recording file not found: \(path)"
@@ -281,7 +283,10 @@ public final class VoiceMemosDB: Sendable {
         }
     }
 
-    /// Check if a memo's audio file has been evicted to iCloud (not available locally).
+    /// True when the memo is in Voice Memos' Recently Deleted. Voice Memos sets
+    /// `ZEVICTIONDATE` when a recording is moved to Recently Deleted (the same
+    /// field its own delete writes), not when iCloud drops a local file
+    /// (pippin-nx7d, pippin-32c3).
     public func isEvicted(id: String) throws -> Bool {
         try dbQueue.read { db in
             // Count rows where ZEVICTIONDATE is not null for the given ID.

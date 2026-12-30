@@ -1,14 +1,14 @@
 {
   "$schema" : "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties" : false,
-  "description" : "List calendar events in a date range. Defaults to today.",
+  "description" : "List events from one date to another (default: today).",
   "properties" : {
     "calendar" : {
       "description" : "Calendar ID or exact name to filter by.",
       "type" : "string"
     },
     "calendarName" : {
-      "description" : "Calendar name to filter by (case-insensitive).",
+      "description" : "Only this calendar, by name.",
       "type" : "string"
     },
     "cursor" : {
@@ -16,7 +16,7 @@
       "type" : "string"
     },
     "fields" : {
-      "description" : "Comma-separated row keys, or `all`. Default: essential fields.",
+      "description" : "Row keys, comma-separated, or `all`.",
       "type" : "string"
     },
     "from" : {
@@ -29,7 +29,7 @@
       "type" : "integer"
     },
     "page" : {
-      "description" : "1-based page number. Ignored when cursor is set.",
+      "description" : "Page number, from 1.",
       "type" : "integer"
     },
     "pageSize" : {

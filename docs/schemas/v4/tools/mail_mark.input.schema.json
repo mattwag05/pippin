@@ -1,23 +1,22 @@
 {
   "$schema" : "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties" : false,
-  "description" : "Mark a message as read or unread. Reversible: call again with the opposite `read` value.",
+  "description" : "Mark a message read or unread.",
   "properties" : {
     "confirmToken" : {
-      "description" : "The confirmToken from a confirmation_required error, sent with the same arguments.",
+      "description" : "From a confirmation_required error.",
       "type" : "string"
     },
     "dryRun" : {
-      "default" : false,
-      "description" : "Report what would change without touching the message.",
+      "description" : "Report only; change nothing.",
       "type" : "boolean"
     },
     "expectMessageId" : {
-      "description" : "Optional RFC Message-ID the id must still name: a row's messageIdHeader (request it with fields). On mismatch nothing happens and the error code is message_identity_mismatch.",
+      "description" : "The row's messageIdHeader (ask for it with fields). Nothing happens if the id now names another message.",
       "type" : "string"
     },
     "idempotencyKey" : {
-      "description" : "A repeat of this key and arguments within 24 hours replays the first result.",
+      "description" : "Repeats within 24 hours return the first result.",
       "type" : "string"
     },
     "messageId" : {
@@ -25,7 +24,7 @@
       "type" : "string"
     },
     "read" : {
-      "description" : "true marks the message read; false marks it unread.",
+      "description" : "true: read; false: unread.",
       "type" : "boolean"
     }
   },

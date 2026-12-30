@@ -334,13 +334,14 @@ pippin batch --entries '[{"cmd":"reminders","args":["create","One"]},{"cmd":"rem
 ### Notes
 
 ```bash
-pippin notes list --folder "Work"
+pippin notes list --folder "Work"                                        # a name, a path (iCloud/Work/Archive) or an id from `notes folders`
+pippin notes list --account "iCloud"                                     # also on search, folders and create
 pippin notes search "project kickoff"
-pippin notes create "My note" --body "Content here" --folder "Work"
+pippin notes create "My note" --body "Content here" --folder "Work"  # title is the note name; body as given, no title line added
 pippin notes create "Notes" --body $'## Heading\n\nPara one.\nLine two.'  # newlines/paragraphs preserved
 pippin notes folders create "2027" --folder "Work"                        # --folder is the parent; omit it for the top level
 pippin notes edit <id> --body "Extra line" --append
-pippin notes edit <id> --title "New title"                               # also changes the first line
+pippin notes edit <id> --title "New title"                               # also changes the first line, so title and body agree
 pippin notes create "Raw" --body "<div>already <b>HTML</b></div>" --html  # pass HTML through unconverted
 ```
 

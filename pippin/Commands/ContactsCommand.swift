@@ -220,10 +220,10 @@ public struct ContactsCommand: AsyncParsableCommand {
         @Option(name: .long, help: "Family (last) name.")
         public var last: String?
 
-        @Option(name: .long, help: "Email address, or LABEL:ADDRESS (home, work, other or your own label; default work). Repeatable.")
+        @Option(name: .long, help: "ADDRESS or LABEL:ADDRESS (home, work; default work). Repeatable.")
         public var email: [String] = []
 
-        @Option(name: .long, help: "Phone number, or LABEL:NUMBER (mobile, home, work, iphone, main, other or your own label; default mobile). Repeatable.")
+        @Option(name: .long, help: "NUMBER or LABEL:NUMBER (mobile, home, work; default mobile). Repeatable.")
         public var phone: [String] = []
 
         @Option(name: .long, help: "Organization name.")

@@ -1,24 +1,21 @@
 {
   "$schema" : "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties" : false,
-  "description" : "Transcribe Voice Memos audio to text. Requires mlx-audio (see `pippin doctor`).",
+  "description" : "Transcribe voice memos to text.",
   "properties" : {
     "all" : {
-      "default" : false,
       "description" : "Transcribe every recording.",
       "type" : "boolean"
     },
     "confirmToken" : {
-      "description" : "The confirmToken from a confirmation_required error, sent with the same arguments.",
+      "description" : "From a confirmation_required error.",
       "type" : "string"
     },
     "dryRun" : {
-      "default" : false,
-      "description" : "Report what the call would do without doing it.",
+      "description" : "Preview only: nothing changes.",
       "type" : "boolean"
     },
     "force" : {
-      "default" : false,
       "description" : "Bypass transcript cache.",
       "type" : "boolean"
     },
@@ -27,7 +24,7 @@
       "type" : "string"
     },
     "idempotencyKey" : {
-      "description" : "A repeat of this key and arguments within 24 hours replays the first result.",
+      "description" : "Repeats within 24 hours return the first result.",
       "type" : "string"
     },
     "jobs" : {
@@ -36,7 +33,7 @@
       "type" : "integer"
     },
     "output" : {
-      "description" : "Directory to write .txt files (default: inline in JSON).",
+      "description" : "Folder to write .txt files to.",
       "type" : "string"
     }
   },

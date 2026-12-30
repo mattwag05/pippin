@@ -4,12 +4,11 @@
   "description" : "Search reminders by title/notes text.",
   "properties" : {
     "completed" : {
-      "default" : false,
       "description" : "Search completed reminders instead.",
       "type" : "boolean"
     },
     "fields" : {
-      "description" : "Comma-separated row keys, or `all`. Default: essential fields.",
+      "description" : "Row keys, comma-separated, or `all`.",
       "type" : "string"
     },
     "limit" : {

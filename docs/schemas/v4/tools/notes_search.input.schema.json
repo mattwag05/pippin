@@ -3,12 +3,16 @@
   "additionalProperties" : false,
   "description" : "Search notes by title or body content.",
   "properties" : {
+    "account" : {
+      "description" : "Only this account, by name.",
+      "type" : "string"
+    },
     "fields" : {
-      "description" : "Comma-separated row keys, or `all`. Default: essential fields.",
+      "description" : "Row keys, comma-separated, or `all`.",
       "type" : "string"
     },
     "folder" : {
-      "description" : "Filter by folder name.",
+      "description" : "Only this folder: name, path (Account/Folder/Sub) or id.",
       "type" : "string"
     },
     "limit" : {

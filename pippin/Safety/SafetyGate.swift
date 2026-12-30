@@ -68,7 +68,7 @@ struct IdempotencyStore {
 /// owner's approval, confirm tokens, rate limits, the action log, undo records and idempotency keys.
 /// `MCPDispatcher` calls `run` for any tool whose effect is not `.readOnly`.
 final class SafetyGate: @unchecked Sendable {
-    static let shared = SafetyGate()
+    static let shared = SafetyGate(approve: MacActionApprover.live)
     static let tokenLifetime: TimeInterval = 300
     static let reservedArguments = ["confirmToken", "idempotencyKey"]
 
@@ -89,7 +89,7 @@ final class SafetyGate: @unchecked Sendable {
 
     init(
         policyPath: String = SafetyPaths.policyPath(), stateDir: String = SafetyPaths.stateDir(),
-        approve: @escaping ActionApprover = MacActionApprover.live, approvalWait: TimeInterval = 40,
+        approve: @escaping ActionApprover, approvalWait: TimeInterval = 40,
         outgoing: String = AgentFileAccess.ownFolder + "/outgoing",
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
@@ -108,13 +108,9 @@ final class SafetyGate: @unchecked Sendable {
     /// Runs `body` while no other call, in this server or another, is in one.
     private func exclusively<T>(_ body: () throws -> T) throws -> T {
         let path = stateDir + "/state.lock"
-        let lock = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0o600)
-        guard lock >= 0 else { throw SafetyError.auditLogUnavailable(path: path, detail: String(cString: strerror(errno))) }
-        defer { close(lock) }
-        while flock(lock, LOCK_EX) != 0 {
-            guard errno == EINTR else { throw SafetyError.auditLogUnavailable(path: path, detail: String(cString: strerror(errno))) }
+        do { return try FileLock.hold(path, body) } catch let error as NSError where error.domain == NSPOSIXErrorDomain && error.userInfo[NSFilePathErrorKey] as? String == path {
+            throw SafetyError.auditLogUnavailable(path: path, detail: error.localizedDescription)
         }
-        return try body()
     }
 
     private func timestamp(_ date: Date) -> String {
@@ -123,16 +119,30 @@ final class SafetyGate: @unchecked Sendable {
 
     // MARK: - Schema
 
+    /// The tools as `tools/list` shows them: none the policy denies, and
+    /// `confirmToken` only where the policy asks for one. Any call still meets
+    /// the policy itself, which may have changed since.
+    func listed(_ shown: [MCPTool], known: [MCPTool]) -> [MCPToolDescriptor] {
+        guard let policy = try? SafetyPolicy.load(path: policyPath, tools: known) else { return shown.map(\.descriptor) }
+        return shown.compactMap { tool in
+            switch policy.rule(for: tool).rule {
+            case .deny: return nil
+            case .confirm: return tool.descriptor
+            case .allow, .approve: return tool.descriptor(asksForToken: false)
+            }
+        }
+    }
+
     /// The reserved arguments every mutating tool accepts, added to its schema
     /// here so no tool has to declare them.
-    static func withReservedArguments(_ schema: JSONValue) -> JSONValue {
+    static func withReservedArguments(_ schema: JSONValue, token: Bool = true) -> JSONValue {
         guard case var .object(root) = schema, case var .object(properties)? = root["properties"] else { return schema }
-        properties["confirmToken"] = Schema.string("The confirmToken from a confirmation_required error, sent with the same arguments.")
+        if token { properties["confirmToken"] = Schema.string("From a confirmation_required error.") }
         // A tool with no dry run of its own still gets one, answered by the gate.
         if properties["dryRun"] == nil {
-            properties["dryRun"] = Schema.boolean("Report what the call would do without doing it.", default: false)
+            properties["dryRun"] = Schema.boolean("Preview only: nothing changes.")
         }
-        properties["idempotencyKey"] = Schema.string("A repeat of this key and arguments within 24 hours replays the first result.")
+        properties["idempotencyKey"] = Schema.string("Repeats within 24 hours return the first result.")
         root["properties"] = .object(properties)
         return .object(root)
     }
@@ -394,6 +404,10 @@ final class SafetyGate: @unchecked Sendable {
                 }
                 let shown = Undo.data(of: previewed)
                 let files = ProtectedAction.attached(argsNow)
+                // The copies of earlier, approved files are Pippin's to send, once.
+                if let old = files.first(where: { $0.contains((outgoing as NSString).lastPathComponent + "/") && AgentFileAccess.isInside(AgentFileAccess.real($0), outgoing) }) {
+                    throw AgentAccessError.attachNotAllowed(path: old, reason: "it is a copy Pippin made for an earlier mail")
+                }
                 let seenFiles = ProtectedAction.fileHashes(files)
                 let request = ProtectedAction.request(
                     caller: caller, tool: tool.name, action: undoing == nil ? protected : "undo an earlier action: \(protected)",

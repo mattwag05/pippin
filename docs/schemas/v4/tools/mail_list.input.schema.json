@@ -1,7 +1,7 @@
 {
   "$schema" : "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties" : false,
-  "description" : "List messages in a mailbox. Defaults to INBOX, limit 20. Set preview to ~200 for agent scan workflows to avoid N+1 mail_show calls.",
+  "description" : "List the newest messages in one mailbox (default INBOX). preview 200 often saves opening each message.",
   "properties" : {
     "account" : {
       "description" : "Mail account name.",
@@ -20,12 +20,12 @@
       "type" : "string"
     },
     "fields" : {
-      "description" : "Comma-separated JSON field names to include (e.g. id,subject,from). Trims the payload to fewer tokens.",
+      "description" : "Only these fields, comma-separated (id,subject,from).",
       "type" : "string"
     },
     "limit" : {
       "default" : 20,
-      "description" : "Maximum messages to return (default: 20; capped at 500).",
+      "description" : "Most messages (default 20, up to 500).",
       "type" : "integer"
     },
     "mailbox" : {
@@ -42,11 +42,10 @@
       "type" : "integer"
     },
     "preview" : {
-      "description" : "Include a plain-text body preview of up to N chars per message (forces per-message IMAP fetch; use ~200 for scan workflows).",
+      "description" : "Characters of each body to show (200 is enough to scan).",
       "type" : "integer"
     },
     "unread" : {
-      "default" : false,
       "description" : "Only return unread messages.",
       "type" : "boolean"
     }

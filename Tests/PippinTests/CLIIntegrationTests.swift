@@ -69,6 +69,7 @@ final class CLIIntegrationTests: XCTestCase {
         // Mail/Notes automation calls to their soft-timeout. See pippin-0vr.
         var childEnv = env ?? ProcessInfo.processInfo.environment
         childEnv[DisclaimRespawn.optOutKey] = "1"
+        childEnv["PIPPIN_REFUSE_DIALOGS"] = "1"
         process.environment = childEnv
 
         let stdoutPipe = Pipe()

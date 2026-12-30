@@ -114,6 +114,7 @@ public enum BrowserBridge {
         let session = sessionDir ?? defaultSessionDir
         try ensureSessionDir(session)
         let script = buildOpenScript(url: url, sessionDir: session)
+        discardSnapshotRecord(sessionDir: session)
         let json = try runNodeScript(script, timeoutSeconds: 30)
         return try decodeJSON(PageInfo.self, from: json)
     }
@@ -136,8 +137,42 @@ public enum BrowserBridge {
         let title = obj["title"] as? String ?? ""
         let rawSnapshot = obj["snapshot"] as? [[String: Any]] ?? []
         let elements = AccessibilityTree.fromArray(rawSnapshot)
+        try? writeSnapshotRecord(SnapshotRecord(url: url, elements: SnapshotRecord.elements(of: elements)), sessionDir: session)
 
         return SnapshotResult(url: url, title: title, snapshot: elements)
+    }
+
+    /// Path of the snapshot record for a session.
+    static func snapshotRecordPath(_ sessionDir: String) -> URL {
+        URL(fileURLWithPath: sessionDir).appendingPathComponent("snapshot.json")
+    }
+
+    static func writeSnapshotRecord(_ record: SnapshotRecord, sessionDir: String) throws {
+        try ensureSessionDir(sessionDir)
+        let data = try JSONEncoder().encode(record)
+        try data.write(to: snapshotRecordPath(sessionDir), options: .atomic)
+    }
+
+    /// The last snapshot taken in this session, or nil when there is none.
+    static func readSnapshotRecord(sessionDir: String) -> SnapshotRecord? {
+        guard let data = try? Data(contentsOf: snapshotRecordPath(sessionDir)) else { return nil }
+        return try? JSONDecoder().decode(SnapshotRecord.self, from: data)
+    }
+
+    static func discardSnapshotRecord(sessionDir: String) {
+        try? FileManager.default.removeItem(at: snapshotRecordPath(sessionDir))
+    }
+
+    /// Refuse a ref that the last snapshot in this session did not produce.
+    /// Returns the record the ref came from.
+    static func verifyRef(_ ref: String, sessionDir: String) throws -> SnapshotRecord {
+        guard let record = readSnapshotRecord(sessionDir: sessionDir) else {
+            throw BrowserBridgeError.staleRef(ref, "no snapshot has been taken in this session")
+        }
+        guard record.elements.contains(where: { $0.ref == ref }) else {
+            throw BrowserBridgeError.staleRef(ref, "the last snapshot did not have this reference")
+        }
+        return record
     }
 
     /// Take a screenshot and save to outputPath. Returns the saved path.
@@ -153,8 +188,9 @@ public enum BrowserBridge {
     public static func click(ref: String, sessionDir: String? = nil) throws -> Bool {
         guard isNodeAvailable() else { throw BrowserBridgeError.nodeNotInstalled }
         let session = sessionDir ?? defaultSessionDir
-        let script = buildClickScript(ref: ref, sessionDir: session)
-        let json = try runNodeScript(script, timeoutSeconds: 15)
+        let record = try verifyRef(ref, sessionDir: session)
+        let script = buildClickScript(ref: ref, sessionDir: session, expectedURL: record.url)
+        let json = try runActionScript(script, ref: ref, timeoutSeconds: 15)
         return try decodeBoolResult(from: json)
     }
 
@@ -162,8 +198,9 @@ public enum BrowserBridge {
     public static func fill(ref: String, value: String, sessionDir: String? = nil) throws -> Bool {
         guard isNodeAvailable() else { throw BrowserBridgeError.nodeNotInstalled }
         let session = sessionDir ?? defaultSessionDir
-        let script = buildFillScript(ref: ref, value: value, sessionDir: session)
-        let json = try runNodeScript(script, timeoutSeconds: 15)
+        let record = try verifyRef(ref, sessionDir: session)
+        let script = buildFillScript(ref: ref, value: value, sessionDir: session, expectedURL: record.url)
+        let json = try runActionScript(script, ref: ref, timeoutSeconds: 15)
         return try decodeBoolResult(from: json)
     }
 
@@ -191,6 +228,7 @@ public enum BrowserBridge {
         let session = sessionDir ?? defaultSessionDir
         let script = buildCloseScript(sessionDir: session)
         _ = try runNodeScript(script, timeoutSeconds: 10)
+        discardSnapshotRecord(sessionDir: session)
     }
 
     /// Simple HTTP fetch without a browser — uses URLSession.
@@ -292,18 +330,19 @@ public enum BrowserBridge {
         """
     }
 
-    static func buildClickScript(ref: String, sessionDir: String) -> String {
+    static func buildClickScript(ref: String, sessionDir: String, expectedURL: String = "") -> String {
         let safeRef = jsEscape(ref)
         let safeSession = jsEscape(sessionDir)
+        let safeExpected = jsEscape(expectedURL)
         return """
         const { webkit } = require('playwright');
         (async () => {
             const browser = await webkit.launchPersistentContext('\(safeSession)', { headless: true });
             const page = browser.pages()[0] || await browser.newPage();
-            // Walk accessibility tree to find element by ref label
-            const snapshot = await page.accessibility.snapshot({ interestingOnly: false });
-            // Use getByRole + accessible name matching as best-effort approach
-            // Since we don't have a direct ref→selector mapping, we enumerate interactive elements
+            const pageUrl = page.url();
+            if (pageUrl !== '\(safeExpected)') {
+                throw new Error('STALE_REF: the page was ' + '\(safeExpected)' + ' when the snapshot was taken, and is ' + pageUrl + ' now');
+            }
             const locators = await page.locator('[aria-label], button, a, input, select, textarea').all();
             let clicked = false;
             for (let i = 0; i < locators.length; i++) {
@@ -315,21 +354,26 @@ public enum BrowserBridge {
                 }
             }
             if (!clicked) { throw new Error('Element not found: \(safeRef)'); }
-            console.log(JSON.stringify({ success: true }));
+            console.log(JSON.stringify({ success: true, url: page.url() }));
             await browser.close();
         })().catch(e => { process.stderr.write(e.message + '\\n'); process.exit(1); });
         """
     }
 
-    static func buildFillScript(ref: String, value: String, sessionDir: String) -> String {
+    static func buildFillScript(ref: String, value: String, sessionDir: String, expectedURL: String = "") -> String {
         let safeRef = jsEscape(ref)
         let safeValue = jsEscape(value)
         let safeSession = jsEscape(sessionDir)
+        let safeExpected = jsEscape(expectedURL)
         return """
         const { webkit } = require('playwright');
         (async () => {
             const browser = await webkit.launchPersistentContext('\(safeSession)', { headless: true });
             const page = browser.pages()[0] || await browser.newPage();
+            const pageUrl = page.url();
+            if (pageUrl !== '\(safeExpected)') {
+                throw new Error('STALE_REF: the page was ' + '\(safeExpected)' + ' when the snapshot was taken, and is ' + pageUrl + ' now');
+            }
             const locators = await page.locator('input, textarea, [contenteditable]').all();
             let filled = false;
             for (let i = 0; i < locators.length; i++) {
@@ -341,7 +385,7 @@ public enum BrowserBridge {
                 }
             }
             if (!filled) { throw new Error('Element not found: \(safeRef)'); }
-            console.log(JSON.stringify({ success: true }));
+            console.log(JSON.stringify({ success: true, url: page.url() }));
             await browser.close();
         })().catch(e => { process.stderr.write(e.message + '\\n'); process.exit(1); });
         """
@@ -413,6 +457,18 @@ public enum BrowserBridge {
             try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         } catch {
             throw BrowserBridgeError.scriptFailed("Cannot create session directory \(path): \(error.localizedDescription)")
+        }
+    }
+
+    /// Run a script whose node side refuses a changed page with `STALE_REF:`.
+    /// The page is checked before the element is touched, so a navigation that
+    /// the action itself causes is fine.
+    static func runActionScript(_ script: String, ref: String, timeoutSeconds: Int) throws -> String {
+        do {
+            return try runNodeScript(script, timeoutSeconds: timeoutSeconds)
+        } catch let BrowserBridgeError.scriptFailed(message) where message.contains("STALE_REF:") {
+            let why = message.components(separatedBy: "STALE_REF: ").last ?? message
+            throw BrowserBridgeError.staleRef(ref, why.trimmingCharacters(in: .whitespacesAndNewlines))
         }
     }
 

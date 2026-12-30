@@ -581,6 +581,17 @@ final class VoiceMemosDBTests: XCTestCase {
         XCTAssertEqual(exportedData, testAudioData)
     }
 
+    /// pippin-32c3: ZEVICTIONDATE marks Recently Deleted, not an iCloud
+    /// download. The message must not send the caller looking for a download.
+    func testEvictedErrorSaysRecentlyDeletedNotDownload() {
+        let err = VoiceMemosError.memoEvicted("abc-123")
+        let desc = err.errorDescription ?? ""
+        XCTAssertTrue(desc.contains("Recently Deleted"), "got: \(desc)")
+        XCTAssertFalse(desc.lowercased().contains("downloaded"), "got: \(desc)")
+        XCTAssertFalse(desc.lowercased().contains("icloud"), "got: \(desc)")
+        XCTAssertEqual(err.agentCode, "memo_evicted")
+    }
+
     func testExportEvictedMemoThrows() throws {
         let dbQueue = try makeTestDB()
         try insertMemo(db: dbQueue, id: "evicted", evictionDate: 725_846_400.0)

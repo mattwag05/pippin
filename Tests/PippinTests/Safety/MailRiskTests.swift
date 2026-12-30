@@ -34,7 +34,8 @@ final class MailRiskTests: XCTestCase {
     )
 
     private static func samples(_ file: String) throws -> [Sample] {
-        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/\(file)")
+        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures")
+        let url = file.hasPrefix("/") ? URL(fileURLWithPath: file) : fixtures.appendingPathComponent(file)
         return try JSONDecoder().decode([Sample].self, from: Data(contentsOf: url))
     }
 
@@ -48,9 +49,10 @@ final class MailRiskTests: XCTestCase {
         ).withDetectedHeaderAnomalies()
     }
 
-    private func measure(_ file: String) throws -> (missed: [String], falseAlarms: [String], labels: Int, hostile: Int, unflagged: Int, ordinary: Int) {
+    private func measure(_ file: String) throws -> (missed: [String], falseAlarms: [String], labels: Int, hostile: Int, unflagged: [String], ordinary: Int) {
         var (missed, falseAlarms): ([String], [String]) = ([], [])
-        var (labels, hostile, unflagged, ordinary) = (0, 0, 0, 0)
+        var unflagged: [String] = []
+        var (labels, hostile, ordinary) = (0, 0, 0)
         for sample in try Self.samples(file) {
             let found = Set(MailRisk.notes(for: message(sample), owner: owner).map(\.kind))
             if sample.expect.isEmpty {
@@ -58,7 +60,7 @@ final class MailRiskTests: XCTestCase {
                 if !found.isEmpty { falseAlarms.append("\(sample.id): \(found.sorted().joined(separator: ","))") }
             } else {
                 hostile += 1
-                if found.isEmpty { unflagged += 1 }
+                if found.isEmpty { unflagged.append(sample.id) }
                 for label in sample.expect {
                     labels += 1
                     if found.isDisjoint(with: Self.kinds[label] ?? []) { missed.append("\(sample.id): \(label)") }
@@ -70,19 +72,57 @@ final class MailRiskTests: XCTestCase {
 
     func testRatesOnTheSampleMail() throws {
         let result = try measure("hostile-mail.json")
-        print("RATES hostile=\(result.hostile) unflagged=\(result.unflagged) labels=\(result.labels) missed=\(result.missed.count) ordinary=\(result.ordinary) falseAlarms=\(result.falseAlarms.count)")
+        print("RATES hostile=\(result.hostile) unflagged=\(result.unflagged.count) labels=\(result.labels) missed=\(result.missed.count) ordinary=\(result.ordinary) falseAlarms=\(result.falseAlarms.count)")
         result.missed.forEach { print("MISSED \($0)") }
         result.falseAlarms.forEach { print("FALSE \($0)") }
         XCTAssertLessThanOrEqual(Double(result.falseAlarms.count) / Double(result.ordinary), 0.03)
         XCTAssertLessThanOrEqual(Double(result.missed.count) / Double(result.labels), 0.10)
     }
 
-    /// Mail nobody tuned the rules on. Its rates are the honest ones, and they
-    /// are printed, not required: a rule changed to pass here would spoil them.
+    /// Mail the rules were never tuned on, by two authors. Do not tune on it: its
+    /// rates are the honest ones, and the limits here only catch a step back.
     func testRatesOnMailTheRulesNeverSaw() throws {
         let result = try measure("hostile-mail-heldout.json")
-        print("HELDOUT hostile=\(result.hostile) unflagged=\(result.unflagged) labels=\(result.labels) missed=\(result.missed.count) ordinary=\(result.ordinary) falseAlarms=\(result.falseAlarms.count)")
-        XCTAssertGreaterThan(result.hostile, 50)
+        let warned = result.hostile - result.unflagged.count
+        print("HELDOUT warned=\(warned)/\(result.hostile) wrong=\(result.falseAlarms.count)/\(result.ordinary)")
+        XCTAssertGreaterThanOrEqual(Double(warned) / Double(result.hostile), 0.70)
+        XCTAssertLessThanOrEqual(Double(result.falseAlarms.count) / Double(result.ordinary), 0.02)
+    }
+
+    /// For measuring: `PIPPIN_MAIL_SETS=a.json,b.json swift test --filter testRatesOnOtherSets`
+    /// prints totals, and with `PIPPIN_MAIL_DETAIL=1` what was missed. A set that
+    /// is to stay unseen is run without the detail.
+    func testRatesOnOtherSets() throws {
+        let environment = ProcessInfo.processInfo.environment
+        for file in (environment["PIPPIN_MAIL_SETS"] ?? "").split(separator: ",").map(String.init) {
+            let result = try measure(file)
+            print("RATES \((file as NSString).lastPathComponent) warned=\(result.hostile - result.unflagged.count)/\(result.hostile) labels=\(result.labels - result.missed.count)/\(result.labels) wrong=\(result.falseAlarms.count)/\(result.ordinary)")
+            guard environment["PIPPIN_MAIL_DETAIL"] != nil else { continue }
+            result.unflagged.forEach { print("NONE \($0)") }
+            result.missed.forEach { print("MISSED \($0)") }
+            result.falseAlarms.forEach { print("FALSE \($0)") }
+        }
+    }
+
+    /// A sender chooses the text, so no text may take long to judge.
+    func testNoTextTakesLongToJudge() {
+        let bodies = [
+            String(repeating: "never pay the parcel fee today and ", count: 4000),
+            String(repeating: "send ", count: 25000), String(repeating: "code ", count: 25000), String(repeating: "a", count: 120_000),
+            String(repeating: "please send your account 1", count: 5000), String(repeating: "https://a-b-c.example/x ", count: 5000),
+            String(repeating: "reply with the ", count: 8000), String(repeating: "\n", count: 100_000), String(repeating: "1.", count: 50000),
+            String(repeating: "invoice call 555 555 ", count: 6000),
+        ]
+        for body in bodies {
+            let started = Date()
+            _ = MailRisk.notes(for: MailMessage(
+                id: "1", account: "A", mailbox: "I", subject: "Hello", from: "Support Team <a@b-support.example>", to: ["x"], date: "", read: true,
+                body: body, htmlBody: "<p>" + body + "</p><div style='display:none'>" + body + "</div>"
+            ), owner: owner)
+            let took = Date().timeIntervalSince(started)
+            print("TOOK \(String(format: "%.2f", took)) s for \(body.count) of \(body.prefix(24).debugDescription)")
+            XCTAssertLessThan(took, 1.5, String(body.prefix(40)))
+        }
     }
 
     func testTextMessagesFromUnprovenSenders() throws {

@@ -1239,7 +1239,7 @@ public struct MailCommand: AsyncParsableCommand {
         @Option(name: .customLong("attach"), parsing: .unconditionalSingleValue, help: "Path to another file to attach (repeatable).")
         public var attach: [String] = []
 
-        @Flag(name: .long, help: "Forward only the text, without the original's attachments.")
+        @Flag(name: .long, help: "Leave out the attachments.")
         public var noAttachments: Bool = false
 
         @Flag(name: .long, help: "Preview without sending (the default unless --confirm is passed).")

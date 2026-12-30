@@ -1,23 +1,22 @@
 {
   "$schema" : "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties" : false,
-  "description" : "Create an Apple Notes folder. If one already has this name, returns it with created=false.",
+  "description" : "Create a notes folder, or return the one with this name.",
   "properties" : {
     "confirmToken" : {
-      "description" : "The confirmToken from a confirmation_required error, sent with the same arguments.",
+      "description" : "From a confirmation_required error.",
       "type" : "string"
     },
     "dryRun" : {
-      "default" : false,
-      "description" : "Report whether the folder exists without creating it.",
+      "description" : "Report only; create nothing.",
       "type" : "boolean"
     },
     "folder" : {
-      "description" : "Parent folder name: look and create directly inside it (default: any folder with this name counts, and a new one goes at the top level).",
+      "description" : "Parent folder, by name, path (Account/Folder/Sub) or id. Default: the top level.",
       "type" : "string"
     },
     "idempotencyKey" : {
-      "description" : "A repeat of this key and arguments within 24 hours replays the first result.",
+      "description" : "Repeats within 24 hours return the first result.",
       "type" : "string"
     },
     "name" : {

@@ -194,13 +194,28 @@ public enum AIProviderFactory {
     /// Persist a config to disk, creating parent directories as needed. The
     /// file is replaced in one rename and is always mode 0600 (it can hold an
     /// API key).
-    /// shortcut: no cross-process lock, so two concurrent edits can lose one; add an flock if writers multiply.
+    /// To change a setting, use `updateConfig`: it keeps others' changes.
     public static func saveConfig(_ config: PippinConfig, path: String? = nil) throws {
         // Resolve symlinks so a linked config (dotfiles) is updated in place, not replaced by a regular file.
         let configPath = URL(fileURLWithPath: path ?? defaultConfigPath()).resolvingSymlinksInPath().path
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try PrivateFile.writeAtomically(encoder.encode(config), to: configPath)
+    }
+
+    /// Read, change and write the config as one step, also against other
+    /// pippin processes: agents add to the exclude list at the same time, and a
+    /// lost entry would show a conversation the user hid. Throws before writing
+    /// when the file exists but does not parse; a blank config would wipe it.
+    static func updateConfig<T>(path: String? = nil, _ change: (inout PippinConfig) throws -> T) throws -> T {
+        let configPath = path ?? defaultConfigPath()
+        try PrivateFile.ensureDirectory((configPath as NSString).deletingLastPathComponent)
+        return try FileLock.hold(configPath + ".lock") {
+            var config = try loadConfigOrThrow(path: configPath) ?? PippinConfig()
+            let result = try change(&config)
+            try saveConfig(config, path: configPath)
+            return result
+        }
     }
 
     /// Create the appropriate AIProvider from CLI flags, falling back to config file then defaults.

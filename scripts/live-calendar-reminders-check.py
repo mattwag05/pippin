@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check Calendar, Reminders and digest output on the real apps, with made-up records only.
 
-Usage, in Terminal, by the person who owns the Mac:  live-calendar-reminders-check.py <pippin>
+Usage, in Terminal, by the person who owns the Mac:  live-calendar-reminders-check.py <pippin> [--notes]
 
 It makes one new calendar and one new reminders list with a random name, puts
 made-up records in them through Pippin's MCP server, reads them back, checks the
@@ -10,10 +10,14 @@ else, and has you answer Pippin's own approval dialog for the deletes. It then
 removes both and checks that they are gone. It prints counts and codes, never
 the content of anything it did not make. Your settings are not read or changed:
 policy, config, action log and agent list are temporary files.
+
+With --notes it checks Notes instead: one made-up folder and note, create, show,
+edit --title (title and first line agree), delete, then the folder removed.
 """
 import datetime, http.client, json, os, pty, re, shutil, socket, subprocess, sys, tempfile, threading, time, uuid
 
 BIN = os.path.realpath(sys.argv[1])
+NOTES = "--notes" in sys.argv[2:]
 SCHEMAS = os.path.join(os.path.dirname(os.path.realpath(__file__)), "../docs/schemas/v4/tools")
 T = tempfile.mkdtemp(prefix="pippin-live-")
 NAME = "Pippin test " + uuid.uuid4().hex[:8]
@@ -121,7 +125,49 @@ def fits(tool, envelope):
     check(f"{tool}: the answer fits its published format", not found, found[:5])
 
 
+def notes_main():
+    """pippin-90hn: a note's title is its first line. Create, show, retitle, delete."""
+    if BIN == os.path.realpath(OLD_LIVE):
+        sys.exit("That is the installed Pippin. Give the path of the build to test.")
+    print(f"Testing {BIN}\nmacOS may ask whether this file may use Notes. Click Allow Full Access.\n", flush=True)
+    in_terminal("notes", "folders")
+    a = code(cli("notes", "folders"))
+    if not check("Notes lets this build in", a == "ok", a):
+        print("\nStopped before making anything.")
+        return
+    r = cli("notes", "folders", "create", NAME)
+    if not check("a new empty test folder", code(r) == "ok", r.get("error")):
+        return
+    title, renamed = NAME + " note", NAME + " renamed"
+    local = Local()
+    fits("notes_folders_create", r)
+    r = local.call("notes_create", title=title, body="made-up line one\nmade-up line two", folder=NAME)
+    check("notes_create", code(r) == "ok", r.get("error"))
+    fits("notes_create", r)
+    note = (r.get("data") or {}).get("details", {}).get("id")
+    r = local.call("notes_show", id=note)
+    check("notes_show: the title is the note's name", code(r) == "ok" and r["data"]["title"] == title, (code(r), (r.get("data") or {}).get("title")))
+    lines = [x.strip() for x in (r.get("data") or {}).get("plainText", "").splitlines() if x.strip()]
+    check("create adds no title line to the body", lines == ["made-up line one", "made-up line two"], lines)
+    fits("notes_show", r)
+    r = local.call("notes_edit", id=note, title=renamed)
+    check("notes_edit --title updates the first line", code(r) == "ok" and (r.get("data") or {}).get("titleLineUpdated") is True, r.get("error"))
+    fits("notes_edit", r)
+    r = local.call("notes_show", id=note)
+    lines = [x.strip() for x in (r.get("data") or {}).get("plainText", "").splitlines() if x.strip()]
+    check("title and first line agree after the edit", code(r) == "ok" and r["data"]["title"] == renamed and lines == [renamed, "made-up line one", "made-up line two"], (code(r), lines))
+    print('\nPippin will now ask about the test note. Click ALLOW ONCE.', flush=True)
+    for _ in range(8):
+        r = local.call("notes_delete", id=note, confirm=True)
+        if code(r) != "approval_pending":
+            break
+    check("notes_delete: Allow Once lets it through", code(r) == "ok", r.get("error"))
+    check("and the note is gone", code(local.call("notes_show", id=note)) != "ok")
+
+
 def main():
+    if NOTES:
+        return notes_main()
     if BIN == os.path.realpath(OLD_LIVE):
         sys.exit("That is the installed Pippin. Give the path of the build to test.")
     print(f"Testing {BIN}\nmacOS may ask whether this file may use Calendar and Reminders. Click Allow Full Access.\n", flush=True)
@@ -227,6 +273,21 @@ def main():
 
 
 def cleanup():
+    if NOTES:
+        print("\nRemoving the test folder and any note in it.", flush=True)
+        for _ in range(3):
+            left = apple("Notes", f'count of (folders whose name is "{NAME}")')
+            if left == "0":
+                break
+            apple("Notes", f'delete (every note of (first folder whose name is "{NAME}"))')
+            apple("Notes", f'delete (every folder whose name is "{NAME}")')
+            time.sleep(1)
+        left = apple("Notes", f'count of (folders whose name is "{NAME}")')
+        check("no test folder is left", left == "0", f"{left}: remove \"{NAME}\" by hand in Notes")
+        for p in servers:
+            p.terminate()
+        shutil.rmtree(T, ignore_errors=True)
+        return
     print("\nRemoving the test calendar and list.", flush=True)
     for app, kind in (("Calendar", "calendar"), ("Reminders", "list")):
         count = lambda: apple(app, f'count of ({kind}s whose name is "{NAME}")')

@@ -4,7 +4,7 @@
   "description" : "List calendars configured in Apple Calendar.",
   "properties" : {
     "type" : {
-      "description" : "Filter by type: local, calDAV, exchange, subscription, birthday.",
+      "description" : "local, calDAV, exchange, subscription or birthday.",
       "type" : "string"
     }
   },

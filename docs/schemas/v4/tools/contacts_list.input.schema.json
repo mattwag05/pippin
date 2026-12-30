@@ -1,14 +1,14 @@
 {
   "$schema" : "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties" : false,
-  "description" : "List all contacts with their primary email and phone. Read-only. Prefer contacts_search when you know who you're looking for.",
+  "description" : "List all contacts. Use contacts_search when you know the name.",
   "properties" : {
     "fields" : {
-      "description" : "Comma-separated row keys, or `all`. Default: essential fields.",
+      "description" : "Row keys, comma-separated, or `all`.",
       "type" : "string"
     },
     "group" : {
-      "description" : "Restrict to a contact group name (from contacts_groups).",
+      "description" : "Only this contact group, by name.",
       "type" : "string"
     }
   },

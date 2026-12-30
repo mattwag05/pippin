@@ -1167,6 +1167,9 @@
     },
     {
       "arguments" : {
+        "account" : [
+          "--account"
+        ],
         "cursor" : [
           "--cursor"
         ],
@@ -1194,6 +1197,9 @@
     },
     {
       "arguments" : {
+        "account" : [
+          "--account"
+        ],
         "fields" : [
           "--fields"
         ],
@@ -1227,7 +1233,9 @@
     },
     {
       "arguments" : {
-
+        "account" : [
+          "--account"
+        ]
       },
       "cli" : "pippin notes folders",
       "effect" : "read",
@@ -1256,6 +1264,9 @@
     },
     {
       "arguments" : {
+        "account" : [
+          "--account"
+        ],
         "body" : [
           "--body"
         ],

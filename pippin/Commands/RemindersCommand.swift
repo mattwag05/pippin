@@ -40,10 +40,10 @@ public struct RemindersCommand: AsyncParsableCommand {
             abstract: "Create a reminder list, or return the one that already has this name."
         )
 
-        @Argument(help: "List name. Created in the account of the default list.")
+        @Argument(help: "List name.")
         public var name: String
 
-        @Flag(name: .long, help: "Report whether the list exists without creating it.")
+        @Flag(name: .long, help: "Report only; create nothing.")
         public var dryRun: Bool = false
 
         @OptionGroup public var output: OutputOptions
@@ -244,7 +244,7 @@ public struct RemindersCommand: AsyncParsableCommand {
         @Option(name: .long, help: "Reminder notes.")
         public var notes: String?
 
-        @Option(name: .long, help: "Reminder URL. Also added to the notes, because the Reminders app does not show this field.")
+        @Option(name: .long, help: "URL; also added to the notes, where the app shows it.")
         public var url: String?
 
         @OptionGroup public var schedule: ReminderScheduleOptions
@@ -313,10 +313,10 @@ public struct RemindersCommand: AsyncParsableCommand {
         @Option(name: .long, help: "New notes.")
         public var notes: String?
 
-        @Option(name: .long, help: "Text to add on a new line after the existing notes.")
+        @Option(name: .long, help: "Text to add below the notes.")
         public var appendNotes: String?
 
-        @Option(name: .long, help: "New URL, also added to the notes; none clears it.")
+        @Option(name: .long, help: "New URL; none clears it.")
         public var url: String?
 
         @Option(name: .long, help: "Move to list ID; a unique list name also resolves.")
@@ -519,10 +519,11 @@ public struct RemindersCommand: AsyncParsableCommand {
 
             guard
                 let specData = extractJSON(from: jsonStr),
-                let parsed = try? JSONDecoder().decode(SmartReminderSpec.self, from: specData)
+                let decoded = try? JSONDecoder().decode(SmartReminderSpec.self, from: specData)
             else {
                 throw SmartReminderError("Failed to parse AI response as reminder spec. Raw: \(jsonStr)")
             }
+            let parsed = decoded.checked(against: description)
 
             if dryRun {
                 return AgentResult(parsed)
@@ -554,16 +555,16 @@ public struct RemindersCommand: AsyncParsableCommand {
 // MARK: - Schedule options (create and edit)
 
 public struct ReminderScheduleOptions: ParsableArguments {
-    @Option(name: .long, help: "Alert: 15m, 2h or 1d before the due date (0m = when due), or a date and time. Repeatable; replaces existing alerts; none clears them. The Reminders app shows an alert time as the reminder date; its Early Reminder setting cannot be set.")
+    @Option(name: .long, help: "15m, 2h or 1d before the due date (0m = when due), or a date and time. Repeatable; replaces existing alerts; none clears them.")
     public var alert: [String] = []
 
-    @Option(name: .customLong("repeat"), help: "daily, weekly, biweekly, monthly, yearly, weekdays, weekends or 'every N days|weeks|months|years'; weekly takes 'on mon,thu'; append 'until YYYY-MM-DD'; none clears it. Needs a due date.")
+    @Option(name: .customLong("repeat"), help: "daily, weekdays, weekly on mon,thu, monthly, yearly or 'every N weeks'; may end in 'until YYYY-MM-DD'; none clears it. Needs a due date.")
     public var repeatRule: String?
 
-    @Option(name: .long, help: "IANA time zone for the due time, e.g. America/New_York.")
+    @Option(name: .long, help: "Time zone of the due time, e.g. America/New_York.")
     public var timezone: String?
 
-    @Option(name: .long, help: "Place name for a location alert (needs --latitude and --longitude); none clears it.")
+    @Option(name: .long, help: "Place for a location alert; needs latitude and longitude. none clears it.")
     public var location: String?
 
     @Option(name: .long, parsing: .unconditional, help: "Latitude of --location.")
@@ -572,7 +573,7 @@ public struct ReminderScheduleOptions: ParsableArguments {
     @Option(name: .long, parsing: .unconditional, help: "Longitude of --location.")
     public var longitude: Double?
 
-    @Option(name: .long, help: "Radius of --location in meters (default: 100).")
+    @Option(name: .long, help: "Radius in meters (default: 100).")
     public var radius: Double?
 
     @Option(name: .customLong("on"), help: "Alert on arrive (default) or leave.")
@@ -636,6 +637,15 @@ private struct SmartReminderSpec: Codable {
         AIOutputField("priority", .integer, optional: true),
         AIOutputField("listTitle", .string, optional: true),
     ])
+
+    /// pippin-jda4: the due date comes from Pippin's own date code, and a
+    /// date the words never state is dropped, like the calendar path.
+    func checked(against description: String) -> SmartReminderSpec {
+        return SmartReminderSpec(
+            title: title, notes: SmartCreateCleanup.text(notes), dueDate: SmartCreateCleanup.due(dueDate, description: description, now: Date()),
+            priority: priority, listTitle: SmartCreateCleanup.text(listTitle)
+        )
+    }
 }
 
 private struct SmartReminderError: LocalizedError {

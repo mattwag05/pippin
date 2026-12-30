@@ -4,17 +4,15 @@
   "description" : "Summarize a Voice Memos recording using the configured AI provider.",
   "properties" : {
     "all" : {
-      "default" : false,
       "description" : "Summarize every recording.",
       "type" : "boolean"
     },
     "confirmToken" : {
-      "description" : "The confirmToken from a confirmation_required error, sent with the same arguments.",
+      "description" : "From a confirmation_required error.",
       "type" : "string"
     },
     "dryRun" : {
-      "default" : false,
-      "description" : "Report what the call would do without doing it.",
+      "description" : "Preview only: nothing changes.",
       "type" : "boolean"
     },
     "id" : {
@@ -22,7 +20,7 @@
       "type" : "string"
     },
     "idempotencyKey" : {
-      "description" : "A repeat of this key and arguments within 24 hours replays the first result.",
+      "description" : "Repeats within 24 hours return the first result.",
       "type" : "string"
     },
     "jobs" : {
@@ -31,7 +29,7 @@
       "type" : "integer"
     },
     "output" : {
-      "description" : "Write output to a directory instead of inline JSON.",
+      "description" : "Folder to write files to.",
       "type" : "string"
     },
     "prompt" : {
@@ -39,7 +37,7 @@
       "type" : "string"
     },
     "since" : {
-      "description" : "With all=true, only memos on or after YYYY-MM-DD.",
+      "description" : "With all: on or after YYYY-MM-DD.",
       "type" : "string"
     },
     "template" : {

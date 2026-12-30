@@ -19,7 +19,7 @@ public extension MailCommand {
         @Option(name: .long, help: "Comma-separated mailbox names (default: INBOX,Sent). Aliases like 'Trash'/'Junk'/'Sent'/'Drafts' are resolved per-provider.")
         public var mailboxes: String = "INBOX,Sent"
 
-        @Option(name: .long, help: "Only include messages on or after this date: YYYY-MM-DD or ISO 8601.")
+        @Option(name: .long, help: "On or after this date (YYYY-MM-DD).")
         public var since: String?
 
         @Option(name: .long, help: "Maximum number of messages to return (default: 50; values above 500 are capped).")

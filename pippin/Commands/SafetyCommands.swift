@@ -84,7 +84,7 @@ public struct LogCommand: AgentCommand {
     @Option(name: .long, help: "Maximum actions to return (default: 50).")
     public var limit: Int = 50
 
-    @Option(name: .long, help: "Only actions at or after this time: YYYY-MM-DD or ISO 8601.")
+    @Option(name: .long, help: "On or after this date (YYYY-MM-DD).")
     public var since: String?
 
     @Option(name: .long, help: "Only actions of this MCP tool, e.g. mail_send.")

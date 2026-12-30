@@ -4,35 +4,34 @@
   "description" : "Edit an existing reminder. Only the fields you pass are changed.",
   "properties" : {
     "alert" : {
-      "description" : "Alert: 15m, 2h or 1d before the due date (0m = when due), or a date and time. Repeatable; replaces existing alerts; none clears them. The Reminders app shows an alert time as the reminder date; its Early Reminder setting cannot be set.",
+      "description" : "15m, 2h or 1d before the due date (0m = when due), or a date and time. Repeatable; replaces existing alerts; none clears them.",
       "items" : {
         "type" : "string"
       },
       "type" : "array"
     },
     "appendNotes" : {
-      "description" : "Text to add on a new line after the existing notes.",
+      "description" : "Text to add below the notes.",
       "type" : "string"
     },
     "confirmToken" : {
-      "description" : "The confirmToken from a confirmation_required error, sent with the same arguments.",
+      "description" : "From a confirmation_required error.",
       "type" : "string"
     },
     "dryRun" : {
-      "default" : false,
-      "description" : "Report what the call would do without doing it.",
+      "description" : "Preview only: nothing changes.",
       "type" : "boolean"
     },
     "due" : {
-      "description" : "New due date (YYYY-MM-DD, all day) or date and time; none clears it.",
+      "description" : "YYYY-MM-DD (all day) or YYYY-MM-DD HH:MM; none clears it.",
       "type" : "string"
     },
     "id" : {
-      "description" : "Reminder ID from reminders_list / reminders_search.",
+      "description" : "Reminder id.",
       "type" : "string"
     },
     "idempotencyKey" : {
-      "description" : "A repeat of this key and arguments within 24 hours replays the first result.",
+      "description" : "Repeats within 24 hours return the first result.",
       "type" : "string"
     },
     "latitude" : {
@@ -44,7 +43,7 @@
       "type" : "string"
     },
     "location" : {
-      "description" : "Place name for a location alert (needs --latitude and --longitude); none clears it.",
+      "description" : "Place for a location alert; needs latitude and longitude. none clears it.",
       "type" : "string"
     },
     "longitude" : {
@@ -64,15 +63,15 @@
       "type" : "string"
     },
     "radius" : {
-      "description" : "Radius of --location in meters (default: 100).",
+      "description" : "Radius in meters (default: 100).",
       "type" : "number"
     },
     "repeat" : {
-      "description" : "daily, weekly, biweekly, monthly, yearly, weekdays, weekends or 'every N days|weeks|months|years'; weekly takes 'on mon,thu'; append 'until YYYY-MM-DD'; none clears it. Needs a due date.",
+      "description" : "daily, weekdays, weekly on mon,thu, monthly, yearly or 'every N weeks'; may end in 'until YYYY-MM-DD'; none clears it. Needs a due date.",
       "type" : "string"
     },
     "timezone" : {
-      "description" : "IANA time zone for the due time, e.g. America/New_York.",
+      "description" : "Time zone of the due time, e.g. America/New_York.",
       "type" : "string"
     },
     "title" : {
@@ -80,7 +79,7 @@
       "type" : "string"
     },
     "url" : {
-      "description" : "New URL, also added to the notes; none clears it.",
+      "description" : "New URL; none clears it.",
       "type" : "string"
     }
   },

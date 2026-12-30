@@ -4,14 +4,13 @@
   "description" : "Create a new calendar event.",
   "properties" : {
     "alert" : {
-      "description" : "Alerts before the event, one per entry (e.g. '15m', '1h', '2d'). 'none' sets none.",
+      "description" : "Alerts before the event: 15m, 1h, 2d; none sets none.",
       "items" : {
         "type" : "string"
       },
       "type" : "array"
     },
     "allDay" : {
-      "default" : false,
       "description" : "Create as all-day event.",
       "type" : "boolean"
     },
@@ -20,12 +19,11 @@
       "type" : "string"
     },
     "confirmToken" : {
-      "description" : "The confirmToken from a confirmation_required error, sent with the same arguments.",
+      "description" : "From a confirmation_required error.",
       "type" : "string"
     },
     "dryRun" : {
-      "default" : false,
-      "description" : "Report what the call would do without doing it.",
+      "description" : "Preview only: nothing changes.",
       "type" : "boolean"
     },
     "end" : {
@@ -33,7 +31,7 @@
       "type" : "string"
     },
     "idempotencyKey" : {
-      "description" : "A repeat of this key and arguments within 24 hours replays the first result.",
+      "description" : "Repeats within 24 hours return the first result.",
       "type" : "string"
     },
     "location" : {
@@ -45,7 +43,7 @@
       "type" : "string"
     },
     "repeat" : {
-      "description" : "Repeat rule: daily, weekly, biweekly, monthly, yearly, weekdays, weekends or 'every N days|weeks|months|years'; weekly takes 'on mon,thu'; append 'until YYYY-MM-DD' or 'for N times'.",
+      "description" : "daily, weekdays, weekly on mon,thu, monthly, yearly or 'every N weeks'; may end in 'until YYYY-MM-DD' or 'for N times'.",
       "type" : "string"
     },
     "start" : {

@@ -16,8 +16,8 @@ final class HTTPListener: @unchecked Sendable {
     private let listener: NWListener
     private let handler: Handler
     private let queue = DispatchQueue(label: "pippin.http")
-    /// Open connections. Touched only on `queue`.
-    private var open: Set<ObjectIdentifier> = []
+    /// How many connections are open. Touched only on `queue`.
+    private var open = 0
 
     init(port: UInt16, handler: @escaping Handler) throws {
         let params = NWParameters.tcp
@@ -45,13 +45,15 @@ final class HTTPListener: @unchecked Sendable {
     }
 
     private func accept(_ connection: NWConnection) {
-        guard open.count < Self.maxConnections else { return connection.cancel() }
-        let id = ObjectIdentifier(connection)
-        open.insert(id)
-        connection.stateUpdateHandler = { [weak self] state in
+        guard open < Self.maxConnections else { return connection.cancel() }
+        open += 1
+        connection.stateUpdateHandler = { [weak self, weak connection] state in
             switch state {
-            case .cancelled: self?.open.remove(id)
-            case .failed: connection.cancel()
+            case .cancelled:
+                // The last state there is; letting go of the handler lets go of the connection.
+                connection?.stateUpdateHandler = nil
+                self?.open -= 1
+            case .failed: connection?.cancel()
             default: break
             }
         }

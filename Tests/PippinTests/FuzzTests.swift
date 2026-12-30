@@ -68,6 +68,7 @@ final class FuzzTests: XCTestCase {
             let request = try JSONDecoder().decode(JSONRPCRequest.self, from: Data(trimmed.utf8))
             guard let handled = await MCPDispatcher.handle(
                 request, pippinPath: "/usr/bin/false", tools: tools,
+                safety: gate,
                 // Mutating tools go through the safety gate to a child; answer for it.
                 runner: { _ in (Self.cannedEnvelope, false) }
             ) else {
@@ -81,6 +82,19 @@ final class FuzzTests: XCTestCase {
             )
         }
         return try? JSONEncoder().encode(response)
+    }
+
+    /// Says yes and no in turn without a dialog, so every call gets an answer
+    /// at once and both ways through the gate are fuzzed.
+    private let gate: SafetyGate = {
+        let turn = Turn()
+        return SafetyGate(approve: { _ in turn.next() ? .approved : .denied })
+    }()
+
+    private final class Turn: @unchecked Sendable {
+        private let lock = NSLock()
+        private var yes = false
+        func next() -> Bool { lock.withLock { yes.toggle(); return yes } }
     }
 
     private static let cannedEnvelope = #"{"v":1,"status":"ok","duration_ms":0,"data":[]}"#

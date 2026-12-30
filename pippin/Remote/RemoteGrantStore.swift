@@ -177,29 +177,23 @@ final class RemoteGrantStore: @unchecked Sendable {
 
     private func locked<T>(_ body: (inout [RemoteGrant], inout Bool) throws -> T) throws -> T {
         try PrivateFile.ensureDirectory((path as NSString).deletingLastPathComponent)
-        let lockFD = open(path + ".lock", O_RDWR | O_CREAT, 0o600)
-        guard lockFD >= 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
-        defer { close(lockFD) }
-        while flock(lockFD, LOCK_EX) != 0 {
-            guard errno == EINTR else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
-        }
-        defer { flock(lockFD, LOCK_UN) }
+        return try FileLock.hold(path + ".lock") {
+            let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = .iso8601
+            var grants = (FileManager.default.contents(atPath: path)).flatMap { try? decoder.decode([RemoteGrant].self, from: $0) } ?? []
+            var dirty = false
+            let now = Date()
+            let live = grants.filter { $0.refreshExpires > now }
+            if live.count != grants.count { grants = live; dirty = true }
 
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        var grants = (FileManager.default.contents(atPath: path)).flatMap { try? decoder.decode([RemoteGrant].self, from: $0) } ?? []
-        var dirty = false
-        let now = Date()
-        let live = grants.filter { $0.refreshExpires > now }
-        if live.count != grants.count { grants = live; dirty = true }
-
-        let result = try body(&grants, &dirty)
-        if dirty {
-            let encoder = JSONEncoder()
-            encoder.dateEncodingStrategy = .iso8601
-            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            try PrivateFile.writeAtomically(encoder.encode(grants), to: path)
+            let result = try body(&grants, &dirty)
+            if dirty {
+                let encoder = JSONEncoder()
+                encoder.dateEncodingStrategy = .iso8601
+                encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+                try PrivateFile.writeAtomically(encoder.encode(grants), to: path)
+            }
+            return result
         }
-        return result
     }
 }

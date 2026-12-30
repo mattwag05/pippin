@@ -1,7 +1,7 @@
 {
   "$schema" : "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties" : false,
-  "description" : "Reply to a message. The person at the Mac is asked first, in a dialog. On approval_pending, repeat the same call. Pass confirm=false for a preview that sends nothing.",
+  "description" : "Reply to a message. Asks the person at the Mac first. confirm false only previews it.",
   "properties" : {
     "attach" : {
       "description" : "Absolute paths of files to attach.",
@@ -29,21 +29,19 @@
       "type" : "array"
     },
     "confirm" : {
-      "default" : false,
       "description" : "false returns a preview and sends nothing.",
       "type" : "boolean"
     },
     "confirmToken" : {
-      "description" : "The confirmToken from a confirmation_required error, sent with the same arguments.",
+      "description" : "From a confirmation_required error.",
       "type" : "string"
     },
     "dryRun" : {
-      "default" : false,
-      "description" : "Report what the call would do without doing it.",
+      "description" : "Preview only: nothing changes.",
       "type" : "boolean"
     },
     "expectMessageId" : {
-      "description" : "Optional RFC Message-ID the id must still name: a row's messageIdHeader (request it with fields). On mismatch nothing happens and the error code is message_identity_mismatch.",
+      "description" : "The row's messageIdHeader (ask for it with fields). Nothing happens if the id now names another message.",
       "type" : "string"
     },
     "from" : {
@@ -51,7 +49,7 @@
       "type" : "string"
     },
     "idempotencyKey" : {
-      "description" : "A repeat of this key and arguments within 24 hours replays the first result.",
+      "description" : "Repeats within 24 hours return the first result.",
       "type" : "string"
     },
     "messageId" : {
@@ -59,7 +57,7 @@
       "type" : "string"
     },
     "to" : {
-      "description" : "Override the reply-to addresses. Defaults to the original sender.",
+      "description" : "Recipients (default: the original sender).",
       "items" : {
         "type" : "string"
       },

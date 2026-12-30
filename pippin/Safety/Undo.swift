@@ -95,7 +95,7 @@ enum Undo {
         Field(arg: "end", key: "endDate", flag: "--end"), Field(arg: "calendar", key: "calendarId", flag: "--calendar"),
         Field(arg: "location", key: "location", flag: "--location", clearable: true),
         Field(arg: "notes", key: "notes", flag: "--notes", clearable: true),
-        Field(arg: "url", key: "url", flag: "--url"),
+        Field(arg: "url", key: "url", flag: "--url", clearable: true),
     ]
     private static let contactFields = [
         Field(arg: "first", key: "givenName", flag: "--first", clearable: true),

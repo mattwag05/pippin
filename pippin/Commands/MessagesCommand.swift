@@ -43,7 +43,7 @@ public struct MessagesCommand: AsyncParsableCommand {
         @Option(name: .long, help: "Only conversations with a message in the last N hours (defaults to messages.defaultWindowHours from config, otherwise 48).")
         public var sinceHours: Int?
 
-        @Option(name: .long, help: "Maximum conversations to return (default: 50).")
+        @Option(name: .long, help: "Most conversations (default: 50).")
         public var limit: Int = 50
 
         @OptionGroup public var contactResolution: ContactResolutionOptions
@@ -465,26 +465,21 @@ public struct MessagesCommand: AsyncParsableCommand {
     /// Only the owner decides what agents see, so an agent's own call is refused.
     static func mutateVisible(_ mutate: ([String]) -> [String]) throws -> [String] {
         guard CallerIdentity.currentId() == nil else { throw AgentScopeError.chat(anyVisible: false) }
-        var config = try AIProviderFactory.loadConfigOrThrow() ?? PippinConfig()
-        var messages = config.messages ?? PippinConfig.MessagesConfig()
-        let updated = mutate(messages.visibleToAgents ?? [])
-        messages.visibleToAgents = updated
-        config.messages = messages
-        try AIProviderFactory.saveConfig(config)
-        return updated
+        return try AIProviderFactory.updateConfig { config in
+            var messages = config.messages ?? PippinConfig.MessagesConfig()
+            messages.visibleToAgents = mutate(messages.visibleToAgents ?? [])
+            config.messages = messages
+            return messages.visibleToAgents ?? []
+        }
     }
 
     static func mutateExclude(_ mutate: ([String]) -> [String]) throws -> [String] {
-        // Throws before saving when the file exists but does not parse: writing
-        // back a blank config would wipe every other setting in it.
-        var config = try AIProviderFactory.loadConfigOrThrow() ?? PippinConfig()
-        var messages = config.messages ?? PippinConfig.MessagesConfig()
-        let current = messages.excludedThreads ?? []
-        let updated = mutate(current)
-        messages.excludedThreads = updated
-        config.messages = messages
-        try AIProviderFactory.saveConfig(config)
-        return updated
+        try AIProviderFactory.updateConfig { config in
+            var messages = config.messages ?? PippinConfig.MessagesConfig()
+            messages.excludedThreads = mutate(messages.excludedThreads ?? [])
+            config.messages = messages
+            return messages.excludedThreads ?? []
+        }
     }
 }
 

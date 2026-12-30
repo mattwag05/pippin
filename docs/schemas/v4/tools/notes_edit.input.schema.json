@@ -1,34 +1,30 @@
 {
   "$schema" : "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties" : false,
-  "description" : "Edit an existing note's title or body. body REPLACES the whole note body unless append=true. Refused with note_has_attachments when writing the body, append included, would delete images, files or drawings. Pass dryRun=true first to see the current and resulting body length without writing.",
+  "description" : "Edit a note's title or body. body REPLACES the whole text unless append is true. Refused when it would delete images or files.",
   "properties" : {
     "append" : {
-      "default" : false,
       "description" : "Append body instead of replacing.",
       "type" : "boolean"
     },
     "body" : {
-      "description" : "New body. Plain text; newlines become formatted HTML unless html=true.",
+      "description" : "New body; plain text unless html is true.",
       "type" : "string"
     },
     "confirmToken" : {
-      "description" : "The confirmToken from a confirmation_required error, sent with the same arguments.",
+      "description" : "From a confirmation_required error.",
       "type" : "string"
     },
     "dryRun" : {
-      "default" : false,
-      "description" : "Report title, previousBodyLength and newBodyLength without writing.",
+      "description" : "Show the lengths before and after; write nothing.",
       "type" : "boolean"
     },
     "force" : {
-      "default" : false,
-      "description" : "Write the body although that permanently deletes the note's images, files and drawings. Only when the user agreed to lose them.",
+      "description" : "Write the body even though it deletes the note's images and files for good. Only if the user agreed.",
       "type" : "boolean"
     },
     "html" : {
-      "default" : false,
-      "description" : "Treat body as raw HTML (skip plain-text-to-HTML conversion).",
+      "description" : "body is HTML.",
       "type" : "boolean"
     },
     "id" : {
@@ -36,11 +32,11 @@
       "type" : "string"
     },
     "idempotencyKey" : {
-      "description" : "A repeat of this key and arguments within 24 hours replays the first result.",
+      "description" : "Repeats within 24 hours return the first result.",
       "type" : "string"
     },
     "title" : {
-      "description" : "New title. Becomes the note's first line, also when body is given.",
+      "description" : "New title, which is the note's first line.",
       "type" : "string"
     }
   },

@@ -4,7 +4,7 @@
   "description" : "List events scheduled for today.",
   "properties" : {
     "fields" : {
-      "description" : "Comma-separated row keys, or `all`. Default: essential fields.",
+      "description" : "Row keys, comma-separated, or `all`.",
       "type" : "string"
     }
   },

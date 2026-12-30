@@ -1,24 +1,21 @@
 {
   "$schema" : "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties" : false,
-  "description" : "Copy Voice Memos recording(s) to a directory, optionally with transcript sidecars. The person at the Mac is asked first, in a dialog. On approval_pending, repeat the same call.",
+  "description" : "Copy voice memos to a folder, with transcripts if asked. Asks the person at the Mac first.",
   "properties" : {
     "all" : {
-      "default" : false,
       "description" : "Export every recording.",
       "type" : "boolean"
     },
     "confirmToken" : {
-      "description" : "The confirmToken from a confirmation_required error, sent with the same arguments.",
+      "description" : "From a confirmation_required error.",
       "type" : "string"
     },
     "dryRun" : {
-      "default" : false,
-      "description" : "Report what the call would do without doing it.",
+      "description" : "Preview only: nothing changes.",
       "type" : "boolean"
     },
     "forceTranscribe" : {
-      "default" : false,
       "description" : "Bypass transcript cache.",
       "type" : "boolean"
     },
@@ -27,7 +24,7 @@
       "type" : "string"
     },
     "idempotencyKey" : {
-      "description" : "A repeat of this key and arguments within 24 hours replays the first result.",
+      "description" : "Repeats within 24 hours return the first result.",
       "type" : "string"
     },
     "jobs" : {
@@ -40,11 +37,10 @@
       "type" : "string"
     },
     "sidecarFormat" : {
-      "description" : "Sidecar format: txt (default), srt, markdown, rtf.",
+      "description" : "Transcript format.",
       "type" : "string"
     },
     "transcribe" : {
-      "default" : false,
       "description" : "Transcribe audio and write sidecar.",
       "type" : "boolean"
     }

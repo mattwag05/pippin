@@ -310,11 +310,15 @@ public final class CalendarBridge: @unchecked Sendable {
         if let title { event.title = title }
         if let start { event.startDate = start }
         if let end { event.endDate = end }
-        if let location { event.location = location }
-        if let notes { event.notes = notes }
+        if let location { event.location = ReminderFields.clears(location) ? nil : location }
+        if let notes { event.notes = ReminderFields.clears(notes) ? nil : notes }
         if let isAllDay { event.isAllDay = isAllDay }
-        if let urlStr = url, let parsed = URL(string: urlStr) {
-            event.url = parsed
+        if let urlStr = url {
+            if ReminderFields.clears(urlStr) {
+                event.url = nil
+            } else if let parsed = URL(string: urlStr) {
+                event.url = parsed
+            }
         }
         if let calendarId {
             event.calendar = try resolveEventCalendar(calendarId)
@@ -462,6 +466,11 @@ public final class CalendarBridge: @unchecked Sendable {
         if let event = store.calendarItem(withIdentifier: id) as? EKEvent {
             return event
         }
+        // The short form the lists print, at any distance in time.
+        let short = Self.fullEventIds(id, calendarIds: store.calendars(for: .event).map(\.calendarIdentifier))
+            .compactMap { store.calendarItem(withIdentifier: $0) as? EKEvent }
+        if short.count == 1 { return short[0] }
+        if short.count > 1 { throw CalendarBridgeError.ambiguousId(id, count: short.count) }
         // Prefix search over a ±1 year window
         let now = Date()
         let cal = Calendar.current
@@ -481,6 +490,13 @@ public final class CalendarBridge: @unchecked Sendable {
             throw CalendarBridgeError.eventNotFound(id)
         }
         return event
+    }
+
+    /// The full ids a short one from a list ("6F1C:<own id>") can stand for.
+    static func fullEventIds(_ id: String, calendarIds: [String]) -> [String] {
+        let parts = id.split(separator: ":", maxSplits: 1)
+        guard parts.count == 2, parts[0].count == 4 else { return [] }
+        return Set(calendarIds.filter { $0.hasPrefix(parts[0]) }).sorted().map { $0 + ":" + parts[1] }
     }
 
     /// Map a prefix lookup onto the typed errors. Pure so the ambiguous and

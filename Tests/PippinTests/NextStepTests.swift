@@ -73,13 +73,15 @@ final class NextStepTests: XCTestCase {
         MailBridgeError.sendOutcomeUnknown, MailBridgeError.decodingFailed("e"), MailBridgeError.invalidMessageId("i"),
         MailBridgeError.invalidMailbox("m"), MailBridgeError.accessDenied, MailBridgeError.forwardAttachmentsUnavailable(1),
         // NotesBridgeError
-        NotesBridgeError.scriptFailed("e"), NotesBridgeError.noteNotFound("i"), NotesBridgeError.noteInTrash("i"), NotesBridgeError.folderNotFound("f"), NotesBridgeError.noteHasAttachments(1), NotesBridgeError.timeout,
+        NotesBridgeError.scriptFailed("e"), NotesBridgeError.noteNotFound("i"), NotesBridgeError.noteInTrash("i"), NotesBridgeError.folderNotFound("f"), NotesBridgeError.ambiguousFolder("f", matches: ["a/f", "b/f"]),
+        NotesBridgeError.accountNotFound("a", available: ["b"]), NotesBridgeError.noteHasAttachments(1), NotesBridgeError.timeout,
         NotesBridgeError.decodingFailed("e"), NotesBridgeError.accessDenied,
         // ActionExtractorError
         ActionExtractorError.malformedAIResponse("e"), ActionExtractorError.noSourcesSelected,
         // BrowserBridgeError
         BrowserBridgeError.nodeNotInstalled, BrowserBridgeError.playwrightNotInstalled, BrowserBridgeError.sessionNotActive,
         BrowserBridgeError.navigationFailed("e"), BrowserBridgeError.elementNotFound("r"), BrowserBridgeError.scriptFailed("e"),
+        BrowserBridgeError.staleRef("@ref1", "why"),
         BrowserBridgeError.decodingFailed("e"), BrowserBridgeError.timeout, BrowserBridgeError.fetchFailed("e"),
         // TemplateError
         TemplateError.notFound("t"), TemplateError.invalidFrontmatter("e"),

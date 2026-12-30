@@ -167,6 +167,7 @@ struct MCPToolDescriptor: Encodable {
 
     /// MCP tool annotations (spec 2025-03-26; older clients ignore the key).
     struct Annotations: Encodable {
+        let title: String
         let readOnlyHint: Bool
         let destructiveHint: Bool
     }

@@ -76,6 +76,19 @@ enum OutsideText {
         }
     }
 
+    /// A pattern for `plain` text: written with accents, it matches words typed without
+    /// them too (`Rückerstattung`, `Rueckerstattung`, `Ruckerstattung`).
+    static func wording(_ pattern: String) -> NSRegularExpression {
+        var pattern = pattern
+        for (letter, plain) in ["ä": "ae?", "ö": "oe?", "ü": "ue?", "ß": "(?:ss|ß)"] { pattern = pattern.replacingOccurrences(of: letter, with: plain) }
+        return regex(plain(pattern))
+    }
+
+    /// `text` without accents.
+    static func plain(_ text: String) -> String {
+        text.utf8.allSatisfy { $0 < 0x80 } ? text : text.folding(options: .diacriticInsensitive, locale: nil)
+    }
+
     static func hiddenText(inHTML html: String) -> Hidden {
         var found = Hidden()
         var shown = ""

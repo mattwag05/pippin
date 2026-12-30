@@ -238,7 +238,8 @@ private struct ResolvedProperty: Sendable {
         let defaultValue: JSONValue?
         if argument.kind == "flag" {
             dict["type"] = .string("boolean")
-            defaultValue = .bool(isInversion)
+            // Off is what anyone expects of a flag nobody set.
+            defaultValue = isInversion ? .bool(true) : nil
         } else if argument.isRepeating {
             dict["type"] = .string("array")
             var item: [String: JSONValue] = ["type": .string("string")]

@@ -113,6 +113,8 @@ Multiple `bridge.listEvents(from:to:)` calls in the same command can run concurr
 
 Notes derives `note.name` from the first line of the body at every body write. Assigning `note.name` leaves the first line alone, so the next body write (an `--append`) restores the old title, and a body replace drops a title set in the same script (checked live 2026-12-11, pippin-4phd). To retitle, change the first line of the HTML: `NotesBridge.jsWithTitle`. A table counts in `note.attachments`, and `body()` gives no sign that a `<ul>` is a checklist, so a title-only edit leaves such bodies alone.
 
+`notes create TITLE --body` passes the title as `name` and the body as given: it does not add a title line to the body, and the title is not duplicated (checked live 2026-12-09, pippin-90hn). A later `notes edit --title` then replaces the body's first line, which is content, not the title, so the new title goes above it.
+
 ## Writing `note.body` deletes attachments, also on an append
 
 Checked live 2026-12-14 (pippin-ujfj): writing back a body read from the same note deletes its images and files, because `body()` inlines an image as a data URI that the setter turns into an empty line and shows a file not at all. Tables (`<object><table`) round-trip. `note.attachments` lists a file twice with one id, so count distinct ids. Lists come back as a plain `<ul>`: an ordered list is already a `<ul>` in what `body()` returns. Notes scripting has no insert or append, so `NotesBridge.buildEditScript` refuses instead.
@@ -151,6 +153,10 @@ Fix: fetch the property for the whole collection in **one** Apple Event via the 
 - Bulk `plaintext` for the whole vault costs less than 50 per-note reads here. The per-note read is kept only as the fallback when Notes refuses the bulk one.
 - `_bulkRead` reads the id column before and after the other columns and fails after one retry on a mismatch, so a sync mid-read cannot pair a note with its neighbour's fields. It does **not** guarantee unique ids: on 2026-12-15 this vault returned 15 repeated ids in the newest 100 matches of `notes search "the"` (ids only, no content). `list` and `search` key their rows on the id, so each note is emitted once and `limit` counts distinct notes (pippin-q19p). Any new consumer of `cols.id` needs the same guard.
 - The scripts are executed in JavaScriptCore against a fake Notes (`NotesScriptBehaviorTests`). In that fake, a specifier is a JS function, and a function's own `name` is read-only: define the bulk `name` getter with `Object.defineProperty`, or the assignment is silently ignored.
+
+## A Notes folder's account and path
+
+`NotesBridge.jsFolders` builds the folder tree from `app.folders.container()` (one by-id specifier per folder, an account or a parent folder) and `app.accounts.id()`/`.name()`: three events for the whole vault, read only when a row, a filter or a name clash needs it. A folder the bulk read does not place is asked once with `container().id()`. Resolve every folder value with `_findFolder`, never with `whose({name})[0]`: two folders can share a name, also in one account. Written against the scripting dictionary and the fake Notes in `NotesScriptBehaviorTests`, not yet checked live (pippin-566y, pippin-44xe).
 
 ## Bulk Apple Event reads on Mail, measured (pippin-25pr, 2026-11-08)
 

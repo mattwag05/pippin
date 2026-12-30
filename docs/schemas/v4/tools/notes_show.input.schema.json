@@ -1,7 +1,7 @@
 {
   "$schema" : "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties" : false,
-  "description" : "Show full details of a note by ID (returns plainText, not HTML).",
+  "description" : "Read one note.",
   "properties" : {
     "id" : {
       "description" : "Note ID from notes_list.",

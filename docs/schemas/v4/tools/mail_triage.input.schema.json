@@ -1,7 +1,7 @@
 {
   "$schema" : "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties" : false,
-  "description" : "AI triage of a mailbox: classify and prioritize messages from metadata only (no bodies read). Read-only.",
+  "description" : "Sort a mailbox by priority with AI, from subjects and senders only.",
   "properties" : {
     "account" : {
       "description" : "Filter by account name.",
@@ -17,8 +17,7 @@
       "type" : "string"
     },
     "noRules" : {
-      "default" : false,
-      "description" : "Skip the rule-based pre-pass and send every message to the AI.",
+      "description" : "Send every message to the AI, not only those no rule settles.",
       "type" : "boolean"
     }
   },

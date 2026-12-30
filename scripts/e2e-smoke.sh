@@ -533,6 +533,11 @@ len(d['data']) == 0 or (
   and 'modificationDate' not in d['data'][0])" \
   -- notes list --limit 3 --fields all
 
+run "notes folders name their account and path (pippin-566y)" "
+len(d['data']) > 0 and
+all(f.get('account') and f.get('path', '').startswith(f['account'] + '/') for f in d['data'])" \
+  -- notes folders
+
 # pippin-q19p: Notes can report one note id twice in a bulk read, so a search
 # used to return the same note twice and count it against --limit. A 100-row
 # window reaches the older notes that repeat in this vault; 25 does not. The

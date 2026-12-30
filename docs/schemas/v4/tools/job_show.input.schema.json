@@ -1,7 +1,7 @@
 {
   "$schema" : "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties" : false,
-  "description" : "Show a job's status + stdout/stderr tails. Use prefix match (e.g. first 6 chars) to save tokens. status error with error_code runner_lost means the job's process died without recording a result.",
+  "description" : "Show a job's status and the end of its output.",
   "properties" : {
     "id" : {
       "description" : "Job id or unambiguous prefix.",
@@ -9,7 +9,7 @@
     },
     "tail" : {
       "default" : 4096,
-      "description" : "Bytes of stdout/stderr to include (default: 4096).",
+      "description" : "Bytes of output to show (default: 4096).",
       "type" : "integer"
     }
   },

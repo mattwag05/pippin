@@ -151,13 +151,14 @@ public func agentJSON(
 public func projectedAgentJSON(
     _ value: some Encodable,
     fields: [String],
+    shortId: (([String: Any]) -> String?)? = nil,
     startedAt: Date = Date(),
     warnings: [String]? = nil,
     partial: Bool = false,
     nextCursor: String? = nil,
     securityNotes: [SecurityNote]? = nil
 ) throws -> String {
-    let projected = try FieldProjection.projectedObject(value, fields: fields)
+    let projected = try FieldProjection.projectedObject(value, fields: fields, shortId: shortId)
     var envelope: [String: Any] = [
         "v": AGENT_SCHEMA_VERSION,
         "status": "ok",

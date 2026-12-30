@@ -13,6 +13,12 @@
       },
       "noteCount" : {
         "type" : "integer"
+      },
+      "parentId" : {
+        "type" : "string"
+      },
+      "path" : {
+        "type" : "string"
       }
     },
     "required" : [

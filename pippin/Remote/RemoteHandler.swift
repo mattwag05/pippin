@@ -541,7 +541,7 @@ actor RemoteHandler {
     }
 
     private func rpcResponse(_ response: JSONRPCResponse, status: Int = 200) -> HTTPResponse {
-        let body = (try? JSONEncoder().encode(response)) ?? Data()
+        let body = (try? MCPDispatcher.encoder().encode(response)) ?? Data()
         return HTTPResponse(status: status, headers: ["Content-Type": "application/json", "Cache-Control": "no-store"], body: body)
     }
 

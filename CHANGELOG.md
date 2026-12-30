@@ -58,12 +58,28 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- [feat] **Breaking.** Lists print shorter ids, which used to be 20 to 55% of an answer: notes `p1200`, reminders and voice memos the first 13 characters, events four characters of the calendar's id in front of their own. Every command and tool takes them. `--fields all`, `--fields id` and the `show` commands still print the full id. `untrusted_fields` names only fields the answer holds.
+
 - [build] Every download of a release now holds the same signed binary. `make candidate` signs once and packs that file into the tarball and the Claude Desktop extension, with checksums, so the files that were tested are the files that are published. Before, the binary was signed again for each, and Forgejo built one more copy of its own on every tag; it now posts release notes only. `make candidate` replaces `make release`, `make tarball` and `make plugin`. `make mcpb` still builds an extension for your own Mac, now in `.build/local-mcpb/`.
 - [feat] Full Disk Access help for macOS 27.3. `pippin doctor`, `pippin permissions`, the `access_denied` `next_step` and the error hints for Voice Memos, Messages and Mail's fast path now give 27.3's steps: click +, add the path, click Bypass System Protections (Voice Memos needs it; Messages and Mail may work with their folder), confirm each item, then Turn On Full Disk Access and Modify Settings. Earlier macOS keeps the old switch wording. The text now names the one process macOS checks, which Pippin asks macOS for: the `pippin` binary at its resolved path, or the launching app with the reason when Pippin is not its own responsible process. Before, it described both cases. README, SKILL.md and docs/gotchas/permissions.md describe the new screens. Closes pippin-5u2a.
 
 ### Fixed
 
+- [fix] Notes name their account. `account` was always null: `notes list`, `search`, `show` and `folders` now fill it, and `notes folders` rows also have `path` and `parentId`. `notes list`, `search`, `create` and `folders` take `--account` (MCP `account`); an unknown one fails with `account_not_found`. Closes pippin-566y.
+
+- [fix] `--folder` on the notes commands (MCP `folder`) takes a folder's name, its path (`iCloud/Work/Archive`) or its id. A value that fits more than one folder fails with `ambiguous_folder`, which lists their paths. Before, one of the folders was used without saying which, also for a new note. Closes pippin-44xe.
+
+- [docs] `notes create TITLE --body` stores the title as the note's name and the body as given, with no title line added and no duplicate title. `notes edit --title` changes the first line so title and body agree. Said so in the README, SKILL.md, the CLI reference and `docs/gotchas/jxa.md`, and pinned create's behaviour with a script test. Closes pippin-90hn.
+
+- [fix] `calendar smart-create` and `reminders smart-create` work out the day, time and length from the words ("next Friday noon to 4pm", "in 2 hours", "January 14") instead of trusting the model's date, and drop a repeat or a date the words never state. Closes pippin-jda4.
+
+- [fix] `browser click` and `browser fill` refuse a `@ref` that the last snapshot of the session did not produce, or that belongs to another page, with the new error code `stale_ref` (exit 5). Before, the id was matched by position and could act on the wrong element. Closes pippin-l9gy.
+
+- [fix] `calendar edit` (MCP `calendar_edit`) takes `none` or an empty value on `--location`, `--notes` and `--url` as "clear this field", as `reminders edit` does. Before, `--location none` stored the word "none" and no field could be cleared. Undo restores an empty earlier URL. Closes pippin-ebu9.
+
 - [fix] The remote server refuses a request with an impossible chunk size instead of stopping, and holds at most 256 open connections.
+
+- [fix] Changes to the Messages exclude list made by several servers at the same moment are all kept. Before, one could overwrite another, and a conversation the user hid could show up again.
 
 - [fix] Two identical calls at the same moment cannot both act under one `idempotencyKey`, and cannot both take the last place under a rate limit, also across two servers.
 

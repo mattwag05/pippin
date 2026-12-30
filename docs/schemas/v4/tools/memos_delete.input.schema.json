@@ -1,28 +1,27 @@
 {
   "$schema" : "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties" : false,
-  "description" : "Move a voice memo to Recently Deleted. The user can recover it there in the Voice Memos app, for 30 days unless they changed that setting. The person at the Mac is asked first, in a dialog. On approval_pending, repeat the same call. Refuses while the Voice Memos app is running, and refuses a memo already in Recently Deleted. Pass dryRun=true (with confirm=false) to see which recording an id names without changing anything.",
+  "description" : "Move a voice memo to Recently Deleted. Asks the person at the Mac first. Refused while the Voice Memos app is open.",
   "properties" : {
     "confirm" : {
       "default" : false,
-      "description" : "Must be true to delete. The recording is recoverable from Recently Deleted in Voice Memos.",
+      "description" : "Must be true to delete.",
       "type" : "boolean"
     },
     "confirmToken" : {
-      "description" : "The confirmToken from a confirmation_required error, sent with the same arguments.",
+      "description" : "From a confirmation_required error.",
       "type" : "string"
     },
     "dryRun" : {
-      "default" : false,
-      "description" : "Report the recording that would be deleted and change nothing.",
+      "description" : "Name the recording; change nothing.",
       "type" : "boolean"
     },
     "id" : {
-      "description" : "Memo ID from memos_list, or an unambiguous prefix of it.",
+      "description" : "Memo id.",
       "type" : "string"
     },
     "idempotencyKey" : {
-      "description" : "A repeat of this key and arguments within 24 hours replays the first result.",
+      "description" : "Repeats within 24 hours return the first result.",
       "type" : "string"
     }
   },

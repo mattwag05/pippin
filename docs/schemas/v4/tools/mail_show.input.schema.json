@@ -1,20 +1,19 @@
 {
   "$schema" : "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties" : false,
-  "description" : "Show one or more mail messages by compound ID (account||mailbox||numericId). Pass messageIds with 2+ IDs to batch-fetch in one call (single batched Mail fetch; data becomes an array).",
+  "description" : "Read one message by id, or several with messageIds.",
   "properties" : {
     "bodyOffset" : {
       "default" : 0,
-      "description" : "Start the body here, to read on after a long one was cut.",
+      "description" : "Start the body at this character, to read on.",
       "type" : "integer"
     },
     "includeHtml" : {
-      "default" : false,
-      "description" : "Also return the HTML body. Rarely needed: the plain text is always there.",
+      "description" : "Also return the HTML body (rarely needed).",
       "type" : "boolean"
     },
     "maxBody" : {
-      "description" : "Most characters of each body to return (default 20000).",
+      "description" : "Most characters of each body (default 20000).",
       "type" : "integer"
     },
     "messageId" : {
@@ -22,14 +21,14 @@
       "type" : "string"
     },
     "messageIds" : {
-      "description" : "Two or more compound message IDs to fetch in one batched call. `data` is an array in input order.",
+      "description" : "Several message ids in one call; data is then an array in the same order.",
       "items" : {
         "type" : "string"
       },
       "type" : "array"
     },
     "subject" : {
-      "description" : "Alternative: find first message matching this subject.",
+      "description" : "Instead of an id: the first message with this subject.",
       "type" : "string"
     }
   },

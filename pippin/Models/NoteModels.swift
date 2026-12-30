@@ -15,6 +15,12 @@ public enum NotesBridgeError: LocalizedError, Sendable {
     /// `notes create --folder` named a folder that does not exist (sentinel
     /// `NOTESBRIDGE_ERR_FOLDER_NOT_FOUND: <name>`).
     case folderNotFound(String)
+    /// A folder value fits these folders, given as paths (sentinel
+    /// `NOTESBRIDGE_ERR_AMBIGUOUS_FOLDER: <json>`).
+    case ambiguousFolder(String, matches: [String])
+    /// `--account` names no Notes account (sentinel
+    /// `NOTESBRIDGE_ERR_ACCOUNT_NOT_FOUND: <json>`).
+    case accountNotFound(String, available: [String])
     /// A body edit would delete this many images, files or drawings
     /// (sentinel `NOTESBRIDGE_ERR_HAS_ATTACHMENTS: <count>`).
     case noteHasAttachments(Int)
@@ -33,6 +39,11 @@ public enum NotesBridgeError: LocalizedError, Sendable {
                 + "restore it in the Notes app before changing it."
         case let .folderNotFound(name):
             return "Notes folder not found: \(name). Nothing was created."
+        case let .ambiguousFolder(name, matches):
+            return "\"\(name)\" fits more than one Notes folder: \(matches.joined(separator: ", ")). "
+                + "Pass one of these paths, or the folder's id from `notes folders`."
+        case let .accountNotFound(name, available):
+            return "No Notes account named \"\(name)\". Accounts: \(available.joined(separator: ", "))."
         case let .noteHasAttachments(count):
             return "The note has \(count) attachment(s) (images, files, scans or drawings). Writing its body, also with --append, "
                 + "would delete them, so nothing was changed. Edit it in the Notes app, put the text in a new note, or pass --force to lose them."
@@ -59,6 +70,8 @@ extension NotesBridgeError: RemediableError {
         case .noteNotFound: return "note_not_found"
         case .noteInTrash: return "note_in_trash"
         case .folderNotFound: return "folder_not_found"
+        case .ambiguousFolder: return "ambiguous_folder"
+        case .accountNotFound: return "account_not_found"
         case .noteHasAttachments: return "note_has_attachments"
         case .timeout: return "timeout"
         case .decodingFailed: return "decoding_failed"
@@ -72,7 +85,7 @@ extension NotesBridgeError: RemediableError {
         case .noteNotFound: return .call(tool: "notes_list", argv: ["notes", "list"])
         case .noteInTrash:
             return .human("Restore the note from Recently Deleted in the Notes app if it should be kept.")
-        case .folderNotFound: return .call(tool: "notes_folders", argv: ["notes", "folders"])
+        case .folderNotFound, .ambiguousFolder, .accountNotFound: return .call(tool: "notes_folders", argv: ["notes", "folders"])
         case .noteHasAttachments:
             return .human("Edit the note in the Notes app, or confirm that its attachments may be deleted.")
         case .timeout: return .retry(after: 5)
@@ -92,6 +105,11 @@ extension NotesBridgeError: RemediableError {
 
 extension NoteInfo: EssentialRow {
     public static let essentialFields = ["id", "title", "folder", "modifiedAt"]
+
+    /// `x-coredata://…/ICNote/p1200` is `p1200` (`NotesBridge.jsNotesWithId`).
+    public static func shortId(_ row: [String: Any]) -> String? {
+        (row["id"] as? String).flatMap { $0.firstMatch(of: /\/ICNote\/(p\d+)$/).map { String($0.output.1) } }
+    }
 }
 
 public struct NoteInfo: Codable, Sendable {
@@ -165,12 +183,20 @@ public struct NoteFolder: Codable, Sendable {
     public let id: String
     public let name: String
     public let account: String?
+    /// `Account/Folder/Sub`, which `--folder` accepts.
+    public let path: String?
+    /// Id of the folder this one is in; nil at the top level.
+    public let parentId: String?
     public let noteCount: Int
 
-    public init(id: String, name: String, account: String? = nil, noteCount: Int) {
+    public init(
+        id: String, name: String, account: String? = nil, path: String? = nil, parentId: String? = nil, noteCount: Int
+    ) {
         self.id = id
         self.name = name
         self.account = account
+        self.path = path
+        self.parentId = parentId
         self.noteCount = noteCount
     }
 }

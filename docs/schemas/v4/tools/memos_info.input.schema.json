@@ -1,7 +1,7 @@
 {
   "$schema" : "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties" : false,
-  "description" : "Show full metadata for a single Voice Memos recording by ID.",
+  "description" : "Show one voice memo in full.",
   "properties" : {
     "id" : {
       "description" : "Memo UUID from memos_list output.",

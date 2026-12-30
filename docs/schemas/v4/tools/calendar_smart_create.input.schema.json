@@ -1,10 +1,9 @@
 {
   "$schema" : "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties" : false,
-  "description" : "Create an event from a natural-language description using AI (resolves calendar names, unlike calendar_create which needs an EventKit ID). Reports scheduling conflicts unless allowConflicts is set.",
+  "description" : "Create an event from a sentence with AI. Refused on a clash unless allowConflicts is true.",
   "properties" : {
     "allowConflicts" : {
-      "default" : false,
       "description" : "Create even if it overlaps an existing event.",
       "type" : "boolean"
     },
@@ -13,20 +12,19 @@
       "type" : "string"
     },
     "confirmToken" : {
-      "description" : "The confirmToken from a confirmation_required error, sent with the same arguments.",
+      "description" : "From a confirmation_required error.",
       "type" : "string"
     },
     "description" : {
-      "description" : "Natural-language event description, e.g. 'lunch with Sam next Tuesday at noon'.",
+      "description" : "E.g. lunch with Sam next Tuesday at noon.",
       "type" : "string"
     },
     "dryRun" : {
-      "default" : false,
       "description" : "Show the parsed event without creating it.",
       "type" : "boolean"
     },
     "idempotencyKey" : {
-      "description" : "A repeat of this key and arguments within 24 hours replays the first result.",
+      "description" : "Repeats within 24 hours return the first result.",
       "type" : "string"
     }
   },

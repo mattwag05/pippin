@@ -18,13 +18,13 @@ public struct MailApplyRules: AgentCommand {
     @Option(name: .long, help: "Mailbox to scan (default: INBOX).")
     public var mailbox: String = "INBOX"
 
-    @Option(name: .customLong("scan-limit"), help: "Messages to enumerate from the mailbox (default: 500).")
+    @Option(name: .customLong("scan-limit"), help: "Messages to look at (default: 500).")
     public var scanLimit: Int = 500
 
     @Option(name: .customLong("max-actions"), help: "Cap on messages actuated per run (default: 200). Oldest are acted on first.")
     public var maxActions: Int = 200
 
-    @Option(name: .customLong("min-age-days"), help: "Never touch messages newer than this many days (default: 14).")
+    @Option(name: .customLong("min-age-days"), help: "Leave messages newer than this many days (default: 14).")
     public var minAgeDays: Int = 14
 
     @Flag(name: .customLong("skip-unread"), help: "Leave unread messages alone.")

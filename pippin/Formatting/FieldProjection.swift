@@ -44,11 +44,16 @@ public enum FieldProjection {
 
     /// Encode `value`, then project — the entry point most callers want.
     /// Returns a `JSONSerialization`-compatible object ready to re-serialize.
-    public static func projectedObject(_ value: some Encodable, fields: [String]) throws -> Any {
+    public static func projectedObject(
+        _ value: some Encodable, fields: [String], shortId: (([String: Any]) -> String?)? = nil
+    ) throws -> Any {
         let encoder = agentPayloadEncoder()
         encoder.outputFormatting = [.sortedKeys]
         let data = try encoder.encode(value)
-        let json = try JSONSerialization.jsonObject(with: data)
+        var json = try JSONSerialization.jsonObject(with: data)
+        if let shortId, let rows = json as? [[String: Any]] {
+            json = rows.map { row in shortId(row).map { row.merging(["id": $0]) { $1 } } ?? row }
+        }
         return project(json, fields: fields)
     }
 

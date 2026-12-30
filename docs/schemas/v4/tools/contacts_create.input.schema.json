@@ -1,19 +1,18 @@
 {
   "$schema" : "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties" : false,
-  "description" : "Create a new contact. Every field is optional, but supply at least a name or an email so the card is identifiable. The person at the Mac is asked first, in a dialog. On approval_pending, repeat the same call.",
+  "description" : "Create a contact; give at least a name or an email. Asks the person at the Mac first.",
   "properties" : {
     "confirmToken" : {
-      "description" : "The confirmToken from a confirmation_required error, sent with the same arguments.",
+      "description" : "From a confirmation_required error.",
       "type" : "string"
     },
     "dryRun" : {
-      "default" : false,
-      "description" : "Report what the call would do without doing it.",
+      "description" : "Preview only: nothing changes.",
       "type" : "boolean"
     },
     "email" : {
-      "description" : "Email address, or LABEL:ADDRESS (home, work, other or your own label; default work). Repeatable.",
+      "description" : "ADDRESS or LABEL:ADDRESS (home, work; default work). Repeatable.",
       "items" : {
         "type" : "string"
       },
@@ -24,7 +23,7 @@
       "type" : "string"
     },
     "idempotencyKey" : {
-      "description" : "A repeat of this key and arguments within 24 hours replays the first result.",
+      "description" : "Repeats within 24 hours return the first result.",
       "type" : "string"
     },
     "jobTitle" : {
@@ -40,7 +39,7 @@
       "type" : "string"
     },
     "phone" : {
-      "description" : "Phone number, or LABEL:NUMBER (mobile, home, work, iphone, main, other or your own label; default mobile). Repeatable.",
+      "description" : "NUMBER or LABEL:NUMBER (mobile, home, work; default mobile). Repeatable.",
       "items" : {
         "type" : "string"
       },

@@ -1,7 +1,7 @@
 {
   "$schema" : "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties" : false,
-  "description" : "Run multiple pippin commands concurrently in one call. Use this to fan out (e.g. fetch mail + calendar + reminders simultaneously) instead of sequential tool calls. Each entry's response is its own envelope. An entry must be a command that has an MCP tool of its own (same flags as the CLI); batch and job run cannot be nested, and anything else returns a per-entry error.",
+  "description" : "Run several pippin commands at once, each with its own answer. Only commands that are also tools, with the command line's flags; no batch or job run.",
   "properties" : {
     "concurrency" : {
       "default" : 4,
@@ -9,16 +9,15 @@
       "type" : "integer"
     },
     "confirmToken" : {
-      "description" : "The confirmToken from a confirmation_required error, sent with the same arguments.",
+      "description" : "From a confirmation_required error.",
       "type" : "string"
     },
     "dryRun" : {
-      "default" : false,
-      "description" : "Report what the call would do without doing it.",
+      "description" : "Preview only: nothing changes.",
       "type" : "boolean"
     },
     "entries" : {
-      "description" : "Array of {cmd, args} entries: each runs as `pippin <cmd> [args...] --format agent`.",
+      "description" : "Entries {cmd, args}, each run as `pippin <cmd> [args]`.",
       "items" : {
         "additionalProperties" : false,
         "properties" : {
@@ -42,7 +41,7 @@
       "type" : "array"
     },
     "idempotencyKey" : {
-      "description" : "A repeat of this key and arguments within 24 hours replays the first result.",
+      "description" : "Repeats within 24 hours return the first result.",
       "type" : "string"
     }
   },

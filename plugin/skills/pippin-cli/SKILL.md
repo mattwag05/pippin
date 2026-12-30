@@ -201,10 +201,10 @@ pippin reminders search <query>
 pippin reminders edit <id> --repeat monthly --append-notes <text>   # also --alert, --timezone, --location; `none` clears
 
 # Notes
-pippin notes list [--folder NAME] [--limit 50] [--fields id,title]
+pippin notes list [--folder NAME|PATH|ID] [--account NAME] [--limit 50] [--fields id,title]   # ambiguous_folder: pass one of the listed paths
 pippin notes show <id>             # returns plainText, not HTML body
-pippin notes search <query>
-pippin notes create <title> [--body <text>] [--folder NAME]
+pippin notes search <query> [--folder NAME|PATH|ID] [--account NAME]
+pippin notes create <title> [--body <text>] [--folder NAME|PATH|ID] [--account NAME]
 pippin notes folders create <name> [--folder PARENT] [--dry-run]   # returns the existing folder if there is one
 pippin notes edit <id> [--title <t>] [--body <text>] [--append]
 

@@ -24,12 +24,12 @@ enum NotesBridge {
     /// script skips the reads behind fields nobody asked for; a skipped field
     /// comes back as an empty string.
     static func listNotes(
-        folder: String? = nil, limit: Int = 50, offset: Int = 0, seekingAfter anchor: Cursor.Anchor? = nil,
+        folder: String? = nil, account: String? = nil, limit: Int = 50, offset: Int = 0, seekingAfter anchor: Cursor.Anchor? = nil,
         fields: Set<String>? = nil, softTimeoutMs: Int = 22000
     ) throws -> Outcome<[NoteInfo]> {
         let clampedLimit = max(1, min(limit, maxListLimit))
         let script = buildListScript(
-            folder: folder, limit: clampedLimit, offset: max(0, offset), seekingAfter: anchor,
+            folder: folder, account: account, limit: clampedLimit, offset: max(0, offset), seekingAfter: anchor,
             fields: fields, softTimeoutMs: softTimeoutMs
         )
         let json = try runScript(script, idempotent: true)
@@ -51,18 +51,19 @@ enum NotesBridge {
     }
 
     static func searchNotes(
-        query: String, folder: String? = nil, limit: Int = 50, fields: Set<String>? = nil, softTimeoutMs: Int = 22000
+        query: String, folder: String? = nil, account: String? = nil, limit: Int = 50, fields: Set<String>? = nil,
+        softTimeoutMs: Int = 22000
     ) throws -> Outcome<[NoteInfo]> {
         let clampedLimit = max(1, min(limit, 500))
         let script = buildSearchScript(
-            query: query, folder: folder, limit: clampedLimit, fields: fields, softTimeoutMs: softTimeoutMs
+            query: query, folder: folder, account: account, limit: clampedLimit, fields: fields, softTimeoutMs: softTimeoutMs
         )
         let json = try runScript(script, idempotent: true)
         return try decode(Outcome<[NoteInfo]>.self, from: json)
     }
 
-    static func listFolders(softTimeoutMs: Int = 22000) throws -> Outcome<[NoteFolder]> {
-        let script = buildListFoldersScript(softTimeoutMs: softTimeoutMs)
+    static func listFolders(account: String? = nil, softTimeoutMs: Int = 22000) throws -> Outcome<[NoteFolder]> {
+        let script = buildListFoldersScript(account: account, softTimeoutMs: softTimeoutMs)
         let json = try runScript(script, idempotent: true)
         return try decode(Outcome<[NoteFolder]>.self, from: json)
     }
@@ -78,8 +79,10 @@ enum NotesBridge {
 
     private struct NoteCount: Decodable { let count: Int }
 
-    static func createNote(title: String, body: String? = nil, folder: String? = nil, html: Bool = false) throws -> BridgeActionResult {
-        let script = buildCreateScript(title: title, body: body, folder: folder, html: html)
+    static func createNote(
+        title: String, body: String? = nil, folder: String? = nil, account: String? = nil, html: Bool = false
+    ) throws -> BridgeActionResult {
+        let script = buildCreateScript(title: title, body: body, folder: folder, account: account, html: html)
         let json = try withWriteLock { try runScript(script, timeoutSeconds: 20) }
         return try decode(BridgeActionResult.self, from: json)
     }
@@ -120,17 +123,9 @@ enum NotesBridge {
         try? FileManager.default.createDirectory(
             atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true
         )
-        let fd = open(path, O_CREAT | O_RDWR, 0o600)
-        guard fd >= 0 else {
-            throw NotesBridgeError.scriptFailed("Could not open the Notes write lock at \(path); nothing was written.")
+        do { return try FileLock.hold(path, body) } catch let error as NSError where error.domain == NSPOSIXErrorDomain && error.userInfo[NSFilePathErrorKey] as? String == path {
+            throw NotesBridgeError.scriptFailed("Could not take the Notes write lock at \(path); nothing was written.")
         }
-        defer { close(fd) } // closing the descriptor releases the lock
-        while flock(fd, LOCK_EX) != 0 {
-            guard errno == EINTR else {
-                throw NotesBridgeError.scriptFailed("Could not take the Notes write lock at \(path); nothing was written.")
-            }
-        }
-        return try body()
     }
 
     // MARK: - JXA Helpers
@@ -208,6 +203,124 @@ enum NotesBridge {
     }
     """
 
+    /// JXA shared by every script that names a folder or an account.
+    ///
+    /// `_folderTree` maps each folder id to its account, parent and path. Two
+    /// folders can carry one name, so a folder is known by its place in the
+    /// tree. It costs three bulk reads whatever the number of folders or notes,
+    /// and is read only when a row, a filter or a clash needs it. A folder
+    /// whose container the bulk read does not give is asked once itself.
+    ///
+    /// `_findFolder` resolves a `--folder` value: an id, else a name, else a
+    /// path with or without the account. Paths are compared whole and not
+    /// split, because a folder name may contain "/". A value that fits several
+    /// folders throws, and none returns null. Names match in any case, as Notes
+    /// itself matches them.
+    ///
+    /// Expects `app`, `accountFilter` and `jsBulkNotes`.
+    static let jsFolders = """
+    var _foldersRead = null, _tree = null, _accounts = null;
+    function _folders(withNotes) {
+        if (_foldersRead === null) {
+            var read = _folderIndex(withNotes === true);
+            read.nameOf = {};
+            read.id.forEach(function(id, i) { read.nameOf[id] = read.name[i]; });
+            _foldersRead = read;
+        }
+        return _foldersRead;
+    }
+    function _accountNames() {
+        if (_accounts === null) {
+            var ids = app.accounts.id(), names = app.accounts.name(), out = {};
+            ids.forEach(function(id, i) { out[id] = names[i]; });
+            _accounts = out;
+        }
+        return _accounts;
+    }
+    // The id in a by-id specifier's display string, which costs no Apple Event.
+    function _specId(spec) {
+        var m = spec ? /byId\\("([^"]+)"\\)$/.exec(Automation.getDisplayString(spec)) : null;
+        return m ? m[1] : null;
+    }
+    function _fold(s) { return String(s).normalize('NFC').toLowerCase(); }
+    function _folderTree() {
+        if (_tree !== null) { return _tree; }
+        var read = _folders(), nameOf = read.nameOf, accounts = {}, containers = null, upOf = {}, tree = {};
+        try { accounts = _accountNames(); } catch (e) { if (accountFilter !== null) { throw e; } }
+        try { containers = app.folders.container(); } catch (e) {}
+        if (containers && containers.length !== read.id.length) { containers = null; }
+        read.id.forEach(function(id, i) {
+            var up = containers ? _specId(containers[i]) : null;
+            if (nameOf[up] === undefined && accounts[up] === undefined) {
+                try { up = app.folders.byId(id).container().id(); } catch (e) {}
+            }
+            upOf[id] = up;
+        });
+        read.id.forEach(function(id) {
+            var names = [nameOf[id]], up = upOf[id];
+            for (var depth = 0; depth < 32 && nameOf[up] !== undefined; depth++) {
+                names.unshift(nameOf[up]);
+                up = upOf[up];
+            }
+            var known = accounts[up] !== undefined;
+            var inner = names.join('/');
+            tree[id] = {
+                accountId: known ? up : null,
+                account: known ? accounts[up] : null,
+                parentId: nameOf[upOf[id]] !== undefined ? upOf[id] : null,
+                inner: inner,
+                path: known ? accounts[up] + '/' + inner : inner
+            };
+        });
+        // An empty answer to an account filter must mean no notes, not that no
+        // folder's account could be read.
+        if (accountFilter !== null && read.id.length > 0 && !read.id.some(function(id) { return tree[id].accountId !== null; })) {
+            throw new Error('Could not read which account the Notes folders belong to.');
+        }
+        _tree = tree;
+        return tree;
+    }
+    function _namedAccounts() {
+        var names = _accountNames();
+        var ids = Object.keys(names);
+        var hits = ids.filter(function(id) { return _fold(names[id]) === _fold(accountFilter); });
+        if (hits.length === 0) {
+            throw new Error('NOTESBRIDGE_ERR_ACCOUNT_NOT_FOUND: '
+                + JSON.stringify({wanted: accountFilter, names: ids.map(function(id) { return names[id]; })}));
+        }
+        return hits;
+    }
+    var _wantedAccounts = accountFilter === null ? null : _namedAccounts();
+    function _inAccount(folderId) {
+        if (_wantedAccounts === null) { return true; }
+        var at = _folderTree()[folderId];
+        return at !== undefined && _wantedAccounts.indexOf(at.accountId) !== -1;
+    }
+    function _onlyFolder(ids, wanted) {
+        ids = ids.filter(function(id, i) { return ids.indexOf(id) === i; });
+        if (ids.length > 1) {
+            var paths = ids.map(function(id) { var at = _folderTree()[id]; return at ? at.path : id; });
+            throw new Error('NOTESBRIDGE_ERR_AMBIGUOUS_FOLDER: ' + JSON.stringify({wanted: wanted, names: paths.map(function(p, i) {
+                return paths.indexOf(p) === paths.lastIndexOf(p) ? p : p + ' (id ' + ids[i] + ')';
+            })}));
+        }
+        return ids.length === 1 ? ids[0] : null;
+    }
+    function _findFolder(wanted) {
+        var nameOf = _folders().nameOf;
+        var live = Object.keys(nameOf).filter(function(id) { return !\(jsIsTrash("nameOf[id]")) && _inAccount(id); });
+        if (live.indexOf(wanted) !== -1) { return wanted; }
+        var hits = live.filter(function(id) { return _fold(nameOf[id]) === _fold(wanted); });
+        if (hits.length === 0 && wanted.indexOf('/') !== -1) {
+            hits = live.filter(function(id) {
+                var at = _folderTree()[id];
+                return _fold(at.path) === _fold(wanted) || _fold(at.inner) === _fold(wanted);
+            });
+        }
+        return _onlyFolder(hits, wanted);
+    }
+    """
+
     /// JXA shared by list and search: resolve the note collection `_notesRef`
     /// and the two ways to learn a note's folder.
     ///
@@ -217,27 +330,23 @@ enum NotesBridge {
     /// list is NOT a substitute: on a real vault one folder listed notes whose
     /// container was a different folder. `_folderOfNote` asks the note itself
     /// (three events), for the rows the bulk read could not place.
-    /// The folder filter is a `byName` specifier, which costs no event (it
-    /// matches case-insensitively, as `whose` did): a missing folder answers
-    /// the first column read with -1728, which `_bulkRead` returns as no
-    /// notes. The folder index is read only once a row needs it, so an empty
-    /// result costs one event. A chained `notes.container.name` read would
-    /// save the index, but Notes answers it with nulls (pippin-ai5s).
-    /// Expects `folderFilter` and `jsBulkNotes`.
+    /// The folder filter reads the folder index, which the rows need anyway; a
+    /// filter that fits no folder is no notes. Without a filter the index is
+    /// read only once a row needs it, so an empty result costs one event. A
+    /// chained `notes.container.name` read would save the index, but Notes
+    /// answers it with nulls (pippin-ai5s).
+    /// Expects `folderFilter`, `jsNeeds`, `jsBulkNotes` and `jsFolders`.
     static let jsResolveNotes = """
-    var _notesRef = folderFilter !== null ? app.folders.byName(folderFilter).notes : app.notes;
-    var _folderName = null;
+    var _filterId = folderFilter !== null ? _findFolder(folderFilter) : null;
+    var _notesRef = folderFilter === null ? app.notes : (_filterId === null ? null : app.folders.byId(_filterId).notes);
     function _folderAt(cols, j) {
-        var spec = cols.container ? cols.container[j] : null;
-        if (!spec) { return null; }
-        if (_folderName === null) {
-            _folderName = {};
-            var _fi = _folderIndex(false);
-            for (var _f = 0; _f < _fi.id.length; _f++) { _folderName[_fi.id[_f]] = _fi.name[_f]; }
-        }
-        var m = /byId\\("([^"]+)"\\)$/.exec(Automation.getDisplayString(spec));
-        if (!m || _folderName[m[1]] === undefined) { return null; }
-        return {id: m[1], name: _folderName[m[1]]};
+        var id = _specId(cols.container ? cols.container[j] : null);
+        var name = id === null ? undefined : _folders().nameOf[id];
+        return name === undefined ? null : {id: id, name: name};
+    }
+    function _accountOf(folderId) {
+        var at = needAccount ? _folderTree()[folderId] : undefined;
+        return at ? at.account : null;
     }
     function _folderOfNote(noteId) {
         try {
@@ -247,12 +356,14 @@ enum NotesBridge {
     }
     """
 
-    /// JS flags for the optional row fields. `plainText` and `createdAt` cost
-    /// reads the default output drops, so they are fetched only on request.
+    /// JS flags for the optional row fields. `plainText`, `createdAt` and
+    /// `account` cost reads the default output drops, so they are fetched only
+    /// on request.
     static func jsNeeds(_ fields: Set<String>?) -> String {
         let plain = fields?.contains("plainText") ?? true
         let created = fields?.contains("createdAt") ?? true
-        return "var needPlain = \(plain); var needCreated = \(created);"
+        let account = fields?.contains("account") ?? true
+        return "var needPlain = \(plain); var needCreated = \(created); var needAccount = \(account);"
     }
 
     /// Apple Notes `delete` is a soft-delete into this folder (no scriptable
@@ -294,6 +405,19 @@ enum NotesBridge {
         "(" + names.map { "\(expr) === '\(jsEscape($0))'" }.joined(separator: " || ") + ")"
     }
 
+    /// `_notesWithId`: the notes an id names. Lists print `p1200` for
+    /// `x-coredata://<store>/ICNote/p1200`, and an account id names the store.
+    static let jsNotesWithId = """
+    function _notesWithId(wanted) {
+        if (!/^p[0-9]+$/.test(wanted)) { return app.notes.whose({id: wanted})(); }
+        var stores = {}, found = [];
+        app.accounts.id().forEach(function(id) { stores[String(id).replace(/ICAccount\\/p[0-9]+$/, 'ICNote/')] = true; });
+        Object.keys(stores).forEach(function(store) { found = found.concat(app.notes.whose({id: store + wanted})()); });
+        if (found.length > 1) { throw new Error('More than one note has the id ' + wanted + '. Use the full id from notes_show.'); }
+        return found;
+    }
+    """
+
     /// JXA fragment for the mutating scripts: refuse a `note` that already sits
     /// in Recently Deleted. A second `delete` there is how Notes purges a note
     /// permanently (RT-32), so the delete script passes `failClosed` and treats
@@ -312,7 +436,7 @@ enum NotesBridge {
     // MARK: - JXA Script Builders
 
     static func buildListScript(
-        folder: String?, limit: Int, offset: Int = 0, seekingAfter anchor: Cursor.Anchor? = nil,
+        folder: String?, account: String? = nil, limit: Int, offset: Int = 0, seekingAfter anchor: Cursor.Anchor? = nil,
         fields: Set<String>? = nil, softTimeoutMs: Int = 22000
     ) -> String {
         let folderFilter = jsEscapeOptional(folder)
@@ -321,6 +445,7 @@ enum NotesBridge {
         var app = Application('Notes');
         app.includeStandardAdditions = true;
         var folderFilter = \(folderFilter);
+        var accountFilter = \(jsEscapeOptional(account));
         var limit = \(limit);
         var offset = \(max(0, offset));
         var anchorId = \(jsEscapeOptional(anchor?.id));
@@ -330,6 +455,7 @@ enum NotesBridge {
         var _meta = { timedOut: false };
         \(jsNeeds(fields))
         \(jsBulkNotes)
+        \(jsFolders)
         \(jsResolveNotes)
         var cols = _bulkRead(
             _notesRef, ['name', 'modificationDate'].concat(needCreated ? ['creationDate'] : []),
@@ -344,7 +470,7 @@ enum NotesBridge {
         var _seen = {};
         for (var j = 0; j < cols.id.length; j++) {
             var _in = _folderAt(cols, j);
-            if (_in && \(jsIsTrash("_in.name"))) { continue; }
+            if (_in && (\(jsIsTrash("_in.name")) || !_inAccount(_in.id))) { continue; }
             var _id = cols.id[j];
             if (_seen[_id]) { continue; }
             _seen[_id] = true;
@@ -383,7 +509,7 @@ enum NotesBridge {
             var noteId = cols.id[row.j];
             if (!row.folder) {
                 row.folder = _folderOfNote(noteId);
-                if (\(jsIsTrash("row.folder.name"))) { continue; }
+                if (\(jsIsTrash("row.folder.name")) || !_inAccount(row.folder.id)) { continue; }
             }
             // plainText is read only when asked for: from the bulk column, or
             // per note if Notes refused the bulk read.
@@ -400,7 +526,7 @@ enum NotesBridge {
                 plainText: plain,
                 folder: row.folder.name,
                 folderId: row.folder.id,
-                account: null,
+                account: _accountOf(row.folder.id),
                 createdAt: _created ? _created.toISOString() : '',
                 modifiedAt: row.iso
             });
@@ -433,9 +559,14 @@ enum NotesBridge {
         return """
         var app = Application('Notes');
         app.includeStandardAdditions = true;
-        var matches = app.notes.whose({id: '\(safeId)'})();
+        var accountFilter = null;
+        \(jsBulkNotes)
+        \(jsFolders)
+        \(jsNotesWithId)
+        var matches = _notesWithId('\(safeId)');
         if (matches.length === 0) { throw new Error('NOTESBRIDGE_ERR_NOT_FOUND: \(safeId)'); }
         var note = matches[0];
+        var _fullId = note.id();
         var folderId = '';
         var folderName = '';
         try {
@@ -445,6 +576,8 @@ enum NotesBridge {
         } catch(e) {}
         // A soft-deleted note still resolves by id — treat it as gone (pippin-cxd).
         if (\(jsIsTrash("folderName"))) { throw new Error('NOTESBRIDGE_ERR_NOT_FOUND: \(safeId)'); }
+        var accountName = null;
+        try { accountName = _folderTree()[folderId].account; } catch(e) {}
         var result = {
             id: note.id(),
             title: note.name(),
@@ -452,7 +585,7 @@ enum NotesBridge {
             plainText: note.plaintext(),
             folder: folderName,
             folderId: folderId,
-            account: null,
+            account: accountName,
             createdAt: note.creationDate().toISOString(),
             modifiedAt: note.modificationDate().toISOString()
         };
@@ -461,7 +594,8 @@ enum NotesBridge {
     }
 
     static func buildSearchScript(
-        query: String, folder: String?, limit: Int, fields: Set<String>? = nil, softTimeoutMs: Int = 22000
+        query: String, folder: String?, account: String? = nil, limit: Int, fields: Set<String>? = nil,
+        softTimeoutMs: Int = 22000
     ) -> String {
         let safeQuery = jsEscape(query)
         let folderFilter = jsEscapeOptional(folder)
@@ -471,12 +605,14 @@ enum NotesBridge {
         app.includeStandardAdditions = true;
         var query = '\(safeQuery)'.toLowerCase();
         var folderFilter = \(folderFilter);
+        var accountFilter = \(jsEscapeOptional(account));
         var limit = \(limit);
         var softTimeoutMs = \(clampedTimeout);
         var _start = Date.now();
         var _meta = { timedOut: false };
         \(jsNeeds(fields))
         \(jsBulkNotes)
+        \(jsFolders)
         \(jsResolveNotes)
         // Titles and plaintext for the WHOLE collection in one Apple Event
         // each, so a query that matches nothing is still a complete answer.
@@ -507,7 +643,7 @@ enum NotesBridge {
             if (title.toLowerCase().indexOf(query) === -1 && plain.toLowerCase().indexOf(query) === -1) { continue; }
             var _in = _folderAt(cols, j);
             // Skip soft-deleted notes (pippin-cxd).
-            if (_in && \(jsIsTrash("_in.name"))) { continue; }
+            if (_in && (\(jsIsTrash("_in.name")) || !_inAccount(_in.id))) { continue; }
             if (_seen[cols.id[j]]) { continue; }
             _seen[cols.id[j]] = true;
             var _d = cols.modificationDate[j] || null;
@@ -521,7 +657,7 @@ enum NotesBridge {
             var row = rows[i];
             if (!row.folder) {
                 row.folder = _folderOfNote(cols.id[row.j]);
-                if (\(jsIsTrash("row.folder.name"))) { continue; }
+                if (\(jsIsTrash("row.folder.name")) || !_inAccount(row.folder.id)) { continue; }
             }
             var _created = needCreated ? cols.creationDate[row.j] : null;
             results.push({
@@ -530,7 +666,7 @@ enum NotesBridge {
                 plainText: needPlain ? row.plain : '',
                 folder: row.folder.name,
                 folderId: row.folder.id,
-                account: null,
+                account: _accountOf(row.folder.id),
                 createdAt: _created ? _created.toISOString() : '',
                 modifiedAt: row.iso
             });
@@ -539,26 +675,31 @@ enum NotesBridge {
         """
     }
 
-    static func buildListFoldersScript(softTimeoutMs: Int = 22000) -> String {
+    static func buildListFoldersScript(account: String? = nil, softTimeoutMs: Int = 22000) -> String {
         let clampedTimeout = SoftTimeout.clamp(softTimeoutMs)
         return """
         var app = Application('Notes');
         app.includeStandardAdditions = true;
+        var accountFilter = \(jsEscapeOptional(account));
         var softTimeoutMs = \(clampedTimeout);
         var _start = Date.now();
         var _meta = { timedOut: false };
         \(jsBulkNotes)
-        // Three Apple Events for every folder; the count is the length of each
+        \(jsFolders)
+        // Six Apple Events for every folder; the count is the length of each
         // folder's id column, not a materialized note list (PERF-6).
-        var _fi = _folderIndex(true);
+        var _fi = _folders(true);
         var results = [];
         for (var i = 0; i < _fi.id.length; i++) {
             // Hide the soft-delete trash folder from the live folder list (pippin-cxd).
-            if (\(jsIsTrash("_fi.name[i]"))) { continue; }
+            if (\(jsIsTrash("_fi.name[i]")) || !_inAccount(_fi.id[i])) { continue; }
+            var _at = _folderTree()[_fi.id[i]];
             results.push({
                 id: _fi.id[i],
                 name: _fi.name[i],
-                account: null,
+                account: _at.account,
+                path: _at.path,
+                parentId: _at.parentId,
                 noteCount: _fi.notes[i].length
             });
         }
@@ -620,7 +761,9 @@ enum NotesBridge {
     }
     """
 
-    static func buildCreateScript(title: String, body: String?, folder: String?, html: Bool = false) -> String {
+    static func buildCreateScript(
+        title: String, body: String?, folder: String?, account: String? = nil, html: Bool = false
+    ) -> String {
         let safeTitle = jsEscape(title)
         let safeBody = jsEscape(html ? (body ?? "") : textToNotesHTML(body ?? ""))
         let folderFilter = jsEscapeOptional(folder)
@@ -628,14 +771,19 @@ enum NotesBridge {
         var app = Application('Notes');
         app.includeStandardAdditions = true;
         var folderFilter = \(folderFilter);
-        var targetFolder = null;
+        var accountFilter = \(jsEscapeOptional(account));
+        \(jsBulkNotes)
+        \(jsFolders)
+        var targetId = null;
         if (folderFilter !== null) {
-            var folders = app.folders.whose({name: folderFilter})();
+            targetId = _findFolder(folderFilter);
             // A missing folder is an error: falling back to the default folder
             // reported success for a note filed somewhere unasked (RT-5).
-            if (folders.length === 0) { throw new Error('NOTESBRIDGE_ERR_FOLDER_NOT_FOUND: ' + folderFilter); }
-            targetFolder = folders[0];
+            if (targetId === null) { throw new Error('NOTESBRIDGE_ERR_FOLDER_NOT_FOUND: ' + folderFilter); }
+        } else if (accountFilter !== null) {
+            targetId = _onlyFolder(_wantedAccounts.map(function(id) { return app.accounts.byId(id).defaultFolder().id(); }), accountFilter);
         }
+        var targetFolder = targetId === null ? null : app.folders.byId(targetId);
         var props ={name: '\(safeTitle)', body: '\(safeBody)'};
         var note;
         if (targetFolder !== null) {
@@ -654,9 +802,8 @@ enum NotesBridge {
         """
     }
 
-    /// `app.folders` holds every folder, nested ones too, which is also how
-    /// `notes create --folder` finds one; a folder's own `folders` holds only
-    /// its direct children.
+    /// `app.folders` holds every folder, nested ones too; a folder's own
+    /// `folders` holds only its direct children.
     static func buildCreateFolderScript(name: String, parent: String?, dryRun: Bool = false) -> String {
         """
         var app = Application('Notes');
@@ -664,14 +811,18 @@ enum NotesBridge {
         var folderName = '\(jsEscape(name))';
         var parentName = \(jsEscapeOptional(parent));
         var dryRun = \(dryRun);
+        var accountFilter = null;
+        \(jsBulkNotes)
+        \(jsFolders)
         var parent = null;
         if (parentName !== null) {
-            var parents = app.folders.whose({name: parentName})();
-            if (parents.length === 0) { throw new Error('NOTESBRIDGE_ERR_FOLDER_NOT_FOUND: ' + parentName); }
-            parent = parents[0];
+            var parentId = _findFolder(parentName);
+            if (parentId === null) { throw new Error('NOTESBRIDGE_ERR_FOLDER_NOT_FOUND: ' + parentName); }
+            parent = app.folders.byId(parentId);
         }
         var matches = (parent || app).folders.whose({name: folderName})();
-        var folder = matches.length > 0 ? matches[0] : null;
+        var foundId = _onlyFolder(matches.map(function(f) { return f.id(); }), folderName);
+        var folder = foundId === null ? null : app.folders.byId(foundId);
         var created = folder === null && !dryRun;
         if (created) {
             folder = app.make({new: 'folder', withProperties: {name: folderName}, at: parent || app.defaultAccount()});
@@ -696,9 +847,11 @@ enum NotesBridge {
         \(jsWithTitle)
         var app = Application('Notes');
         app.includeStandardAdditions = true;
-        var matches = app.notes.whose({id: '\(safeId)'})();
+        \(jsNotesWithId)
+        var matches = _notesWithId('\(safeId)');
         if (matches.length === 0) { throw new Error('NOTESBRIDGE_ERR_NOT_FOUND: \(safeId)'); }
         var note = matches[0];
+        var _fullId = note.id();
         \(jsRefuseTrashedNote(safeId, failClosed: false))
         var newTitle = \(safeTitle);
         var newBody = \(safeBody);
@@ -740,7 +893,7 @@ enum NotesBridge {
             success: true,
             action: 'edit',
             details: {
-                id: '\(safeId)'
+                id: _fullId
             },
             title: newTitle !== null ? newTitle : oldTitle,
             previousBodyLength: existing.length,
@@ -758,16 +911,18 @@ enum NotesBridge {
         return """
         var app = Application('Notes');
         app.includeStandardAdditions = true;
-        var matches = app.notes.whose({id: '\(safeId)'})();
+        \(jsNotesWithId)
+        var matches = _notesWithId('\(safeId)');
         if (matches.length === 0) { throw new Error('NOTESBRIDGE_ERR_NOT_FOUND: \(safeId)'); }
         var note = matches[0];
+        var _fullId = note.id();
         \(jsRefuseTrashedNote(safeId, failClosed: true))
         app.delete(note);
         JSON.stringify({
             success: true,
             action: 'delete',
             details: {
-                id: '\(safeId)'
+                id: _fullId
             }
         });
         """
@@ -809,6 +964,12 @@ enum NotesBridge {
         if let id = sentinelDetail("NOTESBRIDGE_ERR_NOT_FOUND", in: msg) { return .noteNotFound(id) }
         if let id = sentinelDetail("NOTESBRIDGE_ERR_IN_TRASH", in: msg) { return .noteInTrash(id) }
         if let count = sentinelDetail("NOTESBRIDGE_ERR_HAS_ATTACHMENTS", in: msg) { return .noteHasAttachments(Int(count) ?? 1) }
+        if let found = sentinelNames("NOTESBRIDGE_ERR_AMBIGUOUS_FOLDER", in: msg) {
+            return .ambiguousFolder(found.wanted, matches: found.names)
+        }
+        if let found = sentinelNames("NOTESBRIDGE_ERR_ACCOUNT_NOT_FOUND", in: msg) {
+            return .accountNotFound(found.wanted, available: found.names)
+        }
         // A folder name may contain spaces: take everything up to osascript's
         // trailing " (-2700)" error number.
         if let range = msg.range(of: "NOTESBRIDGE_ERR_FOLDER_NOT_FOUND: ") {
@@ -824,6 +985,15 @@ enum NotesBridge {
         guard let range = msg.range(of: marker) else { return nil }
         let tail = msg[range.upperBound...].drop { $0 == ":" || $0 == " " }
         return tail.components(separatedBy: .whitespacesAndNewlines).first ?? ""
+    }
+
+    private struct SentinelNames: Decodable { let wanted: String; let names: [String] }
+
+    /// The JSON object after `marker`, for sentinels that carry folder or
+    /// account names, which can hold spaces and any punctuation.
+    private static func sentinelNames(_ marker: String, in msg: String) -> SentinelNames? {
+        guard let range = msg.range(of: marker + ": "), let end = msg.lastIndex(of: "}"), range.upperBound <= end else { return nil }
+        return try? JSONDecoder().decode(SentinelNames.self, from: Data(msg[range.upperBound ... end].utf8))
     }
 
     // MARK: - Decoder

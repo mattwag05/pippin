@@ -1,31 +1,30 @@
 {
   "$schema" : "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties" : false,
-  "description" : "List and download attachments for a message. When saveDir is omitted, attachments are written to pippin's cache directory (~/Library/Caches/pippin/attachments/<msg>/) and the paths are returned in `savedPath`; the agent can then read the files with its file tools.",
+  "description" : "Download a message's attachments; savedPath is where each file is.",
   "properties" : {
     "confirmToken" : {
-      "description" : "The confirmToken from a confirmation_required error, sent with the same arguments.",
+      "description" : "From a confirmation_required error.",
       "type" : "string"
     },
     "dryRun" : {
-      "default" : false,
-      "description" : "Report what the call would do without doing it.",
+      "description" : "Preview only: nothing changes.",
       "type" : "boolean"
     },
     "expectMessageId" : {
-      "description" : "Optional RFC Message-ID the id must still name: a row's messageIdHeader (request it with fields). On mismatch nothing happens and the error code is message_identity_mismatch.",
+      "description" : "The row's messageIdHeader (ask for it with fields). Nothing happens if the id now names another message.",
       "type" : "string"
     },
     "idempotencyKey" : {
-      "description" : "A repeat of this key and arguments within 24 hours replays the first result.",
+      "description" : "Repeats within 24 hours return the first result.",
       "type" : "string"
     },
     "messageId" : {
-      "description" : "Compound message ID from mail_list or mail_show output.",
+      "description" : "Message id from a list.",
       "type" : "string"
     },
     "saveDir" : {
-      "description" : "Optional directory to save attachments into. If omitted, a pippin cache directory is used.",
+      "description" : "Folder to save into (default: pippin's cache).",
       "type" : "string"
     }
   },

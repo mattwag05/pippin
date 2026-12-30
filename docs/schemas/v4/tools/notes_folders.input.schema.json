@@ -3,7 +3,10 @@
   "additionalProperties" : false,
   "description" : "List all Apple Notes folders.",
   "properties" : {
-
+    "account" : {
+      "description" : "Only this account, by name.",
+      "type" : "string"
+    }
   },
   "title" : "notes_folders: arguments",
   "type" : "object"

@@ -216,24 +216,26 @@ pippin reminders search <query> [--list ID] [--completed] [--limit 50] [--fields
 Interact with Apple Notes via JXA automation.
 
 ```bash
-pippin notes list [--folder NAME] [--limit 50] [--fields id,title,folder,...]
-# List notes, newest first.
+pippin notes list [--folder NAME|PATH|ID] [--account NAME] [--limit 50] [--fields id,title,folder,...]
+# List notes, newest first. PATH is Account/Folder/Sub, or Folder/Sub. A value that fits several folders
+# fails with ambiguous_folder, and the message lists their paths.
 
 pippin notes show <id>
 # Full note details (id, title, body HTML, plainText, folder, dates).
 # Returns plainText instead of the HTML body.
 
-pippin notes search <query> [--folder NAME] [--limit 50] [--fields id,title,...]
+pippin notes search <query> [--folder NAME|PATH|ID] [--account NAME] [--limit 50] [--fields id,title,...]
 # Search by title or body.
 
-pippin notes folders
-# List all Notes folders.
+pippin notes folders [--account NAME]
+# List all Notes folders with their account, path and parentId.
 
 pippin notes folders create <name> [--folder PARENT] [--dry-run]
 # Create a folder, inside PARENT if given. An existing folder with that name is returned with created "false".
 
-pippin notes create <title> [--body <text>] [--folder NAME]
-# Create a new note.
+pippin notes create <title> [--body <text>] [--folder NAME|PATH|ID] [--account NAME]
+# Create a new note. The title is the note's name; the body is stored as given, with no title
+# line added and no duplicate title.
 
 pippin notes edit <id> [--title <t>] [--body <text>] [--append]
 # Edit a note. --append appends body instead of replacing. --title also changes the note's first line;

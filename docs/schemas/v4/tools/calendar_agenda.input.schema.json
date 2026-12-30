@@ -1,7 +1,7 @@
 {
   "$schema" : "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties" : false,
-  "description" : "AI-generated briefing of upcoming events. Read-only.",
+  "description" : "AI briefing of upcoming events.",
   "properties" : {
     "days" : {
       "default" : 1,

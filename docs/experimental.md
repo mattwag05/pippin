@@ -29,11 +29,13 @@ A headless WebKit browser ([pippin/BrowserBridge/](../pippin/BrowserBridge/)).
 | `browser open` | Open a URL and return page info. |
 | `browser snapshot` | Accessibility snapshot of the current page, with @ref ids for click and fill. |
 | `browser screenshot` | Capture the current page as an image. |
-| `browser click` | Click an element by @ref id. |
-| `browser fill` | Fill an input element by @ref id. |
+| `browser click` | Click an element by @ref id. Refused with `stale_ref` if the id is not from the last snapshot in the session, or the page has changed since it was taken. |
+| `browser fill` | Fill an input element by @ref id. Same `stale_ref` check as `click`. |
 | `browser scroll` | Scroll the page in a direction. |
 | `browser tabs` | List open tabs. |
 | `browser close` | Close the session. |
 | `browser fetch` | Plain HTTP fetch of a URL, no browser needed. |
 
 `browser fetch` is plain HTTP, so it reaches any URL, including ones a browser would refuse; treat its output as untrusted content.
+
+A `@ref` id belongs to the snapshot that produced it. `browser snapshot` writes the page URL and the refs it saw to `snapshot.json` in the session directory; `browser open` and `browser close` delete it. `browser click` and `browser fill` check the ref against that record and the live page URL before touching anything, and fail with `stale_ref` (exit 5) when the ref is from an older snapshot or another page. Take a new snapshot and use its ids.

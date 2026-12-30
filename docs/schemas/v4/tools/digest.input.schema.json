@@ -1,10 +1,10 @@
 {
   "$schema" : "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties" : false,
-  "description" : "Aggregated daily digest: unread mail, today's calendar events, due and overdue reminders, and recently modified notes.",
+  "description" : "The day at a glance: unread mail, today's events, due reminders and recent notes. Start here for a question about the whole day.",
   "properties" : {
     "calendar" : {
-      "description" : "Only these calendars, by name or ID (default: all).",
+      "description" : "Only these calendars, by name or id.",
       "items" : {
         "type" : "string"
       },
@@ -12,11 +12,11 @@
     },
     "calendarDays" : {
       "default" : 7,
-      "description" : "Days of upcoming events beyond today (default: 7).",
+      "description" : "Days of events after today (default: 7).",
       "type" : "integer"
     },
     "list" : {
-      "description" : "Only these reminder lists, by name or ID (default: all).",
+      "description" : "Only these reminder lists, by name or id.",
       "items" : {
         "type" : "string"
       },
@@ -24,7 +24,7 @@
     },
     "mailLimit" : {
       "default" : 5,
-      "description" : "Max unread messages per mail account (default: 5).",
+      "description" : "Unread mails per account (default: 5).",
       "type" : "integer"
     },
     "notesLimit" : {

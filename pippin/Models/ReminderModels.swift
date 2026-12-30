@@ -83,6 +83,7 @@ public struct ReminderList: Codable, Sendable {
 
 extension ReminderItem: EssentialRow {
     public static let essentialFields = ["id", "title", "dueDate", "isCompleted", "priority", "listTitle", "recurrence"]
+    public static func shortId(_ row: [String: Any]) -> String? { uuidStart(row) }
 }
 
 public struct ReminderItem: Codable, Sendable {

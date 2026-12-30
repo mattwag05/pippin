@@ -29,6 +29,13 @@ struct Pippin: AsyncParsableCommand {
             commands.append(AudioCommand.self)
             commands.append(BrowserCommand.self)
         }
+        // A call names its app first, and the parser describes every command it is
+        // given before it reads a word. The others would only cost time.
+        let named = CommandLine.arguments.dropFirst().first
+        let apps: [ParsableCommand.Type] = [
+            MailCommand.self, MemosCommand.self, CalendarCommand.self, ContactsCommand.self, RemindersCommand.self, NotesCommand.self, MessagesCommand.self,
+        ]
+        if let app = apps.first(where: { $0.configuration.commandName == named }) { commands = [app] }
         return CommandConfiguration(
             commandName: "pippin",
             abstract: PippinVersion.tagline,

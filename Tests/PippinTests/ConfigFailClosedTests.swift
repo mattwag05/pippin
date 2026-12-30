@@ -140,4 +140,18 @@ final class ConfigFailClosedTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: sandbox.configPath), real)
         XCTAssertEqual(AIProviderFactory.loadConfig(path: real)?.resolveContacts, false)
     }
+
+    /// Bug hunt, Dec 29: eight servers adding at once lost 141 of 680 entries.
+    func testChangesMadeAtTheSameTimeAreAllKept() throws {
+        let path = sandbox.configPath
+        DispatchQueue.concurrentPerform(iterations: 60) { index in
+            try? AIProviderFactory.updateConfig(path: path) { config in
+                var messages = config.messages ?? PippinConfig.MessagesConfig()
+                messages.excludedThreads = (messages.excludedThreads ?? []) + ["t\(index)"]
+                config.messages = messages
+            }
+        }
+        let kept = try AIProviderFactory.loadConfigOrThrow(path: path)?.messages?.excludedThreads ?? []
+        XCTAssertEqual(Set(kept).count, 60)
+    }
 }

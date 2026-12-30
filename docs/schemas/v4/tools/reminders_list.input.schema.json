@@ -4,12 +4,11 @@
   "description" : "List reminders, defaulting to incomplete items.",
   "properties" : {
     "completed" : {
-      "default" : false,
       "description" : "Include completed reminders.",
       "type" : "boolean"
     },
     "createdAfter" : {
-      "description" : "Only reminders created on or after this date (YYYY-MM-DD or ISO 8601).",
+      "description" : "Created on or after this date (YYYY-MM-DD).",
       "type" : "string"
     },
     "cursor" : {
@@ -25,7 +24,7 @@
       "type" : "string"
     },
     "fields" : {
-      "description" : "Comma-separated row keys, or `all`. Default: essential fields.",
+      "description" : "Row keys, comma-separated, or `all`.",
       "type" : "string"
     },
     "limit" : {
@@ -38,11 +37,11 @@
       "type" : "string"
     },
     "modifiedAfter" : {
-      "description" : "Only reminders modified on or after this date (YYYY-MM-DD or ISO 8601).",
+      "description" : "Changed on or after this date (YYYY-MM-DD).",
       "type" : "string"
     },
     "page" : {
-      "description" : "1-based page number. Ignored when cursor is set.",
+      "description" : "Page number, from 1.",
       "type" : "integer"
     },
     "pageSize" : {

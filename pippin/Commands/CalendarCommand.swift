@@ -242,7 +242,7 @@ public struct CalendarCommand: AsyncParsableCommand {
         @Option(name: .long, help: "Alert before event, e.g. '15m', '1h', '2d'. Repeatable; 'none' clears every alert.")
         public var alert: [String] = []
 
-        @Option(name: .customLong("repeat"), help: "Repeat rule: daily, weekly, biweekly, monthly, yearly, weekdays, weekends or 'every N days|weeks|months|years'; weekly takes 'on mon,thu'; append 'until YYYY-MM-DD' or 'for N times'.")
+        @Option(name: .customLong("repeat"), help: "daily, weekdays, weekly on mon,thu, monthly, yearly or 'every N weeks'; may end in 'until YYYY-MM-DD' or 'for N times'.")
         public var repeatRule: String?
 
         @OptionGroup public var output: OutputOptions
@@ -256,8 +256,8 @@ public struct CalendarCommand: AsyncParsableCommand {
             if let end, parseCalendarDate(end) == nil {
                 throw ValidationError("--end must be in YYYY-MM-DD or ISO 8601 format.")
             }
-            if let url, parseURLArgument(url) == nil {
-                throw ValidationError("--url \(urlArgumentHint).")
+            if let url, !ReminderFields.clears(url), parseURLArgument(url) == nil {
+                throw ValidationError("--url \(urlArgumentHint), or none to clear it.")
             }
             for value in alert where parseAlertDuration(value) == nil && !clearsAlerts(value) {
                 throw ValidationError("--alert must be like '15m', '2d', or 'none'.")
@@ -317,19 +317,19 @@ public struct CalendarCommand: AsyncParsableCommand {
         @Option(name: .long, help: "Move to calendar ID.")
         public var calendar: String?
 
-        @Option(name: .long, help: "New location.")
+        @Option(name: .long, help: "New location; none clears it.")
         public var location: String?
 
-        @Option(name: .long, help: "New notes.")
+        @Option(name: .long, help: "New notes; none clears them.")
         public var notes: String?
 
-        @Option(name: .long, help: "New URL.")
+        @Option(name: .long, help: "New URL; none clears it.")
         public var url: String?
 
         @Option(name: .long, help: "Alert before event, e.g. '15m', '1h', '2d'. Repeatable; replaces every alert; 'none' clears them.")
         public var alert: [String] = []
 
-        @Option(name: .customLong("repeat"), help: "New repeat rule: daily, weekly, biweekly, monthly, yearly, weekdays, weekends or 'every N days|weeks|months|years'; weekly takes 'on mon,thu'; append 'until YYYY-MM-DD' or 'for N times'; 'none' stops the repeat. On an event that already repeats, needs --span all or future.")
+        @Option(name: .customLong("repeat"), help: "daily, weekdays, weekly on mon,thu, monthly, yearly or 'every N weeks'; may end in 'until YYYY-MM-DD' or 'for N times'; none stops it. A series needs span all or future.")
         public var repeatRule: String?
 
         @Option(name: .long, help: "Span for recurring events: 'this' occurrence (default), this and 'future' ones (both need --occurrence), or 'all' for the whole series.")
@@ -355,8 +355,8 @@ public struct CalendarCommand: AsyncParsableCommand {
             if let end, parseCalendarDate(end) == nil {
                 throw ValidationError("--end must be in YYYY-MM-DD or ISO 8601 format.")
             }
-            if let url, parseURLArgument(url) == nil {
-                throw ValidationError("--url \(urlArgumentHint).")
+            if let url, !ReminderFields.clears(url), parseURLArgument(url) == nil {
+                throw ValidationError("--url \(urlArgumentHint), or none to clear it.")
             }
             guard let eventSpan = EventSpan(argument: span) else {
                 throw ValidationError("--span must be 'this', 'future' or 'all'.")
@@ -517,10 +517,10 @@ public struct CalendarCommand: AsyncParsableCommand {
                 throw CalendarBridgeError.aiParseError(jsonStr)
             }
 
-            guard let startDate = parseCalendarDate(raw.start) else {
-                throw CalendarBridgeError.dateParseError(raw.start)
+            let parsed = raw.checked(against: description, now: now)
+            guard let startDate = parseCalendarDate(parsed.start) else {
+                throw CalendarBridgeError.dateParseError(parsed.start)
             }
-            let parsed = raw.checked(against: description, startDate: startDate)
             // Never create a one-off when the caller asked for a repeat.
             if let rule = parsed.repeat, !ReminderFields.clears(rule), ReminderFields.recurrence(rule, allowsCount: true) == nil {
                 throw CalendarBridgeError.aiParseError("unsupported repeat rule '\(rule)'")
@@ -665,7 +665,7 @@ public struct CalendarCommand: AsyncParsableCommand {
             abstract: "Search events by text across a date range."
         )
 
-        @Argument(help: ArgumentHelp("Search query (matches title, notes, location).", valueName: "query"))
+        @Argument(help: ArgumentHelp("Text in the title, notes or location.", valueName: "query"))
         public var positionalQuery: String?
 
         @Option(name: .long, help: "Search query (alternative to the positional argument).")
@@ -1009,10 +1009,19 @@ private struct SmartEventSpec: Codable {
 
 extension SmartEventSpec {
     /// Drops what the description does not support; see `SmartCreateCleanup`.
-    func checked(against description: String, startDate: Date) -> SmartEventSpec {
-        let rule = SmartCreateCleanup.repeatRule(self.repeat, description: description, start: startDate)
+    /// The start comes from Pippin's own date code, never the model's date
+    /// (pippin-jda4), and so does an end the words state. Any other end counts
+    /// only on a later day, for "January 5 to January 8".
+    func checked(against description: String, now: Date) -> SmartEventSpec {
+        let spoken = SpokenTime(description, now: now)
+        let resolved = spoken.start(model: parseCalendarDate(start), fallback: now)
+        let modelEnd = SmartCreateCleanup.text(end).flatMap(parseCalendarDate).flatMap {
+            Calendar.current.startOfDay(for: $0) > resolved && SmartCreateCleanup.namesTwoDays(description) ? $0 : nil
+        }
+        let stated = (spoken.end(start: resolved) ?? modelEnd).map(SmartCreateCleanup.localDateTime)
+        let rule = SmartCreateCleanup.repeatRule(self.repeat, description: description, start: resolved)
         return SmartEventSpec(
-            title: title, start: start, end: SmartCreateCleanup.text(end),
+            title: title, start: SmartCreateCleanup.localDateTime(resolved), end: stated,
             location: SmartCreateCleanup.location(location, description: description), isAllDay: isAllDay,
             notes: SmartCreateCleanup.notes(notes, repeats: rule != nil), repeat: rule
         )
