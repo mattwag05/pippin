@@ -124,8 +124,53 @@ enum MailBridge {
     /// skipped and the query proceeds to surface its own error.
     static func validateAccount(_ name: String?) throws {
         guard let name else { return }
+        // Before the lookup, whose error lists the accounts that exist.
+        if let scope = AgentScope.current(), !scope.allowsAccount(name) {
+            throw AgentScopeError.account(name, allowed: scope.mailAccounts)
+        }
         let records = (try? MailAccountsCache.ensure(accountName: name) { try fetchAccountRecords() }) ?? []
         try ensureKnownAccount(name, in: records)
+    }
+
+    /// The account a read should use for this caller: the one named, the only
+    /// one the agent has, or nil when it has several (the index then keeps to
+    /// them). Throws when the account or every mailbox named is out of reach.
+    static func scopedAccount(_ account: String?, mailboxes: [String] = [], scope: AgentScope? = AgentScope.current()) throws -> String? {
+        guard let scope, scope.mail != nil else { return account }
+        let allowed = scope.mailAccounts
+        guard let account = account ?? (allowed.count == 1 ? allowed[0] : nil) else {
+            guard !allowed.isEmpty else { throw AgentScopeError.account("any", allowed: []) }
+            return nil
+        }
+        guard scope.allowsAccount(account) else { throw AgentScopeError.account(account, allowed: allowed) }
+        if let first = mailboxes.first, !mailboxes.contains(where: { scope.allowsMail(account: account, mailbox: $0) }) {
+            throw AgentScopeError.mailbox(first, allowed: scope.mailboxes(of: account) ?? [])
+        }
+        return account
+    }
+
+    /// Called before any read that cannot keep to a caller's limits by itself
+    /// (Mail's own scripts, Pippin's metadata store): it must name one account,
+    /// and mailboxes within reach.
+    static func requireScoped(account: String?, mailboxes: [String], scope: AgentScope? = AgentScope.current()) throws {
+        guard let scope, scope.mail != nil else { return }
+        guard let account else { throw AgentScopeError.chooseAccount(scope.mailAccounts) }
+        guard scope.allowsAccount(account) else { throw AgentScopeError.account(account, allowed: scope.mailAccounts) }
+        guard let named = scope.mailboxes(of: account) else { return }
+        guard !mailboxes.isEmpty else { throw AgentScopeError.chooseMailbox(named) }
+        if let outside = mailboxes.first(where: { !scope.allowsMail(account: account, mailbox: $0) }) {
+            throw AgentScopeError.mailbox(outside, allowed: named)
+        }
+    }
+
+    /// The account a limited agent sends from: never Mail's default, which may
+    /// be one it is not allowed. `original` is the account of the mail it answers.
+    static func scopedSender(_ from: String?, original: String? = nil, scope: AgentScope? = AgentScope.current()) throws -> String? {
+        guard let scope, scope.mail != nil else { return from }
+        guard let account = try scopedAccount(from ?? original, scope: scope) else {
+            throw AgentScopeError.chooseAccount(scope.mailAccounts)
+        }
+        return account
     }
 
     /// Pure core of `validateAccount` (unit-testable without Mail.app).
@@ -220,6 +265,7 @@ enum MailBridge {
         pageSentinel: Bool = false,
         seekingAfter anchor: Cursor.Anchor? = nil
     ) throws -> ListOutcome {
+        let account = try scopedAccount(account, mailboxes: [mailbox])
         try validateAccount(account)
         let crossAccount = (account == nil)
         let (after, before) = dayFilterInstants(after: after, before: before)
@@ -247,6 +293,7 @@ enum MailBridge {
                 fastPathNote = fastPathFallbackNote(error)
             }
         }
+        try requireScoped(account: account, mailboxes: [mailbox])
         // Pippin's own index: no Full Disk Access, verified by a live read.
         if fastPath, (preview ?? 0) == 0, let messages = listFromStore(
             account: account, mailbox: mailbox, unread: unread,
@@ -372,6 +419,7 @@ enum MailBridge {
         softTimeoutMs: Int = SoftTimeout.defaultMs,
         fastPath: Bool = true
     ) throws -> ActivityOutcome {
+        let account = try scopedAccount(account, mailboxes: mailboxes)
         try validateAccount(account)
         let crossAccount = (account == nil)
         // Envelope Index fast path (pippin-60x): metadata from SQLite, previews
@@ -418,8 +466,12 @@ enum MailBridge {
                 truncationNote: truncationNote
             )
         }
+        let reachable = mailboxes.filter { name in
+            account.flatMap { AgentScope.current()?.allowsMail(account: $0, mailbox: name) } ?? true
+        }
+        try requireScoped(account: account, mailboxes: reachable)
         let script = buildActivityScript(
-            account: account, mailboxes: mailboxes, since: since,
+            account: account, mailboxes: reachable, since: since,
             limit: limit, preview: preview, softTimeoutMs: softTimeoutMs
         )
         // Cross-account activity scans 5 accounts × 2 mailboxes × 500 msgs =
@@ -458,6 +510,7 @@ enum MailBridge {
         pageSentinel: Bool = false,
         seekingAfter anchor: Cursor.Anchor? = nil
     ) throws -> SearchOutcome {
+        let account = try scopedAccount(account, mailboxes: mailbox.map { [$0] } ?? [])
         try validateAccount(account)
         let crossAccount = (account == nil) && (mailbox == nil)
         let (after, before) = dayFilterInstants(after: after, before: before)
@@ -486,6 +539,7 @@ enum MailBridge {
                 fastPathNote = fastPathFallbackNote(error)
             }
         }
+        try requireScoped(account: account, mailboxes: mailbox.map { [$0] } ?? [])
         // Recipients and bodies are not in the store, so those searches read Mail.
         if fastPath, !searchBody, to == nil, let messages = searchFromStore(
             query: query, account: account, mailbox: mailbox,
@@ -568,6 +622,7 @@ enum MailBridge {
         guard toMailbox.count <= 256, toMailbox.unicodeScalars.allSatisfy({ $0.value >= 0x20 }) else {
             throw MailBridgeError.invalidMailbox(toMailbox)
         }
+        try requireScoped(account: account, mailboxes: [toMailbox])
         let script = buildMoveScript(
             account: account, mailbox: mailboxName, messageId: msgId, toMailbox: toMailbox, dryRun: dryRun,
             expectMessageId: expectMessageId, locateByMessageId: locateByMessageId
@@ -587,6 +642,7 @@ enum MailBridge {
         attachmentPaths: [String] = [],
         dryRun: Bool = false
     ) throws -> BridgeActionResult {
+        let accountName = try scopedSender(accountName)
         try validateAccount(accountName)
         let script = buildSendScript(
             to: to,
@@ -616,7 +672,7 @@ enum MailBridge {
         defer { if let staging { try? FileManager.default.removeItem(at: staging) } }
         let script = buildSaveAttachmentsScript(
             account: account, mailbox: mailboxName, messageId: msgId, saveDir: staging?.path,
-            expectMessageId: expectMessageId
+            maxBytes: AgentFileAccess.maxAttachmentBytes(), expectMessageId: expectMessageId
         )
         // Gmail label fallback scans every mailbox for the id + IMAP body download for
         // attachment enumeration; 30s was insufficient on large accounts.
@@ -629,7 +685,11 @@ enum MailBridge {
     /// Move each staged attachment to a safe, unused name directly inside
     /// `saveDir`. Never overwrites: a taken name gets " (1)", " (2)", and so on.
     /// A row that could not be saved keeps `savedPath` nil and says why.
-    static func finalizeSavedAttachments(_ staged: [Attachment], saveDir: String) -> [Attachment] {
+    /// Every kept file is quarantined like a browser download, and one larger
+    /// than `maxBytes` is refused whatever size the sender declared.
+    static func finalizeSavedAttachments(
+        _ staged: [Attachment], saveDir: String, maxBytes: Int = AgentFileAccess.maxAttachmentBytes()
+    ) -> [Attachment] {
         let fm = FileManager.default
         let dir = URL(fileURLWithPath: saveDir).standardizedFileURL
         return staged.enumerated().map { index, row in
@@ -638,6 +698,13 @@ enum MailBridge {
             }
             guard let stagedPath = row.savedPath, fm.fileExists(atPath: stagedPath) else {
                 return result(error: row.saveError ?? "Mail did not write the file")
+            }
+            let bytes = (try? fm.attributesOfItem(atPath: stagedPath)[.size] as? Int) ?? nil
+            guard let bytes, bytes <= maxBytes else {
+                return result(error: "refused: larger than the \(maxBytes / 1_048_576) MB limit")
+            }
+            guard AgentFileAccess.quarantine(stagedPath) else {
+                return result(error: "refused: the file could not be marked as a download")
             }
             let name = safeAttachmentName(row.name, index: index)
             let stem = (name as NSString).deletingPathExtension
@@ -688,6 +755,7 @@ enum MailBridge {
         expectMessageId: String? = nil
     ) throws -> BridgeActionResult {
         let (account, mailbox, msgId) = try parseCompoundId(compoundId)
+        let accountName = try scopedSender(accountName, original: account)
         try validateAccount(accountName)
         let original = try readMessage(compoundId: compoundId)
         try requireIdentity(of: original, expectMessageId: expectMessageId)
@@ -725,6 +793,7 @@ enum MailBridge {
         expectMessageId: String? = nil
     ) throws -> BridgeActionResult {
         // Before the original's attachments are saved for the forward.
+        let accountName = try scopedSender(accountName, original: parseCompoundId(compoundId).account)
         try validateAccount(accountName)
         let original = try readMessage(compoundId: compoundId)
         try requireIdentity(of: original, expectMessageId: expectMessageId)
@@ -791,6 +860,11 @@ enum MailBridge {
     /// email and id from the account cache when the names match it and the cache is under an hour
     /// old. Otherwise the full script runs and refreshes the cache (pippin-k177).
     static func listAccounts(cachePath: String = MailAccountsCache.defaultPath()) throws -> [MailAccount] {
+        let scope = AgentScope.current()
+        return try allAccounts(cachePath: cachePath).filter { scope?.allowsAccount($0.name) ?? true }
+    }
+
+    private static func allAccounts(cachePath: String) throws -> [MailAccount] {
         let (cached, fetchedAt) = MailAccountsCache.load(path: cachePath)
         if !cached.isEmpty, !MailAccountsCache.isStale(fetchedAt: fetchedAt) {
             let names = try decode([String].self, from: runScript(buildAccountNamesScript(), idempotent: true))
@@ -833,8 +907,9 @@ enum MailBridge {
             script, idempotent: true,
             timeoutHint: "Try narrowing with --account."
         )
+        let scope = AgentScope.current()
         return try MailboxesOutcome(
-            mailboxes: decode([Mailbox].self, from: json),
+            mailboxes: decode([Mailbox].self, from: json).filter { scope?.allowsMail(account: $0.account, mailbox: $0.name) ?? true },
             fastPathNote: fastPathNote
         )
     }
@@ -1195,6 +1270,13 @@ enum MailBridge {
         // characters like "½", and this value is written into the script unquoted.
         guard !msgId.isEmpty, msgId.utf8.allSatisfy({ $0 >= 0x30 && $0 <= 0x39 }) else {
             throw MailBridgeError.invalidMessageId(id)
+        }
+        // Every read, change and reply by message id starts here.
+        if let scope = AgentScope.current() {
+            guard scope.allowsAccount(parts[0]) else { throw AgentScopeError.account(parts[0], allowed: scope.mailAccounts) }
+            guard scope.allowsMail(account: parts[0], mailbox: parts[1]) else {
+                throw AgentScopeError.mailbox(parts[1], allowed: scope.mailboxes(of: parts[0]) ?? [])
+            }
         }
         return (parts[0], parts[1], msgId)
     }

@@ -700,6 +700,8 @@ extension MailBridge {
         var targetMb = null;
         var fromName = '\(safeMailbox)';
         var rfcMessageId = '';
+        // A preview names the message, so a person can judge the move.
+        var described = {};
 
         var accounts = mail.accounts();
         for (var a = 0; a < accounts.length; a++) {
@@ -717,6 +719,10 @@ extension MailBridge {
                     sourceMsg = msgs[0];
                     requireIdentity(sourceMsg);
                     try { rfcMessageId = String(sourceMsg.messageId() || ''); } catch(e) {}
+                    if (isDryRun) {
+                        try { described.subject = String(sourceMsg.subject() || ''); } catch(e) {}
+                        try { described.sender = String(sourceMsg.sender() || ''); } catch(e) {}
+                    }
                     break;
                 }
             }
@@ -742,6 +748,8 @@ extension MailBridge {
                 to: '\(safeTarget)',
                 toResolved: String(targetMb.name()),
                 rfcMessageId: rfcMessageId,
+                subject: described.subject,
+                sender: described.sender,
                 dryRun: String(isDryRun)
             }
         });
@@ -761,7 +769,7 @@ extension MailBridge {
 
     private static func jsFindOriginal(_ target: ReplyTarget) -> String {
         """
-        \(jsFindMessageById())
+        \(jsFindMessageById(account: target.account))
         \(jsRequireIdentity(expectMessageId: target.expectMessageId))
         var original = null;
         var origAccounts = mail.accounts();
@@ -914,6 +922,7 @@ extension MailBridge {
         mailbox: String,
         messageId: String,
         saveDir: String?,
+        maxBytes: Int = AgentFileAccess.defaultMaxAttachmentMB * 1_048_576,
         expectMessageId: String? = nil
     ) -> String {
         let safeAccount = jsEscape(account)
@@ -924,7 +933,7 @@ extension MailBridge {
         return """
         var mail = Application('Mail');
         \(jsMailReadyPoll(maxAttempts: 8))
-        \(jsFindMessageById())
+        \(jsFindMessageById(account: account))
         \(jsRequireIdentity(expectMessageId: expectMessageId))
         var saveDir = \(safeSaveDir);
         var result = [];
@@ -971,7 +980,9 @@ extension MailBridge {
                 }
                 var savedPath = null;
                 var saveError = null;
-                if (saveDir !== null) {
+                if (saveDir !== null && attSize > \(maxBytes)) {
+                    saveError = 'refused: larger than the \(maxBytes / 1_048_576) MB limit';
+                } else if (saveDir !== null) {
                     // One failed save must not lose the report of the others.
                     try {
                         var dest = saveDir + '/' + i;

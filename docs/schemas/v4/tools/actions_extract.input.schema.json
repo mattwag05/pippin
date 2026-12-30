@@ -7,10 +7,6 @@
       "description" : "Mail account to scan (default: all accounts).",
       "type" : "string"
     },
-    "api_key" : {
-      "description" : "API key for the Claude provider.",
-      "type" : "string"
-    },
     "confirmToken" : {
       "description" : "The confirmToken from a confirmation_required error, sent with the same arguments.",
       "type" : "string"
@@ -53,18 +49,10 @@
       "description" : "Minimum confidence (0.0-1.0) to include an action (default: 0.5).",
       "type" : "number"
     },
-    "model" : {
-      "description" : "Model name (provider-specific default).",
-      "type" : "string"
-    },
     "notes" : {
       "default" : true,
       "description" : "Include recently-modified Notes as a source.",
       "type" : "boolean"
-    },
-    "provider" : {
-      "description" : "AI provider: ollama, claude, openai, or apple (default: ollama).",
-      "type" : "string"
     }
   },
   "title" : "actions_extract: arguments",

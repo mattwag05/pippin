@@ -7,14 +7,6 @@
       "default" : 1,
       "description" : "Days to cover, 1-7 (default: 1).",
       "type" : "integer"
-    },
-    "model" : {
-      "description" : "Model name.",
-      "type" : "string"
-    },
-    "provider" : {
-      "description" : "AI provider: ollama, claude, openai, or apple.",
-      "type" : "string"
     }
   },
   "title" : "calendar_agenda: arguments",

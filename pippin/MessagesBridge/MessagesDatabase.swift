@@ -136,6 +136,14 @@ public final class MessagesDatabase: Sendable {
         }.compactMap { $0["ROWID"] as Int64? })
     }
 
+    /// SQL that keeps a query to the chats an agent may see; nil `visible` is the
+    /// owner, who sees all. An entry names a chat the way an exclude entry does.
+    private static func visibleClause(db: Database, visible: Set<String>?) throws -> String {
+        guard let visible else { return "" }
+        let rowIds = try excludedChatRowIds(db: db, excluded: visible).sorted()
+        return " AND c.ROWID IN (\(rowIds.map(String.init).joined(separator: ",")))"
+    }
+
     private let dbQueue: DatabaseQueue
 
     /// `PIPPIN_MESSAGES_DB` overrides the path so tests can run the commands
@@ -195,6 +203,7 @@ public final class MessagesDatabase: Sendable {
         since: Date? = nil,
         limit: Int = 50,
         excluded: Set<String> = [],
+        visible: Set<String>? = nil,
         contactIndex: ContactIndex = ContactIndex()
     ) throws -> (conversations: [MessageConversation], excludedCount: Int) {
         let limit = Self.clampLimit(limit)
@@ -202,6 +211,7 @@ public final class MessagesDatabase: Sendable {
         return try readWrapping { db in
             let excludedRowIds = try Self.excludedChatRowIds(db: db, excluded: excluded)
             let columns = try Self.messageColumns(db)
+            let visibleClause = try Self.visibleClause(db: db, visible: visible)
             // Resolve each chat's last displayable message ROWID once, then JOIN
             // it for date + both preview columns (pippin-77t). Previously two
             // separate correlated subqueries re-seeked that same row to pull
@@ -230,7 +240,7 @@ public final class MessagesDatabase: Sendable {
                 JOIN chat_message_join cmj2 ON cmj2.message_id = m2.ROWID
                 WHERE cmj2.chat_id = c.ROWID AND \(Self.displayable("m2", columns: columns))
                 ORDER BY m2.date DESC LIMIT 1)
-            WHERE c.is_archived = 0
+            WHERE c.is_archived = 0\(visibleClause)
             """
             var args: [any DatabaseValueConvertible] = []
             if let cutoffNs {
@@ -295,6 +305,7 @@ public final class MessagesDatabase: Sendable {
         since: Date? = nil,
         limit: Int = 50,
         excluded: Set<String> = [],
+        visible: Set<String>? = nil,
         contactIndex: ContactIndex = ContactIndex()
     ) throws -> (matches: [MessageItem], excludedCount: Int, scanTruncated: Bool) {
         let limit = Self.clampLimit(limit)
@@ -314,6 +325,7 @@ public final class MessagesDatabase: Sendable {
             """
             let sinceClause = cutoffNs != nil ? " AND m.date >= ?" : ""
             let displayable: String = try Self.displayable("m", columns: Self.messageColumns(db))
+                + Self.visibleClause(db: db, visible: visible)
 
             // Q1 — text-column matches across all history (SQLite LIKE; preserves
             // the prior behavior for messages that still populate `m.text`).
@@ -393,6 +405,7 @@ public final class MessagesDatabase: Sendable {
         conversationId: String,
         limit: Int = 50,
         excluded: Set<String> = [],
+        visible: Set<String>? = nil,
         contactIndex: ContactIndex = ContactIndex()
     ) throws -> (conversation: MessageConversation, messages: [MessageItem], truncated: Bool) {
         let limit = Self.clampLimit(limit)
@@ -424,6 +437,11 @@ public final class MessagesDatabase: Sendable {
                     where: "chat_identifier = ?",
                     conversationId.components(separatedBy: ";").last ?? conversationId
                 )
+            }
+            if let visible {
+                matches = matches.filter { Self.isExcluded(guid: $0["guid"] ?? "", identifier: $0["chat_identifier"], by: visible) }
+                // Same answer whether or not the chat exists.
+                guard !matches.isEmpty else { throw AgentScopeError.chat(anyVisible: !visible.isEmpty) }
             }
             guard !matches.isEmpty else { throw MessagesError.conversationNotFound(conversationId) }
             // Checked on the RESOLVED chats, so no spelling of an excluded
@@ -510,6 +528,8 @@ public final class MessagesDatabase: Sendable {
         do {
             return try dbQueue.read(block)
         } catch let error as MessagesError {
+            throw error
+        } catch let error as AgentScopeError {
             throw error
         } catch {
             throw MessagesError.databaseError(error.localizedDescription)

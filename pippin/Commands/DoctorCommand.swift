@@ -451,14 +451,14 @@ private func checkEventKitAccess(
             name: name,
             status: .skip,
             detail: "not yet granted — run `pippin permissions` to grant interactively",
-            remediation: .privacyAccess(permission: integration, listCommand: listCommand, doctorCheck: name)
+            remediation: PrivacyAccess(rawValue: integration).map { .privacyAccess($0) }
         )
     case .denied, .restricted:
         return DiagnosticCheck(
             name: name,
             status: .fail,
             detail: "permission denied",
-            remediation: .privacyAccess(permission: integration, listCommand: listCommand, doctorCheck: name)
+            remediation: PrivacyAccess(rawValue: integration).map { .privacyAccess($0) }
         )
     default:
         return DiagnosticCheck(
@@ -565,22 +565,14 @@ private func checkContactsAccess() -> DiagnosticCheck {
             name: "Contacts access",
             status: .skip,
             detail: "not yet granted — run `pippin permissions` to grant interactively",
-            remediation: .privacyAccess(
-                permission: "Contacts",
-                listCommand: "pippin contacts list",
-                doctorCheck: "Contacts access"
-            )
+            remediation: .privacyAccess(.contacts)
         )
     case .denied, .restricted:
         return DiagnosticCheck(
             name: "Contacts access",
             status: .fail,
             detail: "permission denied",
-            remediation: .privacyAccess(
-                permission: "Contacts",
-                listCommand: "pippin contacts list",
-                doctorCheck: "Contacts access"
-            )
+            remediation: .privacyAccess(.contacts)
         )
     default:
         return DiagnosticCheck(

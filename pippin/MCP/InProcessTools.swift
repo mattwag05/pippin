@@ -61,29 +61,43 @@ enum MCPInProcessTools {
         seconds: Double,
         _ operation: @escaping @Sendable () async throws -> String
     ) async throws -> String {
-        try await withCheckedThrowingContinuation { continuation in
-            let slot = ConcurrentSlot<Bool>()
-            let lock = NSLock()
-            @Sendable func claim() -> Bool {
-                lock.lock()
-                defer { lock.unlock() }
-                if slot.get() != nil { return false }
-                slot.set(true)
-                return true
-            }
-            Task.detached {
-                do {
-                    let value = try await operation()
-                    if claim() { continuation.resume(returning: value) }
-                } catch {
-                    if claim() { continuation.resume(throwing: error) }
-                }
-            }
-            DispatchQueue.global().asyncAfter(deadline: .now() + seconds) {
-                if claim() {
-                    continuation.resume(throwing: MCPServerRuntimeError.inProcessTimedOut(seconds: Int(seconds)))
-                }
-            }
+        let answer = FirstAnswer()
+        let work = Task.detached {
+            do { try await answer.settle(.success(operation())) } catch { answer.settle(.failure(error)) }
+        }
+        DispatchQueue.global().asyncAfter(deadline: .now() + seconds) {
+            answer.settle(.failure(MCPServerRuntimeError.inProcessTimedOut(seconds: Int(seconds))))
+        }
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { answer.deliver(to: $0) }
+        } onCancel: {
+            work.cancel()
+            answer.settle(.failure(MCPServerRuntimeError.cancelled))
+        }
+    }
+
+    /// Whichever comes first of an answer, the deadline and a cancel.
+    private final class FirstAnswer: @unchecked Sendable {
+        private let lock = NSLock()
+        private var result: Result<String, Error>?
+        private var continuation: CheckedContinuation<String, Error>?
+
+        func settle(_ given: Result<String, Error>) {
+            lock.lock()
+            guard result == nil else { return lock.unlock() }
+            result = given
+            let waiting = continuation
+            continuation = nil
+            lock.unlock()
+            waiting?.resume(with: given)
+        }
+
+        func deliver(to waiting: CheckedContinuation<String, Error>) {
+            lock.lock()
+            let ready = result
+            if ready == nil { continuation = waiting }
+            lock.unlock()
+            if let ready { waiting.resume(with: ready) }
         }
     }
 

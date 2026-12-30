@@ -1,19 +1,19 @@
 import ArgumentParser
 import Foundation
 
-/// `pippin remote`: let cloud Claude clients (custom connectors, Cowork, Duet)
-/// reach this Mac's pippin over HTTPS, with OAuth sign-in approved on the Mac.
+/// `pippin remote`: let agents on your own network reach this Mac's pippin over
+/// HTTPS, with a token each or an OAuth sign-in approved on the Mac.
 public struct RemoteCommand: AsyncParsableCommand {
     public static let configuration = CommandConfiguration(
         commandName: "remote",
-        abstract: "Let cloud Claude clients reach Pippin on this Mac over HTTPS.",
+        abstract: "Let agents on your own network reach Pippin on this Mac over HTTPS.",
         discussion: """
         `pippin remote setup` runs `pippin mcp-server --http` as a LaunchAgent and
-        publishes it with Tailscale Funnel, or with private Tailscale Serve when you
-        pass --serve-port. Paste the printed URL into Claude as a custom connector;
-        each sign-in needs Allow in a dialog on this Mac. Remote clients get
-        read-only tools unless you pass --allow-writes. Agents on your own network
-        can use tokens instead (`pippin remote agent`, setup --agent-tokens).
+        publishes it to your tailnet with Tailscale Serve, never to the internet.
+        Give each agent its own token (`pippin remote agent`, setup --agent-tokens),
+        or let a client sign in with OAuth, which needs a code typed into a dialog on
+        this Mac. Clients get read-only tools unless you grant more, and sends and
+        deletes always wait for your answer on this Mac.
         """,
         subcommands: [Setup.self, Status.self, List.self, Revoke.self, Disable.self, Agent.self]
     )
@@ -22,13 +22,13 @@ public struct RemoteCommand: AsyncParsableCommand {
 
     public struct Setup: AgentCommand {
         public static let configuration = CommandConfiguration(
-            abstract: "Start the HTTPS MCP server for cloud clients and print its URL."
+            abstract: "Start the HTTPS MCP server for your own network and print its URL."
         )
 
         @Option(name: .long, help: "Local port for the server (127.0.0.1 only).")
         public var port: Int = RemoteSetup.defaultPort
 
-        @Option(name: .long, help: "Use your own HTTPS tunnel (for example Cloudflare Tunnel) at this URL instead of Tailscale Funnel.")
+        @Option(name: .long, help: "Use your own private HTTPS proxy at this URL instead of Tailscale Serve. Keep it off the public internet.")
         public var publicUrl: String?
 
         @Flag(name: .long, help: "Also expose tools that change data. Writes still pass the safety gate.")
@@ -40,7 +40,7 @@ public struct RemoteCommand: AsyncParsableCommand {
         @Option(name: .long, help: "Hosts whose client metadata documents may sign in, comma-separated, or `*` for any (see `mcp-server --client-hosts`).")
         public var clientHosts: String?
 
-        @Option(name: .long, help: "Publish with private Tailscale Serve on this HTTPS port (tailnet only) instead of Funnel. Setup refuses a port already in use.")
+        @Option(name: .long, help: "HTTPS port for Tailscale Serve, reachable from your tailnet only (default: 8448). Setup refuses a port already in use.")
         public var servePort: Int?
 
         @Flag(name: .long, help: "Accept agent tokens from `pippin remote agent add` (see `mcp-server --agent-tokens`).")
@@ -57,11 +57,7 @@ public struct RemoteCommand: AsyncParsableCommand {
             guard (1024 ... 65535).contains(port) else { throw ValidationError("--port must be 1024-65535.") }
             if let servePort {
                 guard (1 ... 65535).contains(servePort) else { throw ValidationError("--serve-port must be 1-65535.") }
-                guard publicUrl == nil else { throw ValidationError("--serve-port and --public-url are two different tunnels; pass one.") }
-            }
-            // Agent tokens are for your own network: never put them behind Funnel.
-            if agentTokens || agentsOnly, servePort == nil, publicUrl == nil {
-                throw ValidationError("--agent-tokens and --agents-only need --serve-port (private Tailscale Serve) or your own --public-url; setup will not publish agent tokens with Funnel.")
+                guard publicUrl == nil else { throw ValidationError("--serve-port and --public-url are two ways to publish; pass one.") }
             }
             if agentsOnly, allowWrites || clientHosts != nil {
                 throw ValidationError("--allow-writes and --client-hosts apply to OAuth clients; with --agents-only, grant writes per agent with `pippin remote agent add --allow-write`.")
@@ -139,7 +135,7 @@ public struct RemoteCommand: AsyncParsableCommand {
     }
 
     public struct Disable: AgentCommand {
-        public static let configuration = CommandConfiguration(abstract: "Stop the server, turn off Funnel or Serve if setup turned it on, and disconnect every client and agent.")
+        public static let configuration = CommandConfiguration(abstract: "Stop the server, stop publishing it, and disconnect every client and agent.")
 
         @OptionGroup public var output: OutputOptions
 
@@ -160,10 +156,12 @@ public struct RemoteCommand: AsyncParsableCommand {
             Each agent sends its token as `Authorization: Bearer <token>`. The server
             must run with --agent-tokens. An agent is read-only unless you name the
             write tools it may call, and writes still pass the safety gate.
+            Hold it to some mail accounts, calendars, lists or read tools with the
+            options of `add` and `limit`. It sees no Messages chat until you name one.
             Tokens are shown once: send them to a file with --token-file, store them
             in your password manager, then delete the file. Only a hash is kept here.
             """,
-            subcommands: [Add.self, List.self, Rotate.self, Revoke.self]
+            subcommands: [Add.self, Limit.self, List.self, Rotate.self, Revoke.self]
         )
 
         public init() {}
@@ -178,6 +176,37 @@ public struct RemoteCommand: AsyncParsableCommand {
                 case name, token
                 case expiresAt = "expires_at"
                 case tokenFile = "token_file"
+            }
+        }
+
+        /// Shared by add and limit: what the agent may reach.
+        public struct Limits: ParsableArguments {
+            @Option(name: .customLong("mail"), help: "Mail account it may use, or one mailbox as Account/Mailbox. Repeat for more. Default: every account.")
+            public var mail: [String] = []
+
+            @Option(name: .customLong("calendar"), help: "Calendar it may use, by name or id. Repeat for more. Default: every calendar.")
+            public var calendars: [String] = []
+
+            @Option(name: .customLong("list"), help: "Reminders list it may use, by name or id. Repeat for more. Default: every list.")
+            public var lists: [String] = []
+
+            @Option(name: .customLong("chat"), help: "Messages conversation it may read, by id, phone number or email address. Repeat for more. Default: none.")
+            public var chats: [String] = []
+
+            @Option(name: .customLong("read-tool"), help: "Read tool it may call, by exact name (for example `mail_list`). Repeat for more. Default: every read tool in its groups.")
+            public var readTools: [String] = []
+
+            public init() {}
+
+            var isEmpty: Bool { [mail, calendars, lists, chats, readTools].allSatisfy(\.isEmpty) }
+
+            /// `current` with every limit named here replaced.
+            func applied(to current: AgentScope) -> AgentScope {
+                func pick(_ given: [String], _ old: [String]?) -> [String]? { given.isEmpty ? old : given }
+                return AgentScope(
+                    mail: pick(mail, current.mail), calendars: pick(calendars, current.calendars), lists: pick(lists, current.lists),
+                    chats: pick(chats, current.chats), readTools: pick(readTools, current.readTools)
+                )
             }
         }
 
@@ -246,7 +275,7 @@ public struct RemoteCommand: AsyncParsableCommand {
         public struct Add: AgentCommand {
             public static let configuration = CommandConfiguration(abstract: "Issue a token for a new agent.")
 
-            @Argument(help: "Agent name: lowercase letters, digits and dashes (for example `iris`).")
+            @Argument(help: "Agent name: lowercase letters, digits and dashes (for example `agent-a`).")
             public var name: String
 
             @Option(name: .long, help: "Tool groups this agent may see, comma-separated (for example `calendar,reminders`). Default: every group the server exposes.")
@@ -258,6 +287,7 @@ public struct RemoteCommand: AsyncParsableCommand {
             @Option(name: .long, help: "Days until the token expires.")
             public var days: Int = AgentTokenStore.defaultLifetimeDays
 
+            @OptionGroup public var limits: Limits
             @OptionGroup public var tokenOutput: TokenOutput
             @OptionGroup public var output: OutputOptions
 
@@ -271,7 +301,7 @@ public struct RemoteCommand: AsyncParsableCommand {
                 guard AgentTokenStore.validName(name) else { throw ValidationError(AgentTokenError.badName(name).localizedDescription) }
                 guard (1 ... 365).contains(days) else { throw ValidationError("--days must be 1-365.") }
                 do {
-                    try AgentTokenStore.checkGrant(apps: Self.list(apps), writeTools: Self.list(allowWrite) ?? [])
+                    try AgentTokenStore.checkGrant(apps: Self.list(apps), writeTools: Self.list(allowWrite) ?? [], readTools: limits.readTools)
                 } catch {
                     throw ValidationError(error.localizedDescription)
                 }
@@ -280,10 +310,62 @@ public struct RemoteCommand: AsyncParsableCommand {
             public mutating func execute() async throws -> AgentResult {
                 let store = AgentTokenStore()
                 let (name, apps, writes, days) = (name, Self.list(apps), Self.list(allowWrite) ?? [], days)
+                let scope = limits.isEmpty ? nil : limits.applied(to: AgentScope())
                 // A token that was issued but could not be written is no use: take it back.
                 return try AgentResult(tokenOutput.issue(name: name, store: store, undo: { try? store.revoke(name: name) }) {
-                    try store.add(name: name, apps: apps, writeTools: writes, lifetimeDays: days)
+                    try store.add(name: name, apps: apps, writeTools: writes, scope: scope, lifetimeDays: days)
                 })
+            }
+        }
+
+        public struct Limit: AgentCommand {
+            public static let configuration = CommandConfiguration(
+                abstract: "Change what an agent may reach, keeping its token. Applies from its next request.",
+                discussion: """
+                Each option replaces that whole limit, for example every mail account it may use.
+                --clear removes a limit first: mail, calendar, list, chat or read-tool. Clearing chat
+                hides every conversation again; clearing any other limit opens it to everything.
+                """
+            )
+
+            @Argument(help: "Agent name from `pippin remote agent list`.")
+            public var name: String
+
+            @OptionGroup public var limits: Limits
+
+            @Option(name: .long, help: "Limit to remove: mail, calendar, list, chat or read-tool. Repeat for more.")
+            public var clear: [String] = []
+
+            @OptionGroup public var output: OutputOptions
+
+            public init() {}
+
+            public func validate() throws {
+                let known = ["mail", "calendar", "list", "chat", "read-tool"]
+                if let bad = clear.first(where: { !known.contains($0) }) {
+                    throw ValidationError("--clear takes \(known.joined(separator: ", ")), not \(bad).")
+                }
+                guard !limits.isEmpty || !clear.isEmpty else { throw ValidationError("Name at least one limit to set or clear.") }
+                do {
+                    try AgentTokenStore.checkGrant(apps: nil, writeTools: [], readTools: limits.readTools)
+                } catch {
+                    throw ValidationError(error.localizedDescription)
+                }
+            }
+
+            public mutating func execute() async throws -> AgentResult {
+                let store = AgentTokenStore()
+                let (limits, clear, name) = (limits, clear, name)
+                try store.limit(name: name) { agent in
+                    var scope = agent.scope ?? AgentScope()
+                    if clear.contains("mail") { scope.mail = nil }
+                    if clear.contains("calendar") { scope.calendars = nil }
+                    if clear.contains("list") { scope.lists = nil }
+                    if clear.contains("chat") { scope.chats = nil }
+                    if clear.contains("read-tool") { scope.readTools = nil }
+                    agent.scope = limits.applied(to: scope)
+                }
+                return AgentResult(store.summaries().filter { $0.name == name })
             }
         }
 

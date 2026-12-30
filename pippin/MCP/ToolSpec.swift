@@ -241,7 +241,9 @@ private struct ResolvedProperty: Sendable {
             defaultValue = .bool(isInversion)
         } else if argument.isRepeating {
             dict["type"] = .string("array")
-            dict["items"] = .object(["type": .string("string")])
+            var item: [String: JSONValue] = ["type": .string("string")]
+            if let values = argument.allValues, !values.isEmpty { item["enum"] = .array(values.map(JSONValue.string)) }
+            dict["items"] = .object(item)
             defaultValue = nil
         } else if let numberType = property.numberType {
             dict["type"] = .string(numberType.rawValue)

@@ -252,6 +252,7 @@ extension MailBridge {
     /// Fill or refresh the store. One instance at a time; resumes by skipping
     /// mailboxes finished within `maxAge`.
     static func fillMetaStore(account: String?, maxAge: TimeInterval) throws -> MetaFillSummary {
+        try requireScoped(account: account, mailboxes: [])
         guard let store = MailMetaStore.shared else {
             throw MailBridgeError.scriptFailed("Could not open the mail metadata store.")
         }

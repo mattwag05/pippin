@@ -21,7 +21,7 @@ final class UntrustedContentTests: XCTestCase {
         let params: JSONValue = .object(["name": .string(tool.name), "arguments": .object(arguments)])
         let body: JSONValue = .object(["jsonrpc": .string("2.0"), "id": .int(1), "method": .string("tools/call"), "params": params])
         let request = try JSONDecoder().decode(JSONRPCRequest.self, from: JSONEncoder().encode(body))
-        let response = await MCPDispatcher.handle(request, pippinPath: "/usr/bin/false", safety: sandbox.gate(), runner: runner.run)
+        let response = await MCPDispatcher.handle(request, pippinPath: "/usr/bin/false", safety: sandbox.gate(owner: FakeOwner(.approved)), runner: runner.run)
         let root = try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(XCTUnwrap(response)))
         let text = try XCTUnwrap(root["result"]?["content"]?.arrayValue?.first?["text"]?.stringValue, tool.name)
         return try (XCTUnwrap(root["result"]?["isError"]?.boolValue), JSONDecoder().decode(JSONValue.self, from: Data(text.utf8)))
@@ -49,7 +49,7 @@ final class UntrustedContentTests: XCTestCase {
     func testUnmarkedReadToolsAreExactlyTheReviewedList() {
         let unmarked = MCPToolRegistry.tools.filter { $0.effect == .readOnly && UntrustedContent.fields[$0.name] == nil }.map(\.name)
         XCTAssertEqual(Set(unmarked), [
-            "mail_accounts", "mail_mailboxes", "calendar_list", "reminders_lists", "contacts_groups", "notes_folders",
+            "mail_accounts", "mail_mailboxes", "contacts_groups", "notes_folders",
             "messages_exclude_list", "status", "doctor", "job_list", "job_wait", "policy_show", "action_log",
         ])
     }
@@ -158,7 +158,7 @@ final class UntrustedContentTests: XCTestCase {
         let runner = FakeRunner()
         let reply = try await call(safetyTool("notes_delete"), ["id": .string("n1"), "dryRun": .bool(true)], runner: runner)
         XCTAssertFalse(reply.isError)
-        XCTAssertEqual(reply.envelope["data"]?["rule"], .string("confirm"))
+        XCTAssertEqual(reply.envelope["data"]?["rule"], .string("approve"))
         XCTAssertEqual(runner.calls, [])
     }
 

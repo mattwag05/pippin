@@ -3,9 +3,7 @@ import Foundation
 enum RemoteSetupError: LocalizedError, RemediableError {
     case tailscaleMissing
     case tailscaleDown(String)
-    case port443Busy(String)
     case servePortBusy(Int, String)
-    case funnelFailed(String)
     case serveFailed(String)
     case serveStatusUnreadable(String)
     case notSetUp
@@ -14,9 +12,7 @@ enum RemoteSetupError: LocalizedError, RemediableError {
         switch self {
         case .tailscaleMissing: return "tailscale_missing"
         case .tailscaleDown: return "tailscale_not_running"
-        case .port443Busy: return "port_443_in_use"
         case .servePortBusy: return "serve_port_in_use"
-        case .funnelFailed: return "funnel_failed"
         case .serveFailed: return "serve_failed"
         case .serveStatusUnreadable: return "tailscale_serve_unreadable"
         case .notSetUp: return "remote_not_set_up"
@@ -33,19 +29,15 @@ enum RemoteSetupError: LocalizedError, RemediableError {
     var errorDescription: String? {
         switch self {
         case .tailscaleMissing:
-            return "Tailscale is not installed. Install it from tailscale.com, or run your own HTTPS tunnel to 127.0.0.1 and pass its URL with --public-url."
+            return "Tailscale is not installed. Install it from tailscale.com, or put your own private HTTPS proxy in front of 127.0.0.1 and pass its URL with --public-url."
         case let .tailscaleDown(detail):
             return "Tailscale is not connected (\(detail)). Open Tailscale and sign in, then run this again."
-        case let .port443Busy(target):
-            return "Port 443 on this Mac's Tailscale name already serves \(target). Funnel publishes a whole port, so turning it on would put that on the internet too. Move that service to another port, or use another tunnel with --public-url."
         case let .servePortBusy(port, target):
             return "Port \(port) on this Mac's Tailscale name already serves \(target), or is published with Funnel. Pick another --serve-port; `tailscale serve status` lists the ports in use."
         case let .serveFailed(output):
             return "Tailscale Serve could not start: \(output). Nothing was published."
-        case let .funnelFailed(output):
-            return "Tailscale Funnel could not start: \(output). If it mentions enabling Funnel, open the link it prints (or the Tailscale admin console) to allow Funnel for this device, then run setup again."
         case let .serveStatusUnreadable(output):
-            return "Could not read `tailscale serve status` (\(output)), so setup cannot tell whether port 443 already serves something. Nothing was published."
+            return "Could not read `tailscale serve status` (\(output)), so setup cannot tell whether that port already serves something. Nothing was published."
         case .notSetUp:
             return "Remote access is not set up on this Mac."
         }
@@ -71,12 +63,13 @@ struct RemoteStatus: Encodable {
     }
 }
 
-/// Installs the HTTP server as a LaunchAgent and, by default, publishes it with
-/// Tailscale Funnel. Every external program goes through `run` so tests never
+/// Installs the HTTP server as a LaunchAgent and publishes it to your tailnet
+/// with Tailscale Serve, never to the internet. Every external program goes through `run` so tests never
 /// touch Tailscale or launchd.
 struct RemoteSetup {
     static let label = "com.mattwag05.pippin.remote"
     static let defaultPort = 8790
+    static let defaultServePort = 8448
 
     typealias Runner = @Sendable (_ executable: String, _ args: [String]) -> (status: Int32, output: String)
 
@@ -106,7 +99,7 @@ struct RemoteSetup {
         process.standardOutput = pipe
         process.standardError = pipe
         do { try process.run() } catch { return (-1, error.localizedDescription) }
-        // `tailscale funnel` waits forever when Funnel is not yet allowed: give up after 30s.
+        // Tailscale can wait on a sign-in forever: give up after 30s.
         let killer = DispatchWorkItem { if process.isRunning { process.terminate() } }
         DispatchQueue.global().asyncAfter(deadline: .now() + 30, execute: killer)
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
@@ -137,19 +130,14 @@ struct RemoteSetup {
         return name.hasSuffix(".") ? String(name.dropLast()) : name
     }
 
-    /// Something other than our port already served on `host:443`, if anything.
-    /// Fails closed: output it cannot read is an error, not "nothing there".
-    static func otherServiceOn443(serveJSON: String, host: String, port: Int) throws -> String? {
-        try otherService(serveJSON: serveJSON, host: host, servePort: 443, port: port)
-    }
-
     /// Something other than our local port already on `host:servePort` (a web
-    /// handler, a TCP forward, or Funnel), if anything. Fails closed like above.
-    static func otherService(serveJSON: String, host: String, servePort: Int, port: Int, rejectFunnel: Bool = false) throws -> String? {
+    /// handler, a TCP forward, or Funnel), if anything. Fails closed: output it
+    /// cannot read is an error, not "nothing there".
+    static func otherService(serveJSON: String, host: String, servePort: Int, port: Int) throws -> String? {
         guard let doc = try? JSONSerialization.jsonObject(with: Data(serveJSON.utf8)) as? [String: Any] else {
             throw RemoteSetupError.serveStatusUnreadable(String(serveJSON.prefix(200)))
         }
-        if rejectFunnel, (doc["AllowFunnel"] as? [String: Any])?["\(host):\(servePort)"] as? Bool == true {
+        if (doc["AllowFunnel"] as? [String: Any])?["\(host):\(servePort)"] as? Bool == true {
             return "a Funnel (public) address"
         }
         if let tcp = (doc["TCP"] as? [String: Any])?[String(servePort)] as? [String: Any], tcp["HTTPS"] as? Bool != true {
@@ -194,12 +182,13 @@ struct RemoteSetup {
 
     // MARK: Commands
 
-    /// `servePort` publishes with private Tailscale Serve on that port instead of
-    /// Funnel: reachable from your tailnet only. `agentTokens` lets agents in with
+    /// Publishes with private Tailscale Serve on `servePort`, reachable from your
+    /// tailnet only, unless `publicURL` names a proxy of your own. `agentTokens` lets agents in with
     /// their own tokens; `noOAuth` turns OAuth sign-in (and its dialog) off.
     func setup(port: Int, publicURL: String?, writes: Bool, apps: String?, clientHosts: String? = nil,
-               servePort: Int? = nil, agentTokens: Bool = false, noOAuth: Bool = false,
+               servePort askedPort: Int? = nil, agentTokens: Bool = false, noOAuth: Bool = false,
                pippinPath: String) throws -> RemoteStatus {
+        let servePort = publicURL == nil ? askedPort ?? Self.defaultServePort : nil
         var tailscale: String?
         let url: String
         if let publicURL {
@@ -212,19 +201,15 @@ struct RemoteSetup {
             guard serve.status == 0 else { throw RemoteSetupError.serveStatusUnreadable(serve.output) }
             // An empty serve config prints nothing at all.
             let serveJSON = serve.output.isEmpty ? "{}" : serve.output
-            if let servePort {
-                if let busy = try Self.otherService(serveJSON: serveJSON, host: host, servePort: servePort, port: port, rejectFunnel: true) {
-                    throw RemoteSetupError.servePortBusy(servePort, busy)
-                }
-            } else if let busy = try Self.otherServiceOn443(serveJSON: serveJSON, host: host, port: port) {
-                throw RemoteSetupError.port443Busy(busy)
+            if let servePort, let busy = try Self.otherService(serveJSON: serveJSON, host: host, servePort: servePort, port: port) {
+                throw RemoteSetupError.servePortBusy(servePort, busy)
             }
             tailscale = path
             url = servePort.map { $0 == 443 ? "https://\(host)" : "https://\(host):\($0)" } ?? "https://\(host)"
         }
 
-        // A previous setup may have published another port (Funnel on 443, or
-        // another Serve port). Take that down first, so switching never leaves
+        // A previous setup may have published another port (an older version could
+        // use Funnel on 443, or another Serve port). Take that down first, so switching never leaves
         // an old address, public or not, pointing at the server.
         if let old = loaded(), let oldTailscale = old["PippinTailscale"] as? String {
             let oldServe = old["PippinServePort"] as? Int
@@ -245,24 +230,20 @@ struct RemoteSetup {
             throw ScheduleError.launchctlFailed(boot.output)
         }
 
-        if let tailscale {
-            let publish = if let servePort {
-                run(tailscale, ["serve", "--bg", "--https=\(servePort)", "http://127.0.0.1:\(port)"])
-            } else {
-                run(tailscale, ["funnel", "--bg", "--https=443", "http://127.0.0.1:\(port)"])
-            }
+        if let tailscale, let servePort {
+            let publish = run(tailscale, ["serve", "--bg", "--https=\(servePort)", "http://127.0.0.1:\(port)"])
             guard publish.status == 0 else {
                 _ = run("/bin/launchctl", ["bootout", "gui/\(uid)/\(Self.label)"])
                 try? FileManager.default.removeItem(atPath: plistPath)
-                throw servePort == nil ? RemoteSetupError.funnelFailed(publish.output) : RemoteSetupError.serveFailed(publish.output)
+                throw RemoteSetupError.serveFailed(publish.output)
             }
         }
 
         var steps: [String] = []
         if !noOAuth {
             steps += [
-                "In Claude, open Settings > Connectors > Add custom connector and paste \(url)/mcp.",
-                "Click Connect. Type the code the browser shows into the dialog on your Mac.",
+                "In a client on your own network, add \(url)/mcp as an MCP server over HTTP.",
+                "Sign in there. Type the code the browser shows into the dialog on your Mac.",
                 "Run `pippin remote list` to see connected clients and `pippin remote revoke` to cut one off.",
             ]
         }
@@ -272,7 +253,7 @@ struct RemoteSetup {
                 "Point the agent at \(url)/mcp with the header `Authorization: Bearer <token>`.",
             ]
         }
-        if tailscale == nil { steps.append("Point your HTTPS tunnel at http://127.0.0.1:\(port).") }
+        if tailscale == nil { steps.append("Point your private HTTPS proxy at http://127.0.0.1:\(port).") }
         return RemoteStatus(
             url: url + "/mcp", port: port, writes: writes, tunnel: Self.tunnelName(tailscale: tailscale, servePort: servePort),
             running: true, clients: nil, agentTokens: agentTokens, oauth: !noOAuth, nextSteps: steps
@@ -304,7 +285,7 @@ struct RemoteSetup {
         )
     }
 
-    /// Stops the server, turns Funnel or Serve off if setup turned it on, and deletes the agent.
+    /// Stops the server, stops publishing it if setup did, and deletes the agent.
     func disable() throws {
         guard let plist = loaded() else { throw RemoteSetupError.notSetUp }
         _ = run("/bin/launchctl", ["bootout", "gui/\(uid)/\(Self.label)"])
@@ -314,7 +295,7 @@ struct RemoteSetup {
         try? FileManager.default.removeItem(atPath: plistPath)
     }
 
-    /// Turns off what setup published: Serve on `servePort`, or Funnel on 443.
+    /// Turns off what setup published: Serve on `servePort`, or the Funnel on 443 that versions before 3.0 could turn on.
     static func unpublish(run: Runner, tailscale: String, servePort: Int?) {
         if let servePort {
             _ = run(tailscale, ["serve", "--https=\(servePort)", "off"])

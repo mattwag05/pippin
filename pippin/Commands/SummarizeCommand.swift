@@ -52,6 +52,7 @@ public struct SummarizeCommand: AgentCommand, AIFlagged {
     }
 
     public mutating func execute() async throws -> AgentResult {
+        if let outputDir { try AgentFileAccess.checkSave(outputDir) }
         let db = try VoiceMemosDB(dbPath: VoiceMemosDB.defaultDBPath())
         let cache = try TranscriptCache()
         let aiProvider = try AIProviderFactory.make(

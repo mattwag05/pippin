@@ -145,7 +145,7 @@ final class PermissionsTests: XCTestCase {
     func testPermissionReportRoundTrips() throws {
         let original = PermissionReport(
             integration: "Reminders", mechanism: .eventKit, state: .notDetermined, detail: "x",
-            remediation: .privacyAccess(permission: "Reminders", listCommand: "pippin reminders list", doctorCheck: "Reminders access")
+            remediation: .privacyAccess(.reminders)
         )
         let data = try JSONEncoder().encode(original)
         let decoded = try JSONDecoder().decode(PermissionReport.self, from: data)

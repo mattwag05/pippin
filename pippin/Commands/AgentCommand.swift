@@ -20,6 +20,8 @@ public struct AgentResult {
     let exitCode: Int32
     /// Row keys kept when the caller did not ask for fields (pippin-w5j3).
     let defaultFields: [String]?
+    /// Pippin's own remarks about outside text in the payload (`MailRisk`).
+    let securityNotes: [SecurityNote]?
 
     public init(
         _ payload: some Encodable,
@@ -28,7 +30,8 @@ public struct AgentResult {
         partial: Bool = false,
         nextCursor: String? = nil,
         exitCode: Int32 = 0,
-        untrimmed: Bool = false
+        untrimmed: Bool = false,
+        securityNotes: [SecurityNote]? = nil
     ) {
         self.payload = payload
         self.warnings = warnings
@@ -37,6 +40,7 @@ public struct AgentResult {
         self.nextCursor = nextCursor
         self.exitCode = exitCode
         defaultFields = untrimmed ? nil : (payload as? EssentialRows)?.essentialFields
+        self.securityNotes = securityNotes ?? MailRisk.notes(forPayload: payload)
     }
 
     /// A paginated answer (envelope v3, pippin-37az): `data` stays the items

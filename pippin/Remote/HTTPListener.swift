@@ -2,18 +2,22 @@ import Foundation
 import Network
 
 /// A minimal HTTP/1.1 server on 127.0.0.1 for `mcp-server --http`. TLS is the
-/// tunnel's job (Tailscale Funnel, Cloudflare Tunnel), so this only ever sees
-/// the local proxy. One request per connection; requests are size-capped.
+/// job of the proxy in front (Tailscale Serve), so this only ever sees the
+/// local proxy. One request per connection; requests are size-capped.
 final class HTTPListener: @unchecked Sendable {
     static let maxHeaderBytes = 16 * 1024
     static let maxBodyBytes = 1024 * 1024
     static let readTimeout: TimeInterval = 15
+    /// Far more than a few agents need, and few enough that nobody can use up this process's sockets.
+    static let maxConnections = 256
 
     typealias Handler = @Sendable (HTTPRequest) async -> HTTPResponse
 
     private let listener: NWListener
     private let handler: Handler
     private let queue = DispatchQueue(label: "pippin.http")
+    /// Open connections. Touched only on `queue`.
+    private var open: Set<ObjectIdentifier> = []
 
     init(port: UInt16, handler: @escaping Handler) throws {
         let params = NWParameters.tcp
@@ -41,6 +45,16 @@ final class HTTPListener: @unchecked Sendable {
     }
 
     private func accept(_ connection: NWConnection) {
+        guard open.count < Self.maxConnections else { return connection.cancel() }
+        let id = ObjectIdentifier(connection)
+        open.insert(id)
+        connection.stateUpdateHandler = { [weak self] state in
+            switch state {
+            case .cancelled: self?.open.remove(id)
+            case .failed: connection.cancel()
+            default: break
+            }
+        }
         connection.start(queue: queue)
         // Whichever comes first wins: a full request, or the read deadline.
         let settled = OnceFlag()
@@ -49,12 +63,16 @@ final class HTTPListener: @unchecked Sendable {
         }
         receive(connection, buffer: Data()) { [handler] result in
             guard settled.claim() else { return }
-            Task {
+            let work = Task {
                 let response: HTTPResponse = switch result {
                 case let .success(request): await handler(request)
                 case let .failure(status): HTTPResponse(status: status.rawValue)
                 }
                 connection.send(content: Self.serialize(response), completion: .contentProcessed { _ in connection.cancel() })
+            }
+            // Nothing more is expected; an end or an error here means the client left.
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 1) { _, _, isComplete, error in
+                if isComplete || error != nil { work.cancel() }
             }
         }
     }
@@ -165,8 +183,9 @@ final class HTTPListener: @unchecked Sendable {
                 // Trailers are not used by any MCP client; require the final CRLF.
                 return data[chunkStart...].starts(with: Data("\r\n".utf8)) ? .done(output) : .needMore
             }
-            guard output.count + size <= maxBodyBytes else { return .failed(.tooLarge) }
-            guard data.distance(from: chunkStart, to: data.endIndex) >= size + 2 else { return .needMore }
+            // Subtract, never add: the sender picks `size`, and a sum could overflow and stop the server.
+            guard size <= maxBodyBytes - output.count else { return .failed(.tooLarge) }
+            guard data.distance(from: chunkStart, to: data.endIndex) - 2 >= size else { return .needMore }
             let chunkEnd = data.index(chunkStart, offsetBy: size)
             output.append(data[chunkStart ..< chunkEnd])
             index = data.index(chunkEnd, offsetBy: 2)

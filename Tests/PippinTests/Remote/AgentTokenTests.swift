@@ -39,7 +39,7 @@ final class AgentTokenTests: XCTestCase {
             agentDispatch: McpServerCommand.agentDispatch(pippinPath: "/bin/echo", apps: serverApps),
             fetchClient: { _ in throw ClientMetadataError.invalid("no fetch in these tests") },
             approve: { _ in .declined },
-            dispatch: { request in await MCPDispatcher.handle(request, pippinPath: "/bin/echo", readOnly: true) },
+            dispatch: { request, _ in await MCPDispatcher.handle(request, pippinPath: "/bin/echo", readOnly: true) },
             log: { log.append($0) }
         )
     }
@@ -62,7 +62,7 @@ final class AgentTokenTests: XCTestCase {
 
     func testFileKeepsOnlyHashesAndIsPrivate() throws {
         let agents = store()
-        let token = try agents.add(name: "iris", apps: nil, writeTools: [])
+        let token = try agents.add(name: "agent-c", apps: nil, writeTools: [])
         XCTAssertTrue(token.hasPrefix("pip_ag_"))
         let path = dir.appendingPathComponent("agents.json").path
         let text = try String(contentsOfFile: path, encoding: .utf8)
@@ -74,14 +74,14 @@ final class AgentTokenTests: XCTestCase {
 
     func testNamesAreUniqueAndPlain() throws {
         let agents = store()
-        _ = try agents.add(name: "iris", apps: nil, writeTools: [])
-        XCTAssertThrowsError(try agents.add(name: "iris", apps: nil, writeTools: [])) {
-            XCTAssertEqual($0 as? AgentTokenError, .exists("iris"))
+        _ = try agents.add(name: "agent-c", apps: nil, writeTools: [])
+        XCTAssertThrowsError(try agents.add(name: "agent-c", apps: nil, writeTools: [])) {
+            XCTAssertEqual($0 as? AgentTokenError, .exists("agent-c"))
         }
-        for bad in ["", "Iris", "iris theo", "a/b", String(repeating: "a", count: 33)] {
+        for bad in ["", "Agent-C", "agent-c agent-d", "a/b", String(repeating: "a", count: 33)] {
             XCTAssertFalse(AgentTokenStore.validName(bad), bad)
         }
-        XCTAssertTrue(AgentTokenStore.validName("theo-2"))
+        XCTAssertTrue(AgentTokenStore.validName("agent-d-2"))
     }
 
     func testGrantsAreCheckedAgainstTheRegistry() {
@@ -98,20 +98,20 @@ final class AgentTokenTests: XCTestCase {
 
     func testRotateReplacesAndRevokeRemoves() throws {
         let agents = store()
-        let first = try agents.add(name: "iris", apps: ["calendar"], writeTools: [])
-        let second = try agents.rotate(name: "iris")
+        let first = try agents.add(name: "agent-c", apps: ["calendar"], writeTools: [])
+        let second = try agents.rotate(name: "agent-c")
         XCTAssertEqual(agents.authorize(token: first), .failure(.unknown))
-        XCTAssertEqual(agents.authorize(token: second), .success(AgentAccess(name: "iris", apps: ["calendar"], writeTools: [])))
-        XCTAssertEqual(try agents.revoke(name: "iris"), 1)
+        XCTAssertEqual(agents.authorize(token: second), .success(AgentAccess(name: "agent-c", apps: ["calendar"], writeTools: [], scope: AgentScope(apps: ["calendar"]))))
+        XCTAssertEqual(try agents.revoke(name: "agent-c"), 1)
         XCTAssertEqual(agents.authorize(token: second), .failure(.unknown))
-        XCTAssertThrowsError(try agents.rotate(name: "iris"))
+        XCTAssertThrowsError(try agents.rotate(name: "agent-c"))
     }
 
     func testExpiryIsNamedNotSilent() throws {
         let agents = store()
-        let token = try agents.add(name: "rowan", apps: nil, writeTools: [], lifetimeDays: 1, now: Date(timeIntervalSinceNow: -2 * 86400))
-        XCTAssertEqual(agents.authorize(token: token), .failure(.expired(name: "rowan")))
-        XCTAssertEqual(agents.summaries().map(\.name), ["rowan"], "an expired agent stays listed so you can rotate it")
+        let token = try agents.add(name: "agent-a", apps: nil, writeTools: [], lifetimeDays: 1, now: Date(timeIntervalSinceNow: -2 * 86400))
+        XCTAssertEqual(agents.authorize(token: token), .failure(.expired(name: "agent-a")))
+        XCTAssertEqual(agents.summaries().map(\.name), ["agent-a"], "an expired agent stays listed so you can rotate it")
     }
 
     func testAgentGroupsNarrowTheServer() {
@@ -125,7 +125,7 @@ final class AgentTokenTests: XCTestCase {
 
     func testAnAgentIsReadOnlyByDefault() async throws {
         let agents = store()
-        let token = try agents.add(name: "iris", apps: nil, writeTools: [])
+        let token = try agents.add(name: "agent-c", apps: nil, writeTools: [])
         let names = try await toolNames(call(handler(agents), token: token, list))
         XCTAssertFalse(names.isEmpty)
         let writes = Set(MCPToolRegistry.tools.filter { $0.effect != .readOnly }.map(\.name))
@@ -138,22 +138,22 @@ final class AgentTokenTests: XCTestCase {
 
     func testEachAgentGetsOnlyItsOwnGrant() async throws {
         let agents = store()
-        let iris = try agents.add(name: "iris", apps: ["calendar", "reminders"], writeTools: ["reminders_create"])
-        let rowan = try agents.add(name: "rowan", apps: ["notes"], writeTools: [])
+        let agentC = try agents.add(name: "agent-c", apps: ["calendar", "reminders"], writeTools: ["reminders_create"])
+        let agentA = try agents.add(name: "agent-a", apps: ["notes"], writeTools: [])
         let server = handler(agents)
-        let irisTools = try await toolNames(call(server, token: iris, list))
-        let rowanTools = try await toolNames(call(server, token: rowan, list))
-        XCTAssertTrue(irisTools.contains("reminders_create"))
-        XCTAssertFalse(irisTools.contains("reminders_delete"), "only the named write tool")
-        XCTAssertTrue(irisTools.allSatisfy { $0.hasPrefix("calendar_") || $0.hasPrefix("reminders_") })
-        XCTAssertTrue(rowanTools.allSatisfy { $0.hasPrefix("notes_") })
-        XCTAssertFalse(rowanTools.contains("notes_create"))
-        XCTAssertFalse(rowanTools.contains("reminders_create"))
+        let agentCTools = try await toolNames(call(server, token: agentC, list))
+        let firstTools = try await toolNames(call(server, token: agentA, list))
+        XCTAssertTrue(agentCTools.contains("reminders_create"))
+        XCTAssertFalse(agentCTools.contains("reminders_delete"), "only the named write tool")
+        XCTAssertTrue(agentCTools.allSatisfy { $0.hasPrefix("calendar_") || $0.hasPrefix("reminders_") })
+        XCTAssertTrue(firstTools.allSatisfy { $0.hasPrefix("notes_") })
+        XCTAssertFalse(firstTools.contains("notes_create"))
+        XCTAssertFalse(firstTools.contains("reminders_create"))
     }
 
     func testServerAppsStillBoundAnAgent() async throws {
         let agents = store()
-        let token = try agents.add(name: "iris", apps: nil, writeTools: ["mail_send"])
+        let token = try agents.add(name: "agent-c", apps: nil, writeTools: ["mail_send"])
         let names = try await toolNames(call(handler(agents, serverApps: ["calendar"]), token: token, list))
         XCTAssertTrue(names.allSatisfy { $0.hasPrefix("calendar_") })
         XCTAssertFalse(names.contains("mail_send"))
@@ -163,9 +163,9 @@ final class AgentTokenTests: XCTestCase {
         let agents = store()
         let log = Lines()
         let server = handler(agents, log: log)
-        let revoked = try agents.add(name: "iris", apps: nil, writeTools: [])
-        try agents.revoke(name: "iris")
-        let expired = try agents.add(name: "rowan", apps: nil, writeTools: [], lifetimeDays: 1, now: Date(timeIntervalSinceNow: -2 * 86400))
+        let revoked = try agents.add(name: "agent-c", apps: nil, writeTools: [])
+        try agents.revoke(name: "agent-c")
+        let expired = try agents.add(name: "agent-a", apps: nil, writeTools: [], lifetimeDays: 1, now: Date(timeIntervalSinceNow: -2 * 86400))
 
         for token in [revoked, expired, "pip_ag_madeup", nil] {
             let response = await call(server, token: token, list)
@@ -177,7 +177,7 @@ final class AgentTokenTests: XCTestCase {
         let expiredResponse = await call(server, token: expired, list)
         let expiredBody = try XCTUnwrap(JSONSerialization.jsonObject(with: expiredResponse.body) as? [String: Any])
         XCTAssertEqual(expiredBody["error_description"] as? String, "token expired")
-        XCTAssertTrue(log.all.contains { $0.contains("agent rowan: token expired") })
+        XCTAssertTrue(log.all.contains { $0.contains("agent agent-a: token expired") })
         for line in log.all {
             XCTAssertFalse(line.contains("pip_ag_"), "no token in the log: \(line)")
         }
@@ -203,18 +203,18 @@ final class AgentTokenTests: XCTestCase {
     func testAgentCallsAreLoggedByNameWithoutClientText() async throws {
         let agents = store()
         let log = Lines()
-        let token = try agents.add(name: "iris", apps: nil, writeTools: [])
+        let token = try agents.add(name: "agent-c", apps: nil, writeTools: [])
         _ = await call(handler(agents, log: log), token: token,
                        #"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"mail_list\nforged line","arguments":{}}}"#)
-        XCTAssertEqual(log.all, ["agent iris: tools/call mail_listforgedline"])
+        XCTAssertEqual(log.all, ["agent agent-c: tools/call mail_listforgedline"])
     }
 
     func testCallsOutsideAGrantAreRefused() async throws {
         let agents = store()
-        let iris = try agents.add(name: "iris", apps: ["calendar", "reminders"], writeTools: ["reminders_create"])
-        let rowan = try agents.add(name: "rowan", apps: ["notes"], writeTools: [])
+        let agentC = try agents.add(name: "agent-c", apps: ["calendar", "reminders"], writeTools: ["reminders_create"])
+        let agentA = try agents.add(name: "agent-a", apps: ["notes"], writeTools: [])
         let server = handler(agents)
-        for (token, tool) in [(rowan, "calendar_list"), (iris, "reminders_delete"), (iris, "notes_list"), (rowan, "notes_create")] {
+        for (token, tool) in [(agentA, "calendar_list"), (agentC, "reminders_delete"), (agentC, "notes_list"), (agentA, "notes_create")] {
             let response = await call(server, token: token,
                                       #"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"\#(tool)","arguments":{}}}"#)
             let error = try XCTUnwrap((JSONSerialization.jsonObject(with: response.body) as? [String: Any])?["error"] as? [String: Any], tool)
@@ -235,22 +235,22 @@ final class AgentTokenTests: XCTestCase {
 
     func testAnUnreadableFileIsAnErrorNotAnEmptyList() throws {
         let agents = store()
-        _ = try agents.add(name: "iris", apps: nil, writeTools: [])
+        _ = try agents.add(name: "agent-c", apps: nil, writeTools: [])
         let path = dir.appendingPathComponent("agents.json").path
         try Data("not json".utf8).write(to: URL(fileURLWithPath: path))
-        XCTAssertThrowsError(try agents.add(name: "rowan", apps: nil, writeTools: []))
+        XCTAssertThrowsError(try agents.add(name: "agent-a", apps: nil, writeTools: []))
         XCTAssertEqual(try String(contentsOfFile: path, encoding: .utf8), "not json", "the file must not be overwritten")
         XCTAssertEqual(agents.authorize(token: "pip_ag_anything"), .failure(.unknown)) // pragma: allowlist secret (made-up token)
     }
 
     func testTokenFileIsPrivateAndOnlyKeptWhenATokenWasIssued() throws {
         let agents = store()
-        let path = dir.appendingPathComponent("iris.token").path
+        let path = dir.appendingPathComponent("agent-c.token").path
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let output = try RemoteCommand.Agent.TokenOutput.parse(["--token-file", path])
         var issued = ""
-        let result = try output.issue(name: "iris", store: agents) {
-            issued = try agents.add(name: "iris", apps: nil, writeTools: [])
+        let result = try output.issue(name: "agent-c", store: agents) {
+            issued = try agents.add(name: "agent-c", apps: nil, writeTools: [])
             return issued
         }
         XCTAssertNil(result.token, "with --token-file the token is not in the output")
@@ -259,15 +259,15 @@ final class AgentTokenTests: XCTestCase {
         XCTAssertEqual(mode.intValue & 0o777, 0o600)
 
         // Rotating an unknown agent fails before any token exists, and the file goes.
-        let other = dir.appendingPathComponent("rowan.token").path
+        let other = dir.appendingPathComponent("agentA.token").path
         let failing = try RemoteCommand.Agent.TokenOutput.parse(["--token-file", other])
-        XCTAssertThrowsError(try failing.issue(name: "rowan", store: agents) { try agents.rotate(name: "rowan") })
+        XCTAssertThrowsError(try failing.issue(name: "agent-a", store: agents) { try agents.rotate(name: "agent-a") })
         XCTAssertFalse(FileManager.default.fileExists(atPath: other))
     }
 
-    func testSetupNeverPutsAgentTokensBehindFunnel() {
-        XCTAssertThrowsError(try RemoteCommand.Setup.parse(["--agents-only"]))
-        XCTAssertThrowsError(try RemoteCommand.Setup.parse(["--agent-tokens"]))
+    func testSetupTakesAgentTokensOnThePrivateNetwork() {
+        XCTAssertNoThrow(try RemoteCommand.Setup.parse(["--agents-only"]))
+        XCTAssertThrowsError(try RemoteCommand.Setup.parse(["--agents-only", "--serve-port", "8448", "--public-url", "https://a.example"]))
         XCTAssertNoThrow(try RemoteCommand.Setup.parse(["--agents-only", "--serve-port", "8448"]))
         XCTAssertThrowsError(try RemoteCommand.Setup.parse(["--agents-only", "--serve-port", "8448", "--allow-writes"]))
     }

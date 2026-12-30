@@ -85,8 +85,10 @@ enum MCPCommandPolicy {
         // does not parse throws here, which refuses the entry.
         let policy = try SafetyPolicy.load(tools: tools)
         let rule = policy.rule(for: tool).rule
+        // An event other people are invited to needs the owner's yes, which only the gate can look up.
+        let needsOwner = ProtectedAction.action(tool: tool.name, argv: argv) != nil || tool.name == "calendar_edit"
         if rule == .deny || (tool.effect != .readOnly && !options.contains("--dry-run")
-            && (rule != .allow || policy.limit(for: tool) != nil)) {
+            && (rule != .allow || needsOwner || policy.limit(for: tool) != nil)) {
             throw Violation.directCallRequired(command: commandPath(for: tool.name).joined(separator: " "), tool: tool.name)
         }
         return tool

@@ -28,22 +28,23 @@ final class SafetyPolicyTests: XCTestCase {
         let policy = try SafetyPolicy.load(path: sandbox.policyPath)
         XCTAssertEqual(policy, SafetyPolicy())
         for tool in MCPToolRegistry.tools {
-            let expected: SafetyPolicy.Rule = tool.effect != .readOnly
-                && (["mail_send", "mail_reply", "mail_forward", "messages_send"].contains(tool.name) || tool.name.hasSuffix("_delete"))
-                ? .confirm : .allow
+            let approved = ["mail_send", "mail_reply", "mail_forward", "contacts_create", "contacts_edit", "memos_export", "messages_exclude_remove"]
+            let expected: SafetyPolicy.Rule = approved.contains(tool.name) || tool.name.hasSuffix("_delete") ? .approve
+                : tool.name == "messages_send" ? .confirm : .allow
             XCTAssertEqual(policy.rule(for: tool).rule, expected, tool.name)
             XCTAssertEqual(policy.rule(for: tool).source, "default", tool.name)
         }
-        XCTAssertEqual(try rule(policy, "notes_delete"), .confirm)
+        XCTAssertEqual(try rule(policy, "notes_delete"), .approve)
         XCTAssertEqual(try rule(policy, "mail_move"), .allow)
     }
 
-    func testDefaultLimitsCoverSendsAndDeletesOnly() throws {
+    func testDefaultLimitsCoverSendsDeletesAndMailMoves() throws {
         let policy = SafetyPolicy()
         XCTAssertEqual(try policy.limit(for: safetyTool("mail_send")), .init(max: 10, perSeconds: 3600))
         XCTAssertEqual(try policy.limit(for: safetyTool("messages_send")), .init(max: 10, perSeconds: 3600))
         XCTAssertEqual(try policy.limit(for: safetyTool("calendar_delete")), .init(max: 30, perSeconds: 3600))
-        XCTAssertNil(try policy.limit(for: safetyTool("mail_move")))
+        XCTAssertEqual(try policy.limit(for: safetyTool("mail_move")), .init(max: 60, perSeconds: 3600))
+        XCTAssertNil(try policy.limit(for: safetyTool("reminders_create")))
         XCTAssertNil(try policy.limit(for: safetyTool("mail_list")))
     }
 
@@ -55,14 +56,17 @@ final class SafetyPolicyTests: XCTestCase {
         XCTAssertEqual(try rule(policy, "messages_exclude_add"), .confirm, "longer prefix beats shorter")
         XCTAssertEqual(try rule(policy, "messages_list"), .deny, "prefix beats *")
         XCTAssertEqual(try rule(policy, "mail_move"), .deny)
-        XCTAssertEqual(try rule(policy, "mail_send"), .allow, "* in the file replaces the built-in confirm")
+        XCTAssertEqual(try rule(policy, "mail_send"), .approve, "nothing in the file lowers the owner's approval")
+        XCTAssertEqual(try policy.rule(for: safetyTool("mail_send")).source, "built-in")
+        XCTAssertEqual(try rule(load(#"{"rules": {"mail_send": "deny", "mail_mark": "approve"}}"#), "mail_send"), .deny)
+        XCTAssertEqual(try rule(load(#"{"rules": {"mail_mark": "approve"}}"#), "mail_mark"), .approve)
         XCTAssertEqual(try policy.rule(for: safetyTool("messages_list")).source, "messages_*")
     }
 
     func testAToolNoRuleMatchesKeepsItsDefault() throws {
         let policy = try load(#"{"rules": {"mail_move": "confirm"}}"#)
         XCTAssertEqual(try rule(policy, "mail_move"), .confirm)
-        XCTAssertEqual(try rule(policy, "mail_send"), .confirm)
+        XCTAssertEqual(try rule(policy, "mail_send"), .approve)
         XCTAssertEqual(try rule(policy, "mail_mark"), .allow)
     }
 
@@ -108,7 +112,7 @@ final class SafetyPolicyTests: XCTestCase {
         var report = PolicyReport.make(path: sandbox.policyPath)
         XCTAssertEqual(report.source, "built-in")
         XCTAssertEqual(report.tools.count, MCPToolRegistry.tools.count)
-        XCTAssertEqual(report.tools.first { $0.tool == "mail_send" }?.rule, "confirm")
+        XCTAssertEqual(report.tools.first { $0.tool == "mail_send" }?.rule, "approve")
         XCTAssertEqual(report.tools.first { $0.tool == "mail_send" }?.limit?.max, 10)
 
         try sandbox.writePolicy(#"{"rules": {"mail_*": "deny"}}"#)
@@ -118,13 +122,13 @@ final class SafetyPolicyTests: XCTestCase {
         XCTAssertEqual(report.tools.first { $0.tool == "mail_list" }?.source, "mail_*")
     }
 
-    func testPolicyReportForABrokenFileDeniesEveryWrite() throws {
+    func testPolicyReportForABrokenFileDeniesAllButDiagnostics() throws {
         try sandbox.writePolicy("{")
         let report = PolicyReport.make(path: sandbox.policyPath)
         XCTAssertEqual(report.source, "invalid")
         XCTAssertNotNil(report.error)
         for row in report.tools {
-            XCTAssertEqual(row.rule, row.effect == "read" ? "allow" : "deny", row.tool)
+            XCTAssertEqual(row.rule, ["policy_show", "doctor"].contains(row.tool) ? "allow" : "deny", row.tool)
         }
     }
 

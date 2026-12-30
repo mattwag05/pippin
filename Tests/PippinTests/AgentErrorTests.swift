@@ -23,7 +23,7 @@ final class AgentErrorTests: XCTestCase {
         let err = CalendarBridgeError.accessDenied
         let agentError = AgentError.from(err)
         XCTAssertEqual(agentError.error.code, "access_denied")
-        XCTAssertTrue(agentError.error.message.contains("Calendar access denied"))
+        XCTAssertTrue(agentError.error.message.contains("Calendar"))
     }
 
     func testAgentErrorFromGenericError() {
@@ -98,7 +98,7 @@ final class AgentErrorTests: XCTestCase {
         AgentError.argumentParserMessage = { _ in "SHOULD NOT BE USED" }
 
         let agentError = AgentError.from(CalendarBridgeError.accessDenied)
-        XCTAssertTrue(agentError.error.message.contains("Calendar access denied"))
+        XCTAssertTrue(agentError.error.message.contains("Calendar"))
         XCTAssertFalse(agentError.error.message.contains("SHOULD NOT BE USED"))
     }
 

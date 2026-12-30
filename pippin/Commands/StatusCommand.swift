@@ -137,6 +137,18 @@ struct StatusProbes: Sendable {
     }
 
     static let live = StatusProbes()
+
+    /// Without the apps an agent was not given.
+    func limited(to scope: AgentScope?) -> StatusProbes {
+        var kept = self
+        if !AgentScope.allowsApp("mail", scope: scope) { kept.mailAccounts = { nil } }
+        if !AgentScope.allowsApp("notes", scope: scope) { kept.notesFolders = { nil }; kept.notesCount = { nil } }
+        if !AgentScope.allowsApp("calendar", scope: scope) { kept.calendar = { nil } }
+        if !AgentScope.allowsApp("reminders", scope: scope) { kept.reminders = { nil } }
+        if !AgentScope.allowsApp("memos", scope: scope) { kept.memos = { nil }; kept.memosReadable = { false } }
+        if !AgentScope.allowsApp("contacts", scope: scope) { kept.contacts = { nil } }
+        return kept
+    }
 }
 
 /// Gathers every section concurrently and bounds the total wait by `budgetMs`.
@@ -145,6 +157,7 @@ struct StatusProbes: Sendable {
 /// setups) into the cost of the single slowest section. A section that misses
 /// the budget is left `nil` and `timedOut` is set. See pippin-0nk.
 func buildStatusReport(budgetMs: Int, probes: StatusProbes = .live) -> StatusReport {
+    let probes = probes.limited(to: AgentScope.current())
     // Outer optional: `nil` = the probe missed the budget. Inner: `nil` = it
     // ran but there is no access.
     let accounts = ConcurrentSlot<[MailAccount]?>()
@@ -221,7 +234,7 @@ private func gatherCalendarStatus() -> StatusReport.CalendarStatus? {
     let ekStatus = EKEventStore.authorizationStatus(for: .event)
     guard ekStatus == .fullAccess else { return nil }
 
-    let store = EKEventStore()
+    let store = ScopedEventStore.make()
     let calendars = store.calendars(for: .event)
 
     let now = Date()
@@ -250,7 +263,7 @@ private func gatherRemindersStatus() -> StatusReport.RemindersStatus? {
     let ekStatus = EKEventStore.authorizationStatus(for: .reminder)
     guard ekStatus == .fullAccess else { return nil }
 
-    let store = EKEventStore()
+    let store = ScopedEventStore.make()
     let lists = store.calendars(for: .reminder)
 
     // Fetch incomplete reminders synchronously

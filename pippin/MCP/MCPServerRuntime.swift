@@ -75,8 +75,11 @@ enum MCPServerRuntime {
         argv: [String],
         pippinPath: String,
         timeoutSeconds: Int = defaultChildTimeoutSeconds,
-        ownProcessGroup: Bool = false
+        ownProcessGroup: Bool = false,
+        environment extra: [String: String] = [:],
+        stop: ChildStop? = nil
     ) throws -> ChildResult {
+        if stop?.isStopped == true { throw MCPServerRuntimeError.cancelled }
         // An argv string ends at its first NUL, so one inside an argument would
         // silently run a different command (and aborted Foundation.Process).
         guard !argv.contains(where: { $0.contains("\0") }) else {
@@ -87,6 +90,7 @@ enum MCPServerRuntime {
         // `defaultChildTimeoutSeconds` hard cap.
         var env = ProcessInfo.processInfo.environment
         env["PIPPIN_MCP"] = "1"
+        env.merge(extra) { $1 }
 
         let stdoutPipe = Pipe()
         let stderrPipe = Pipe()
@@ -109,6 +113,14 @@ enum MCPServerRuntime {
             flags |= POSIX_SPAWN_SETPGROUP
             posix_spawnattr_setpgroup(&attributes, 0)
         }
+        // The child would inherit a SIGTERM this process ignores, or that its
+        // Dispatch thread blocks, and a stop would then wait for SIGKILL.
+        var signals = sigset_t()
+        sigemptyset(&signals)
+        posix_spawnattr_setsigmask(&attributes, &signals)
+        sigaddset(&signals, SIGTERM)
+        posix_spawnattr_setsigdefault(&attributes, &signals)
+        flags |= POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF
         posix_spawnattr_setflags(&attributes, Int16(flags))
 
         let cArgv: [UnsafeMutablePointer<CChar>?] = ([pippinPath] + argv).map { strdup($0) } + [nil]
@@ -149,6 +161,8 @@ enum MCPServerRuntime {
             _ = ownProcessGroup ? killpg(pid, signal) : kill(pid, signal)
         }
         let killedByTimeout = ConcurrentSlot<Bool>()
+        let killedByCancel = ConcurrentSlot<Bool>()
+        let exited = ConcurrentSlot<Bool>()
         let killItem = DispatchWorkItem { signalChild(SIGKILL) }
         let timeoutItem = DispatchWorkItem {
             killedByTimeout.set(true)
@@ -156,14 +170,24 @@ enum MCPServerRuntime {
             DispatchQueue.global().asyncAfter(deadline: .now() + .seconds(2), execute: killItem)
         }
         DispatchQueue.global().asyncAfter(deadline: .now() + .seconds(timeoutSeconds), execute: timeoutItem)
+        // The caller gave the call up: same ending, sooner.
+        stop?.arm {
+            killedByCancel.set(true)
+            signalChild(SIGTERM)
+            DispatchQueue.global().asyncAfter(deadline: .now() + .seconds(2)) {
+                if exited.get() == nil { signalChild(SIGKILL) }
+            }
+        }
 
         var status: Int32 = 0
         while waitpid(pid, &status, 0) == -1, errno == EINTR {}
+        exited.set(true)
+        stop?.disarm()
         timeoutItem.cancel()
         killItem.cancel()
         // The leader is gone; anything it left in the group still holds our
-        // pipes and may still be doing the work we just reported as timed out.
-        if ownProcessGroup, killedByTimeout.get() == true { killpg(pid, SIGKILL) }
+        // pipes and may still be doing the work we just reported as stopped.
+        if ownProcessGroup, killedByTimeout.get() == true || killedByCancel.get() == true { killpg(pid, SIGKILL) }
         // A grandchild that inherited our pipes can hold them open long after
         // the child exited (pippin-oqq9). The child's own output is already
         // buffered by now, so give EOF a short grace and return what arrived.
@@ -175,6 +199,7 @@ enum MCPServerRuntime {
         // else is a crash, which must not read as a retryable timeout.
         let signal = status & 0x7F
         if signal != 0, signal != 0x7F {
+            if killedByCancel.get() == true { throw MCPServerRuntimeError.cancelled }
             if killedByTimeout.get() == true {
                 throw MCPServerRuntimeError.childTimedOut(seconds: timeoutSeconds)
             }
@@ -203,6 +228,45 @@ enum MCPServerRuntime {
     }
 }
 
+/// Lets a cancelled call stop the child it is waiting for, including one that
+/// is only about to start.
+final class ChildStop: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stopped = false
+    private var action: (@Sendable () -> Void)?
+
+    var isStopped: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return stopped
+    }
+
+    func stop() {
+        lock.lock()
+        stopped = true
+        let run = action
+        action = nil
+        lock.unlock()
+        run?()
+    }
+
+    /// Runs `action` at once if the stop already came.
+    func arm(_ action: @escaping @Sendable () -> Void) {
+        lock.lock()
+        let already = stopped
+        if !already { self.action = action }
+        lock.unlock()
+        if already { action() }
+    }
+
+    /// The child has exited; its process id may be someone else's by now.
+    func disarm() {
+        lock.lock()
+        action = nil
+        lock.unlock()
+    }
+}
+
 private final class LockedData: @unchecked Sendable {
     private let lock = NSLock()
     private var data = Data()
@@ -226,6 +290,7 @@ enum MCPServerRuntimeError: LocalizedError, RemediableError {
     case childNoOutput(exitCode: Int32)
     case inProcessTimedOut(seconds: Int)
     case notInProcessCapable(String)
+    case cancelled
 
     var agentCode: String {
         switch self {
@@ -237,6 +302,7 @@ enum MCPServerRuntimeError: LocalizedError, RemediableError {
         case .childNoOutput: return "child_no_output"
         case .inProcessTimedOut: return "in_process_timed_out"
         case .notInProcessCapable: return "not_in_process_capable"
+        case .cancelled: return "cancelled"
         }
     }
 
@@ -248,7 +314,7 @@ enum MCPServerRuntimeError: LocalizedError, RemediableError {
             return .retry(after: 5)
         case let .outcomeUnknown(_, _, verify):
             return verify
-        case .notInProcessCapable, .nulInArgument:
+        case .notInProcessCapable, .nulInArgument, .cancelled:
             return .none
         }
     }
@@ -269,6 +335,8 @@ enum MCPServerRuntimeError: LocalizedError, RemediableError {
             return "pippin child exited \(exitCode) with no output."
         case let .inProcessTimedOut(seconds):
             return "The tool did not answer within \(seconds)s. Retry; it now runs in a separate process for this session."
+        case .cancelled:
+            return "The caller cancelled this call, and it was stopped. A change that was under way may or may not have happened."
         case let .notInProcessCapable(command):
             return "Internal error: '\(command)' is registered as in-process but is not an AgentCommand."
         }
@@ -278,14 +346,17 @@ enum MCPServerRuntimeError: LocalizedError, RemediableError {
 // MARK: - JSON-RPC framing helpers
 
 enum MCPStdioWriter {
+    private static let lock = NSLock()
+
     /// Write a JSON-RPC response as a single newline-terminated line. Must NOT use `print()` —
     /// stdout is reserved for JSON-RPC framing and `print` adds its own buffering.
     static func send(_ response: JSONRPCResponse) throws {
         let encoder = JSONEncoder()
-        let bytes = try encoder.encode(response)
-        let output = FileHandle.standardOutput
-        output.write(bytes)
-        output.write(Data([0x0A]))
+        // One line, whole: answers come from more than one task.
+        let line = try encoder.encode(response) + Data([0x0A])
+        lock.lock()
+        defer { lock.unlock() }
+        FileHandle.standardOutput.write(line)
     }
 
     /// Log a diagnostic message to stderr.
@@ -308,6 +379,8 @@ enum MCPDispatcher {
         apps: Set<String>? = nil,
         readOnly: Bool = false,
         writeAllowlist: Set<String> = [],
+        caller: CallerIdentity = .local,
+        stillAuthorized: @escaping @Sendable () -> Bool = { true },
         inProcessDeadline: Double = Double(MCPInProcessTools.deadlineSeconds),
         childTimeoutSeconds: Int = MCPServerRuntime.defaultChildTimeoutSeconds,
         safety: SafetyGate = .shared,
@@ -319,6 +392,9 @@ enum MCPDispatcher {
         }
 
         let id = request.id ?? .null
+        guard request.jsonrpc == "2.0" else {
+            return JSONRPCResponse(id: id, error: JSONRPCError(code: JSONRPCError.invalidRequest, message: "jsonrpc must be \"2.0\""))
+        }
 
         if let requested = request.params?["_meta"]?["io.modelcontextprotocol/protocolVersion"]?.stringValue,
            !mcpSupportedVersions.contains(requested) {
@@ -332,9 +408,20 @@ enum MCPDispatcher {
             ))
         }
 
+        // The stateless version has no handshake, so each request says what its client can do.
+        let meta = request.params?["_meta"]
+        if meta?["io.modelcontextprotocol/protocolVersion"]?.stringValue == mcpSupportedVersions[0] {
+            guard case .object? = meta?["io.modelcontextprotocol/clientCapabilities"] else {
+                return JSONRPCResponse(id: id, error: JSONRPCError(
+                    code: JSONRPCError.invalidParams, message: "_meta must hold io.modelcontextprotocol/clientCapabilities, an object"
+                ))
+            }
+        }
+
         return await stamped(route(
             request, id: id, pippinPath: pippinPath, tools: tools, apps: apps, readOnly: readOnly,
-            writeAllowlist: writeAllowlist, inProcessDeadline: inProcessDeadline, childTimeoutSeconds: childTimeoutSeconds,
+            writeAllowlist: writeAllowlist, caller: caller, stillAuthorized: stillAuthorized,
+            inProcessDeadline: inProcessDeadline, childTimeoutSeconds: childTimeoutSeconds,
             safety: safety, runner: runner
         ))
     }
@@ -348,6 +435,8 @@ enum MCPDispatcher {
         apps: Set<String>?,
         readOnly: Bool,
         writeAllowlist: Set<String>,
+        caller: CallerIdentity,
+        stillAuthorized: @escaping @Sendable () -> Bool,
         inProcessDeadline: Double,
         childTimeoutSeconds: Int,
         safety: SafetyGate,
@@ -359,7 +448,7 @@ enum MCPDispatcher {
         case "server/discover":
             return makeDiscoverResponse(id: id)
         case "tools/list":
-            return makeToolsListResponse(id: id, tools: exposed(tools, apps: apps, readOnly: readOnly, writeAllowlist: writeAllowlist))
+            return makeToolsListResponse(id: id, tools: exposed(tools, apps: apps, readOnly: readOnly, writeAllowlist: writeAllowlist, readAllowlist: caller.scope?.readTools))
         case "tools/call":
             return await makeToolCallResponse(
                 id: id,
@@ -369,6 +458,8 @@ enum MCPDispatcher {
                 apps: apps,
                 readOnly: readOnly,
                 writeAllowlist: writeAllowlist,
+                caller: caller,
+                stillAuthorized: stillAuthorized,
                 inProcessDeadline: inProcessDeadline,
                 childTimeoutSeconds: childTimeoutSeconds,
                 safety: safety,
@@ -438,9 +529,13 @@ enum MCPDispatcher {
     /// `readOnly` (remote clients without `--allow-writes`) also hides every
     /// tool not declared read-only, except those named in `writeAllowlist`
     /// (a remote agent's own grant). `apps` applies to those too.
-    static func exposed(_ tools: [MCPTool], apps: Set<String>?, readOnly: Bool = false, writeAllowlist: Set<String> = []) -> [MCPTool] {
+    /// `readAllowlist` narrows an agent to the read tools it was given by name.
+    static func exposed(
+        _ tools: [MCPTool], apps: Set<String>?, readOnly: Bool = false, writeAllowlist: Set<String> = [], readAllowlist: [String]? = nil
+    ) -> [MCPTool] {
         tools.filter { tool in
-            (apps.map { $0.contains(app(of: tool)) } ?? true)
+            if tool.effect == .readOnly, let readAllowlist, !readAllowlist.contains(tool.name) { return false }
+            return (apps.map { $0.contains(app(of: tool)) } ?? true)
                 && (!readOnly || tool.effect == .readOnly || writeAllowlist.contains(tool.name))
         }
     }
@@ -453,9 +548,9 @@ enum MCPDispatcher {
                 error: JSONRPCError(code: JSONRPCError.internalError, message: "Failed to encode tools list")
             )
         }
-        // Tools are not user data, so shared caches may keep the list.
+        // Each agent has its own list, so one caller's must not be served to another.
         value["ttlMs"] = .int(mcpListTTLMs)
-        value["cacheScope"] = .string("public")
+        value["cacheScope"] = .string("private")
         return JSONRPCResponse(id: id, result: .object(value))
     }
 
@@ -467,6 +562,8 @@ enum MCPDispatcher {
         apps: Set<String>? = nil,
         readOnly: Bool,
         writeAllowlist: Set<String> = [],
+        caller: CallerIdentity,
+        stillAuthorized: @escaping @Sendable () -> Bool,
         inProcessDeadline: Double,
         childTimeoutSeconds: Int,
         safety: SafetyGate,
@@ -480,7 +577,7 @@ enum MCPDispatcher {
         }
         let toolArguments = params?["arguments"]
 
-        guard let tool = exposed(tools, apps: apps, readOnly: readOnly, writeAllowlist: writeAllowlist).first(where: { $0.name == toolName }) else {
+        guard let tool = exposed(tools, apps: apps, readOnly: readOnly, writeAllowlist: writeAllowlist, readAllowlist: caller.scope?.readTools).first(where: { $0.name == toolName }) else {
             return JSONRPCResponse(
                 id: id,
                 error: JSONRPCError(
@@ -493,7 +590,7 @@ enum MCPDispatcher {
         let toolStartedAt = Date()
         // `runner` stands in for both ways of running a command (tests).
         let runArgv: ArgvRunner = runner ?? { argv in
-            try await runChild(argv: argv, pippinPath: pippinPath, timeoutSeconds: childTimeoutSeconds)
+            try await runChild(argv: argv, pippinPath: pippinPath, timeoutSeconds: childTimeoutSeconds, caller: caller)
         }
 
         // The safety chokepoint: anything not declared read-only (an
@@ -501,7 +598,10 @@ enum MCPDispatcher {
         // policy, confirmation, rate limits, the action log and idempotency.
         guard tool.effect == .readOnly else {
             do {
-                let result = try await safety.run(tool: tool, arguments: toolArguments, tools: tools, runArgv: runArgv)
+                let result = try await safety.run(
+                    tool: tool, arguments: toolArguments, tools: tools, caller: caller,
+                    stillAuthorized: stillAuthorized, runArgv: runArgv
+                )
                 return toolResult(id: id, tool: tool, text: result.text, isError: result.isError)
             } catch {
                 return errorResult(id: id, error, startedAt: toolStartedAt)
@@ -518,7 +618,9 @@ enum MCPDispatcher {
             // In-process fast path: no child spawn, same command as the child runs.
             // A tool that wedges past the deadline moves to the child path, where
             // a hard kill exists, for the rest of the session.
-            if runner == nil, let handler = tool.inProcess, !MCPInProcessTools.isDemoted(tool.name) {
+            // A caller with limits here gets a child, which is given them.
+            if runner == nil, let handler = tool.inProcess, !MCPInProcessTools.isDemoted(tool.name),
+               caller.scope?.limits(app: app(of: tool)) != true {
                 do {
                     let text = try await MCPInProcessTools.withDeadline(seconds: inProcessDeadline) {
                         try await handler(argv)
@@ -546,14 +648,20 @@ enum MCPDispatcher {
     /// is the child's own error envelope, passed through verbatim so clients
     /// can parse it; only a child that could not be run to an answer throws.
     private static func runChild(
-        argv: [String], pippinPath: String, timeoutSeconds: Int
+        argv: [String], pippinPath: String, timeoutSeconds: Int, caller: CallerIdentity
     ) async throws -> (text: String, isError: Bool) {
         // runChild blocks on waitUntilExit: hop off the cooperative pool
         // (mirrors DoCommand's call site).
-        let childResult = try await detachBlocking {
-            try MCPServerRuntime.runChild(
-                argv: argv, pippinPath: pippinPath, timeoutSeconds: timeoutSeconds, ownProcessGroup: true
-            )
+        let stop = ChildStop()
+        let childResult = try await withTaskCancellationHandler {
+            try await detachBlocking {
+                try MCPServerRuntime.runChild(
+                    argv: argv, pippinPath: pippinPath, timeoutSeconds: timeoutSeconds, ownProcessGroup: true,
+                    environment: caller.childEnvironment, stop: stop
+                )
+            }
+        } onCancel: {
+            stop.stop()
         }
         let trimmed = (String(data: childResult.stdout, encoding: .utf8) ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -567,25 +675,28 @@ enum MCPDispatcher {
     /// Every tool result leaves through here, so every result that holds text
     /// from outside is marked untrusted.
     private static func toolResult(id: JSONRPCID, tool: MCPTool, text: String, isError: Bool) -> JSONRPCResponse {
-        let marked = isError ? text : UntrustedContent.mark(text, tool: tool.name)
+        let marked = isError ? OutsideText.visible(text).text : UntrustedContent.mark(text, tool: tool.name)
         return wrapToolResult(id: id, payload: MCPToolCallResult(text: marked, isError: isError))
     }
 
-    private static func errorResult(id: JSONRPCID, _ error: Error, startedAt: Date) -> JSONRPCResponse {
+    static func errorResult(id: JSONRPCID, _ error: Error, startedAt: Date) -> JSONRPCResponse {
         wrapToolResult(
             id: id,
-            payload: MCPToolCallResult(text: MCPInProcessTools.errorEnvelope(error, startedAt: startedAt), isError: true)
+            payload: MCPToolCallResult(text: UntrustedContent.markError(MCPInProcessTools.errorEnvelope(error, startedAt: startedAt), error), isError: true)
         )
     }
 
+    /// The envelope as text, and again as `structuredContent` so a client need
+    /// not parse the text. Both say the same, as the protocol asks.
     private static func wrapToolResult(id: JSONRPCID, payload: MCPToolCallResult) -> JSONRPCResponse {
-        guard let value = encodeToJSONValue(payload) else {
-            return JSONRPCResponse(
-                id: id,
-                error: JSONRPCError(code: JSONRPCError.internalError, message: "Failed to encode tool result")
-            )
+        var result: [String: JSONValue] = [
+            "content": .array(payload.content.map { .object(["type": .string($0.type), "text": .string($0.text)]) }),
+            "isError": .bool(payload.isError),
+        ]
+        if let text = payload.content.first?.text, case let .object(envelope)? = try? JSONDecoder().decode(JSONValue.self, from: Data(text.utf8)) {
+            result["structuredContent"] = .object(envelope)
         }
-        return JSONRPCResponse(id: id, result: value)
+        return JSONRPCResponse(id: id, result: .object(result))
     }
 
     private static func encodeToJSONValue(_ value: some Encodable) -> JSONValue? {

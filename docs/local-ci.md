@@ -23,6 +23,18 @@ CI on a public repo uses a pull-based VM runner, not a listening self-hosted run
 
 Both `make ci` and `make ci-vm` run the same gates. The lints fail when they scan no files. Build details and failure triage live in [gotchas/build.md](gotchas/build.md); the single source for CI facts is this file.
 
+## The outside-in adversarial suite
+
+`Tests/adversarial/run.py <path to pippin> [--json results.json]` attacks a built binary the way a
+hostile agent, mail or client would, and exits 0 only when every check passes. It needs nothing but
+Python 3 and a built `pippin`: the binary gets a made-up home folder, made-up Mail and Messages
+databases and its own policy, state and token files, and a `sandbox-exec` profile stops it from
+starting `osascript` or `open`, sending Apple events, reaching Calendar, Reminders, Contacts or the
+permission service, reading the real home's private folders, or using any network but this Mac. No
+dialog can appear, so an approval can never be given and every protected call must end refused. It
+is safe to run on a Mac in use, never touches the real apps or the owner's data, and no `make`
+target runs it.
+
 ## `make ci-vm`: a one-time setup
 
 ```bash

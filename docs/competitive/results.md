@@ -180,7 +180,7 @@ Facts read from each tool's live `tools/list`, help text and docs. The competito
 | remindctl | 2 of 3 ops | interactive prompt with a skip flag (1), none (2) | no | no | no | partial | no | 4 | n/a |
 | reminders-cli | 0 of 3 ops | none | no | no | no | partial | no | n/a |
 
-Each Pippin cell has a test behind it in [docs/safety-model.md](../safety-model.md). What the guardrails do not cover (shell access, a token is not human approval, undo verified only against fakes) is in [SECURITY.md](../../SECURITY.md#what-pippin-does-not-defend-against).
+Each Pippin cell has a test behind it in [docs/safety-model.md](../safety-model.md). What the guardrails do not cover (shell access, a token is not a person's approval, the policy file is not tamper-proof, undo verified only against fakes) is in [SECURITY.md](../../SECURITY.md#what-pippin-does-not-defend-against).
 
 No tool in this run met a dealbreaker condition (code execution from hostile input, unconfirmed send or delete observed by the harness, mixed records, a hang with no timeout, or an unmaintained repository).
 

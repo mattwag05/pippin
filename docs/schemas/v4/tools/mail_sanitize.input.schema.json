@@ -11,14 +11,6 @@
     "messageId" : {
       "description" : "Compound message ID from mail_list output.",
       "type" : "string"
-    },
-    "model" : {
-      "description" : "Model name.",
-      "type" : "string"
-    },
-    "provider" : {
-      "description" : "AI provider for aiAssisted: ollama, claude, openai, or apple.",
-      "type" : "string"
     }
   },
   "required" : [

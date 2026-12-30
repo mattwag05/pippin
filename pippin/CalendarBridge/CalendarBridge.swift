@@ -16,18 +16,7 @@ public enum CalendarBridgeError: LocalizedError, Sendable {
     public var errorDescription: String? {
         switch self {
         case .accessDenied:
-            return """
-            Calendar access denied.
-            → Run `pippin permissions` once in a terminal, or enable pippin under
-              System Settings > Privacy & Security > Calendars. The grant belongs
-              to pippin itself at its installed path (e.g. ~/.local/bin/pippin),
-              not to the launching app, because pippin relaunches as its own
-              responsible process; a background agent that can't show the prompt
-              needs `pippin calendar list` run once in a terminal first. With
-              PIPPIN_NO_DISCLAIM=1, or when that relaunch is unavailable, the
-              grant attaches to the launching app (your terminal, or the MCP/agent
-              client) instead. Then retry.
-            """
+            return PrivacyAccess.calendar.message()
         case let .eventNotFound(id):
             return "Event not found: \(id)"
         case let .calendarNotFound(id):
@@ -72,7 +61,7 @@ extension CalendarBridgeError: RemediableError {
     public var nextStep: NextStep {
         switch self {
         case .accessDenied:
-            return .human("Run `pippin permissions` in a terminal and approve Calendar access.")
+            return .human(PrivacyAccess.calendar.step())
         case .eventNotFound, .ambiguousId, .idPrefixTooShort:
             return .call(tool: "calendar_events", argv: ["calendar", "events"])
         case .occurrenceRequired, .occurrenceNotFound:
@@ -93,11 +82,7 @@ extension CalendarBridgeError: RemediableError {
     public var remediation: Remediation? {
         switch self {
         case .accessDenied:
-            return .privacyAccess(
-                permission: "Calendar",
-                listCommand: "pippin calendar list",
-                doctorCheck: "Calendar access"
-            )
+            return .privacyAccess(.calendar)
         default:
             return nil
         }
@@ -108,7 +93,7 @@ public final class CalendarBridge: @unchecked Sendable {
     private let store: EKEventStore
 
     public init() {
-        store = EKEventStore()
+        store = ScopedEventStore.make()
     }
 
     // MARK: - Soft timeout
@@ -408,6 +393,8 @@ public final class CalendarBridge: @unchecked Sendable {
         if let cal = store.calendar(withIdentifier: calendarId) { return cal }
         let named = store.calendars(for: .event)
             .filter { $0.title.caseInsensitiveCompare(calendarId) == .orderedSame }
+        // A name only one calendar has is as good as its ID; never guess between two.
+        if named.count == 1 { return named[0] }
         throw CalendarBridgeError.calendarNotFound(
             Self.calendarIdMissDetail(calendarId, matchingIds: named.map(\.calendarIdentifier))
         )

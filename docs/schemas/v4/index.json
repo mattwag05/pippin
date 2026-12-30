@@ -95,6 +95,15 @@
     },
     {
       "arguments" : {
+        "bodyOffset" : [
+          "--body-offset"
+        ],
+        "includeHtml" : [
+          "--include-html"
+        ],
+        "maxBody" : [
+          "--max-body"
+        ],
         "messageId" : [
           "<0>"
         ],
@@ -362,17 +371,8 @@
         "mailbox" : [
           "--mailbox"
         ],
-        "model" : [
-          "--model"
-        ],
         "noRules" : [
           "--no-rules"
-        ],
-        "provider" : [
-          "--provider"
-        ],
-        "rulesFile" : [
-          "--rules-file"
         ]
       },
       "cli" : "pippin mail triage",
@@ -398,9 +398,6 @@
         "minAgeDays" : [
           "--min-age-days"
         ],
-        "rulesFile" : [
-          "--rules-file"
-        ],
         "scanLimit" : [
           "--scan-limit"
         ],
@@ -422,12 +419,6 @@
         ],
         "messageId" : [
           "<0>"
-        ],
-        "model" : [
-          "--model"
-        ],
-        "provider" : [
-          "--provider"
         ]
       },
       "cli" : "pippin mail sanitize",
@@ -440,12 +431,6 @@
       "arguments" : {
         "messageId" : [
           "<0>"
-        ],
-        "model" : [
-          "--model"
-        ],
-        "provider" : [
-          "--provider"
         ]
       },
       "cli" : "pippin mail extract",
@@ -719,12 +704,6 @@
         ],
         "dryRun" : [
           "--dry-run"
-        ],
-        "model" : [
-          "--model"
-        ],
-        "provider" : [
-          "--provider"
         ]
       },
       "cli" : "pippin calendar smart-create",
@@ -739,12 +718,6 @@
       "arguments" : {
         "days" : [
           "--days"
-        ],
-        "model" : [
-          "--model"
-        ],
-        "provider" : [
-          "--provider"
         ]
       },
       "cli" : "pippin calendar agenda",
@@ -1028,12 +1001,6 @@
         ],
         "list" : [
           "--list"
-        ],
-        "model" : [
-          "--model"
-        ],
-        "provider" : [
-          "--provider"
         ]
       },
       "cli" : "pippin reminders smart-create",
@@ -1565,12 +1532,6 @@
         ],
         "memo" : [
           "--memo"
-        ],
-        "model" : [
-          "--model"
-        ],
-        "provider" : [
-          "--provider"
         ]
       },
       "cli" : "pippin memos capture",
@@ -1591,17 +1552,11 @@
         "jobs" : [
           "--jobs"
         ],
-        "model" : [
-          "--model"
-        ],
         "output" : [
           "--output"
         ],
         "prompt" : [
           "--prompt"
-        ],
-        "provider" : [
-          "--provider"
         ],
         "since" : [
           "--since"
@@ -1638,14 +1593,23 @@
     },
     {
       "arguments" : {
+        "calendar" : [
+          "--calendar"
+        ],
         "calendarDays" : [
           "--calendar-days"
+        ],
+        "list" : [
+          "--list"
         ],
         "mailLimit" : [
           "--mail-limit"
         ],
         "notesLimit" : [
           "--notes-limit"
+        ],
+        "skip" : [
+          "--skip"
         ]
       },
       "cli" : "pippin digest",
@@ -1658,9 +1622,6 @@
       "arguments" : {
         "account" : [
           "--account"
-        ],
-        "api_key" : [
-          "--api-key"
         ],
         "create" : [
           "--create"
@@ -1680,14 +1641,8 @@
         "min_confidence" : [
           "--min-confidence"
         ],
-        "model" : [
-          "--model"
-        ],
         "notes" : [
           "--notes"
-        ],
-        "provider" : [
-          "--provider"
         ]
       },
       "cli" : "pippin actions extract",

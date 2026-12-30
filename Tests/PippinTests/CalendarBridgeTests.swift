@@ -123,8 +123,7 @@ final class CalendarBridgeTests: XCTestCase {
         let err = CalendarBridgeError.accessDenied
         let desc = err.errorDescription ?? ""
         XCTAssertTrue(
-            desc.contains("Calendar access denied") || desc.contains("System Settings"),
-            "Expected access denied message, got: \(desc)"
+            desc.contains("Calendar"), "Expected access denied message, got: \(desc)"
         )
     }
 

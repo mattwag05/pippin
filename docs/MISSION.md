@@ -49,7 +49,7 @@ P0 and P1 first, each with a regression test. Then performance, with before and 
 
 ## Wave 5: Build the differentiators
 Evaluate each, build what clears the bar, and file the rest as roadmap issues:
-- Safety model: dry-run on every write, explicit confirm tokens for sends and deletes, a per-app and per-action policy file (allow, deny, require-confirmation), rate limits, and an untrusted-content envelope that marks mail, message and note text as data so agents are less exposed to prompt injection.
+- Safety model: dry-run on every write, an approval dialog at the Mac for sends, deletes and other protected actions (a confirm token for the rest), a per-app and per-action policy file (allow, deny, confirm, approve), rate limits, and an untrusted-content envelope that marks mail, message and note text as data so agents are less exposed to prompt injection.
 - Audit and undo: an append-only local action log of everything an agent did, with undo for reversible actions (move, mark, edit, reminder complete) and clear labeling of what cannot be undone.
 - Idempotency and transactions: idempotency keys on writes, safe retries, and all-or-nothing batch operations where the underlying app allows.
 - Stable contract: versioned JSON schemas published in-repo, a conformance test suite, semver guarantees and a deprecation policy. Generate CLI and MCP from one source of truth so they cannot drift.

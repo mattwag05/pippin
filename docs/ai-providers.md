@@ -1,6 +1,12 @@
 # AI providers
 
-Several commands call an AI model: `pippin do`, `memos summarize`, `memos capture`, `calendar smart-create`, `calendar agenda`, `reminders smart-create`, `actions extract` and the mail AI commands ([mail-ai.md](mail-ai.md)). Each takes `--provider`, `--model` and, for Claude, `--api-key`. Flags override the config file; the config file overrides defaults.
+Several commands call an AI model: `pippin do`, `memos summarize`, `memos capture`, `calendar smart-create`, `calendar agenda`, `reminders smart-create`, `actions extract` and the mail AI commands ([mail-ai.md](mail-ai.md)). At the CLI each takes `--provider`, `--model` and, for Claude, `--api-key`; flags override the config file, and the config file overrides defaults.
+
+## Who chooses the backend
+
+The **owner** chooses where text goes, in `~/.config/pippin/config.json`. Over MCP, and for any scoped agent, the `--provider`, `--model`, `--api-key` and base-URL options are gone from the tool schemas: a call that passes them is refused with `provider_locked`.
+
+An agent's text may only go to a backend that runs on this Mac (Ollama on loopback, Apple Foundation Models, the local transcription backends), or to a backend the owner listed in `ai.allowForAgents` as a name or host. Anything else is refused with `provider_not_local`, and the message says to point `ai` at a local model or list the backend under `ai.allowForAgents`. `ai.allowForAgents` may hold a provider name (for an on-device backend) or a host such as `api.anthropic.com`; naming `openai` does not allow every address, the host is what counts.
 
 ## The four providers
 
@@ -27,6 +33,7 @@ Several commands call an AI model: `pippin do`, `memos summarize`, `memos captur
 | `ai.openai.model` | Default model. |
 | `ai.openai.structuredOutputs` | Native JSON mode (`response_format`). Off by default; when off, replies are prompt-based JSON. |
 | `ai.embeddings.provider`, `ai.embeddings.model` | Embeddings for `mail index` and semantic search (`ollama` or `openai`; default model `nomic-embed-text` for ollama). |
+| `ai.allowForAgents` | Backends an agent's call may send text to, by name or host. Absent means only backends on this Mac. |
 
 A config file that does not parse is refused with the path and the parse error; Pippin leaves the file untouched.
 

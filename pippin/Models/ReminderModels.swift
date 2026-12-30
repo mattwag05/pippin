@@ -12,18 +12,7 @@ public enum RemindersBridgeError: LocalizedError, Sendable {
     public var errorDescription: String? {
         switch self {
         case .accessDenied:
-            return """
-            Reminders access denied.
-            → Run `pippin permissions` once in a terminal, or enable pippin under
-              System Settings > Privacy & Security > Reminders. The grant belongs
-              to pippin itself at its installed path (e.g. ~/.local/bin/pippin),
-              not to the launching app, because pippin relaunches as its own
-              responsible process; a background agent that can't show the prompt
-              needs `pippin reminders list` run once in a terminal first. With
-              PIPPIN_NO_DISCLAIM=1, or when that relaunch is unavailable, the
-              grant attaches to the launching app (your terminal, or the MCP/agent
-              client) instead. Then retry.
-            """
+            return PrivacyAccess.reminders.message()
         case let .reminderNotFound(id):
             return "Reminder not found: \(id)"
         case let .listNotFound(id):
@@ -57,7 +46,7 @@ extension RemindersBridgeError: RemediableError {
     public var nextStep: NextStep {
         switch self {
         case .accessDenied:
-            return .human("Run `pippin permissions` in a terminal and approve Reminders access.")
+            return .human(PrivacyAccess.reminders.step())
         case .reminderNotFound, .ambiguousId, .idPrefixTooShort:
             return .call(tool: "reminders_list", argv: ["reminders", "list"])
         case .listNotFound, .noDefaultCalendar:
@@ -69,11 +58,7 @@ extension RemindersBridgeError: RemediableError {
     public var remediation: Remediation? {
         switch self {
         case .accessDenied:
-            return .privacyAccess(
-                permission: "Reminders",
-                listCommand: "pippin reminders list",
-                doctorCheck: "Reminders access"
-            )
+            return .privacyAccess(.reminders)
         default:
             return nil
         }

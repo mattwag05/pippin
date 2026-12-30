@@ -81,9 +81,13 @@ struct ActionLogLine: Codable, Equatable {
     var errorCode: String?
     var undo: UndoInfo?
     var idempotencyKey: String?
+    /// `CallerIdentity.id` of whoever made the call.
+    var caller: String?
+    /// How the owner answered: `approved`, `denied`, `timed_out`, `unavailable` or `pending`.
+    var approval: String?
 
     private enum CodingKeys: String, CodingKey {
-        case ts, id, phase, tool, args, rule, outcome, undo
+        case ts, id, phase, tool, args, rule, outcome, undo, caller, approval
         case errorCode = "error_code"
         case idempotencyKey = "idempotency_key"
     }
@@ -103,9 +107,11 @@ struct ActionEntry: Codable, Equatable, Sendable {
     let finishedAt: String?
     let undo: UndoInfo
     let undone: Bool
+    let caller: String?
+    let approval: String?
 
     private enum CodingKeys: String, CodingKey {
-        case id, ts, tool, args, rule, outcome, undo, undone
+        case id, ts, tool, args, rule, outcome, undo, undone, caller, approval
         case errorCode = "error_code"
         case finishedAt = "finished_at"
     }
@@ -142,7 +148,8 @@ struct ActionLog {
             return ActionEntry(
                 id: intent.id, ts: intent.ts, tool: intent.tool, args: intent.args, rule: intent.rule,
                 outcome: outcome?.outcome ?? "outcome_unknown", errorCode: outcome?.errorCode, finishedAt: outcome?.ts,
-                undo: outcome?.undo ?? .no("the action has no recorded outcome"), undone: undone.contains(intent.id)
+                undo: outcome?.undo ?? .no("the action has no recorded outcome"), undone: undone.contains(intent.id),
+                caller: intent.caller, approval: outcome?.approval
             )
         }
     }
@@ -162,7 +169,11 @@ enum ArgRedactor {
     }
 
     static func sha256(_ text: String) -> String {
-        SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
+        sha256(Data(text.utf8))
+    }
+
+    static func sha256(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
     private static func redacted(_ text: String) -> JSONValue {

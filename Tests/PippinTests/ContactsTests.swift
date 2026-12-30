@@ -282,7 +282,7 @@ final class ContactsTests: XCTestCase {
 
     func testContactsBridgeErrorAccessDeniedDescription() {
         let error = ContactsBridgeError.accessDenied
-        XCTAssertTrue(error.errorDescription?.contains("Contacts access denied") == true)
+        XCTAssertTrue(error.errorDescription?.contains("Contacts") == true)
     }
 
     func testContactsBridgeErrorContactNotFoundDescription() {

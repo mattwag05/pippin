@@ -1,7 +1,7 @@
 {
   "$schema" : "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties" : false,
-  "description" : "Copy Voice Memos recording(s) to a directory, optionally with transcript sidecars.",
+  "description" : "Copy Voice Memos recording(s) to a directory, optionally with transcript sidecars. The person at the Mac is asked first, in a dialog. On approval_pending, repeat the same call.",
   "properties" : {
     "all" : {
       "default" : false,

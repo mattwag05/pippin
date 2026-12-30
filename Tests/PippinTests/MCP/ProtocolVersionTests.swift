@@ -58,8 +58,32 @@ final class ProtocolVersionTests: XCTestCase {
         let result = try XCTUnwrap(root["result"] as? [String: Any])
         XCTAssertEqual(result["resultType"] as? String, "complete")
         XCTAssertNotNil(result["ttlMs"] as? Int)
-        XCTAssertEqual(result["cacheScope"] as? String, "public")
+        XCTAssertEqual(result["cacheScope"] as? String, "private", "lists differ per agent")
         XCTAssertNotNil((result["_meta"] as? [String: Any])?["io.modelcontextprotocol/serverInfo"])
+    }
+
+    func testStatelessRequestsMustNameTheirCapabilities() async throws {
+        for meta in [#"{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}"#,
+                     #"{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":true}"#] {
+            let root = try await call(#"{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":\#(meta)}}"#)
+            XCTAssertEqual((root["error"] as? [String: Any])?["code"] as? Int, -32602)
+        }
+        // Older clients never send the key.
+        let old = try await call(#"{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2025-11-25"}}}"#)
+        XCTAssertNotNil(old["result"])
+    }
+
+    func testAWrongProtocolLabelIsRefused() async throws {
+        let root = try await call(#"{"jsonrpc":"1.0","id":1,"method":"tools/list"}"#)
+        XCTAssertEqual((root["error"] as? [String: Any])?["code"] as? Int, -32600)
+    }
+
+    func testToolResultsComeAsTextAndAsStructure() async throws {
+        let root = try await call(#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"reminders_create","arguments":{}}}"#)
+        let result = try XCTUnwrap(root["result"] as? [String: Any])
+        let text = try XCTUnwrap(((result["content"] as? [[String: Any]])?.first)?["text"] as? String)
+        let parsed = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(text.utf8)) as? NSDictionary)
+        XCTAssertEqual(parsed, result["structuredContent"] as? NSDictionary)
     }
 
     func testToolCallResultCarriesResultType() async throws {

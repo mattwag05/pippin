@@ -34,7 +34,7 @@ enum HeaderAnomalies {
         if let replyTo = lower["reply-to"],
            let replyDomain = emailDomain(in: replyTo),
            let fromDomain = emailDomain(in: from),
-           replyDomain != fromDomain {
+           DomainNames.registrable(replyDomain) != DomainNames.registrable(fromDomain) {
             warnings.append(
                 "Reply-To is on a different domain than the sender (reply-to: \(replyDomain), from: \(fromDomain)) — replies will not go back to the apparent sender"
             )

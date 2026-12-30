@@ -4,7 +4,7 @@
   "description" : "List calendar events in a date range. Defaults to today.",
   "properties" : {
     "calendar" : {
-      "description" : "Calendar ID to filter by.",
+      "description" : "Calendar ID or exact name to filter by.",
       "type" : "string"
     },
     "calendarName" : {

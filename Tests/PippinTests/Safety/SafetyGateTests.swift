@@ -20,6 +20,9 @@ final class SafetyGateTests: XCTestCase {
         "to": .array([.string("a@example.com")]), "subject": .string("Lunch"), "body": .string(SafetyGateTests.secretBody),
     ])
 
+    /// `messages_send` only drafts under MCP, so its default rule is still `confirm`.
+    private let draft: JSONValue = .object(["to": .string("+15550100"), "body": .string(SafetyGateTests.secretBody)])
+
     private func token(_ result: Result<(text: String, isError: Bool), Error>) throws -> String {
         guard case let .confirmationRequired(_, token, _, _, _)? = result.safetyError else {
             XCTFail("expected confirmation_required, got \(result)")
@@ -60,8 +63,6 @@ final class SafetyGateTests: XCTestCase {
             }
         }
         XCTAssertEqual(runner.calls, [])
-        // Reads still work: only an explicit deny stops one.
-        XCTAssertNoThrow(try gate.checkRead(safetyTool("mail_list"), tools: MCPToolRegistry.tools))
     }
 
     func testDenyAppliesToReads() throws {
@@ -74,15 +75,16 @@ final class SafetyGateTests: XCTestCase {
 
     // MARK: - Confirm tokens
 
-    func testFirstCallPreviewsAndReturnsATokenSecondCallActs() async {
+    func testFirstCallPreviewsAndReturnsATokenSecondCallActs() async throws {
+        try sandbox.writePolicy(#"{"rules": {"mail_mark": "confirm"}}"#)
+        let mark: JSONValue = .object(["messageId": .string("a||b||1"), "read": .bool(true)])
         let runner = FakeRunner()
         let gate = sandbox.gate()
-        let first = await gate.attempt("mail_send", send, runner: runner)
+        let first = await gate.attempt("mail_mark", mark, runner: runner)
         XCTAssertEqual(first.code, "confirmation_required")
         guard case let .confirmationRequired(tool, token, summary, expiresAt, preview)? = first.safetyError else { return XCTFail("no token") }
-        XCTAssertEqual(tool, "mail_send")
-        XCTAssertTrue(summary.contains("mail_send") && summary.contains("a@example.com") && summary.contains("Lunch"), summary)
-        XCTAssertFalse(summary.contains(Self.secretBody))
+        XCTAssertEqual(tool, "mail_mark")
+        XCTAssertTrue(summary.contains("mail_mark") && summary.contains("a||b||1"), summary)
         XCTAssertEqual(expiresAt, ISO8601DateFormatter().string(from: sandbox.clock.now.addingTimeInterval(300)))
         XCTAssertNotNil(preview, "the tool's own dry run is the preview")
         // Only the tool's own preview ran.
@@ -90,20 +92,19 @@ final class SafetyGateTests: XCTestCase {
         XCTAssertTrue(runner.calls[0].contains("--dry-run"))
         XCTAssertEqual(runner.actingCalls, [])
 
-        let second = await gate.attempt("mail_send", with(send, ["confirmToken": .string(token)]), runner: runner)
+        let second = await gate.attempt("mail_mark", with(mark, ["confirmToken": .string(token)]), runner: runner)
         XCTAssertNil(second.code)
         XCTAssertEqual(runner.actingCalls.count, 1)
-        XCTAssertTrue(runner.actingCalls[0].contains("--confirm"))
         XCTAssertFalse(runner.actingCalls[0].contains { $0.contains("confirmToken") || $0.contains(token) })
     }
 
     func testTokenIsSingleUse() async throws {
         let runner = FakeRunner()
         let gate = sandbox.gate()
-        let args = try await with(send, ["confirmToken": .string(token(gate.attempt("mail_send", send, runner: runner)))])
-        let first = await gate.attempt("mail_send", args, runner: runner)
+        let args = try await with(draft, ["confirmToken": .string(token(gate.attempt("messages_send", draft, runner: runner)))])
+        let first = await gate.attempt("messages_send", args, runner: runner)
         XCTAssertNil(first.code)
-        let again = await gate.attempt("mail_send", args, runner: runner)
+        let again = await gate.attempt("messages_send", args, runner: runner)
         XCTAssertEqual(again.code, "confirm_token_reused")
         XCTAssertEqual(runner.actingCalls.count, 1)
     }
@@ -111,35 +112,36 @@ final class SafetyGateTests: XCTestCase {
     func testTokenExpiresAfterFiveMinutes() async throws {
         let runner = FakeRunner()
         let gate = sandbox.gate()
-        let token = try await token(gate.attempt("mail_send", send, runner: runner))
+        let token = try await token(gate.attempt("messages_send", draft, runner: runner))
         sandbox.clock.advance(301)
-        let result = await gate.attempt("mail_send", with(send, ["confirmToken": .string(token)]), runner: runner)
+        let result = await gate.attempt("messages_send", with(draft, ["confirmToken": .string(token)]), runner: runner)
         XCTAssertEqual(result.code, "confirm_token_expired")
         XCTAssertEqual(runner.actingCalls, [])
     }
 
     func testTokenIsBoundToToolAndArguments() async throws {
+        try sandbox.writePolicy(#"{"rules": {"mail_mark": "confirm"}}"#)
         let runner = FakeRunner()
         let gate = sandbox.gate()
-        let token = try await token(gate.attempt("mail_send", send, runner: runner))
-        let changed = with(send, ["to": .array([.string("someone-else@example.com")]), "confirmToken": .string(token)])
-        let other = await gate.attempt("mail_send", changed, runner: runner)
+        let token = try await token(gate.attempt("messages_send", draft, runner: runner))
+        let changed = with(draft, ["to": .string("+15550199"), "confirmToken": .string(token)])
+        let other = await gate.attempt("messages_send", changed, runner: runner)
         XCTAssertEqual(other.code, "confirm_token_mismatch")
-        let otherTool = await gate.attempt("notes_delete", .object(["id": .string("x"), "confirmToken": .string(token)]), runner: runner)
+        let otherTool = await gate.attempt("mail_mark", .object(["messageId": .string("a||b||1"), "read": .bool(true), "confirmToken": .string(token)]), runner: runner)
         XCTAssertEqual(otherTool.code, "confirm_token_mismatch")
         XCTAssertEqual(runner.actingCalls, [])
         // The mismatch did not spend the token: the right arguments still work.
-        let right = await gate.attempt("mail_send", with(send, ["confirmToken": .string(token), "confirm": .bool(true)]), runner: runner)
+        let right = await gate.attempt("messages_send", with(draft, ["confirmToken": .string(token)]), runner: runner)
         XCTAssertNil(right.code)
     }
 
     func testUnknownTokenAndRestartedServerAreRefused() async throws {
         let runner = FakeRunner()
-        let made = await sandbox.gate().attempt("mail_send", with(send, ["confirmToken": .string("not-a-token")]), runner: runner)
+        let made = await sandbox.gate().attempt("messages_send", with(draft, ["confirmToken": .string("not-a-token")]), runner: runner)
         XCTAssertEqual(made.code, "confirm_token_invalid")
-        let token = try await token(sandbox.gate().attempt("mail_send", send, runner: runner))
+        let token = try await token(sandbox.gate().attempt("messages_send", draft, runner: runner))
         // A new gate is a restarted server: it has no tokens.
-        let restarted = await sandbox.gate().attempt("mail_send", with(send, ["confirmToken": .string(token)]), runner: runner)
+        let restarted = await sandbox.gate().attempt("messages_send", with(draft, ["confirmToken": .string(token)]), runner: runner)
         XCTAssertEqual(restarted.code, "confirm_token_invalid")
         XCTAssertEqual(runner.actingCalls, [])
         XCTAssertFalse(FileManager.default.subpaths(atPath: sandbox.root)?.contains { path in
@@ -147,17 +149,13 @@ final class SafetyGateTests: XCTestCase {
         } ?? false, "a token must never be written to disk")
     }
 
-    func testDeleteNeedsATokenAndHasNoPreview() async {
+    func testDeleteNeedsTheOwnerAndPassesForce() async {
         let runner = FakeRunner()
-        let gate = sandbox.gate()
-        let args: JSONValue = .object(["id": .string("x-coredata://note/1"), "confirm": .bool(true)])
-        let first = await gate.attempt("notes_delete", args, runner: runner)
-        guard case let .confirmationRequired(_, token, _, _, preview)? = first.safetyError else { return XCTFail("no token") }
-        XCTAssertNil(preview)
-        XCTAssertEqual(runner.calls, [])
-        // The token stands in for `confirm: true`.
-        let second = await gate.attempt("notes_delete", .object(["id": .string("x-coredata://note/1"), "confirmToken": .string(token)]), runner: runner)
-        XCTAssertNil(second.code)
+        let owner = FakeOwner(.approved)
+        // No `confirm` needed from the caller: the owner's yes is the confirmation.
+        let result = await sandbox.gate(owner: owner).attempt("notes_delete", .object(["id": .string("x-coredata://note/1")]), runner: runner)
+        XCTAssertNil(result.code)
+        XCTAssertEqual(owner.requests.map(\.action), ["delete a note"])
         XCTAssertEqual(runner.actingCalls.count, 1)
         XCTAssertTrue(runner.actingCalls[0].contains("--force"))
     }
@@ -215,15 +213,14 @@ final class SafetyGateTests: XCTestCase {
         XCTAssertEqual(mode, 0o600)
     }
 
-    func testDefaultSendLimitIsTenPerHour() async throws {
-        try sandbox.writePolicy(#"{"rules": {"mail_send": "allow"}}"#)
+    func testDefaultSendLimitIsTenPerHour() async {
         let runner = FakeRunner()
         let args = with(send, ["confirm": .bool(true)])
         for _ in 0 ..< 10 {
-            let ok = await sandbox.gate().attempt("mail_send", args, runner: runner)
+            let ok = await sandbox.gate(owner: FakeOwner(.approved)).attempt("mail_send", args, runner: runner)
             XCTAssertNil(ok.code)
         }
-        let eleventh = await sandbox.gate().attempt("mail_send", args, runner: runner)
+        let eleventh = await sandbox.gate(owner: FakeOwner(.approved)).attempt("mail_send", args, runner: runner)
         XCTAssertEqual(eleventh.code, "rate_limited")
         XCTAssertEqual(runner.actingCalls.count, 10)
     }
@@ -261,8 +258,8 @@ final class SafetyGateTests: XCTestCase {
     func testBodiesAndSecretsNeverReachTheLog() async throws {
         let apiKey = "sk-live-9f8e7d6c5b4a" // fake fixture. pragma: allowlist secret
         let runner = FakeRunner()
-        let gate = sandbox.gate()
-        let sent = try await gate.attempt("mail_send", with(send, ["confirmToken": .string(token(gate.attempt("mail_send", send, runner: runner)))]), runner: runner)
+        let gate = sandbox.gate(owner: FakeOwner(.approved))
+        let sent = await gate.attempt("mail_send", send, runner: runner)
         XCTAssertNil(sent.code)
         _ = await gate.attempt("notes_edit", .object(["id": .string("n1"), "body": .string(Self.secretBody)]), runner: runner)
         _ = await gate.attempt("calendar_edit", .object(["id": .string("e1"), "notes": .string(Self.secretBody)]), runner: runner)
@@ -292,8 +289,8 @@ final class SafetyGateTests: XCTestCase {
         let gate = sandbox.gate()
         _ = await gate.attempt("mail_move", .object(["messageId": .string("a||b||1"), "to": .string("X")]), runner: runner)
         _ = await gate.attempt("mail_mark", .object(["messageId": .string("a||b||1"), "read": .bool(true)]), runner: runner)
-        _ = await gate.attempt("mail_send", send, runner: runner)
-        _ = await gate.attempt("mail_send", with(send, ["confirmToken": .string("bogus")]), runner: runner)
+        _ = await gate.attempt("messages_send", draft, runner: runner)
+        _ = await gate.attempt("messages_send", with(draft, ["confirmToken": .string("bogus")]), runner: runner)
         _ = await gate.attempt("reminders_complete", .object(["id": .string("ABCDEFGH")]), runner: runner)
         _ = await gate.attempt("mail_mark", .object(["read": .bool(true)]), runner: runner)
         let entries = ActionLog(path: sandbox.logPath).entries().reversed()

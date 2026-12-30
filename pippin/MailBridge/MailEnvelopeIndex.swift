@@ -465,6 +465,12 @@ final class MailEnvelopeIndex: Sendable {
         ["drafts", "draft"],
     ]
 
+    /// Every name the mailbox called `name` may go by, lowercased.
+    static func mailboxNames(for name: String) -> Set<String> {
+        let lowered = name.lowercased()
+        return aliasGroups.first { $0.contains(lowered) } ?? [lowered]
+    }
+
     /// `scheme://ACCOUNT-UUID/percent-encoded/path` → (uuid, decoded leaf).
     /// Manual parse — Foundation URL normalizes hosts in ways we don't want.
     static func parseMailboxURL(_ url: String) -> (uuid: String, leaf: String)? {
@@ -497,10 +503,8 @@ final class MailEnvelopeIndex: Sendable {
             }
         }
 
-        let aliasSet: Set<String>? = mailboxName.map { name in
-            let lc = name.lowercased()
-            return Self.aliasGroups.first { $0.contains(lc) } ?? [lc]
-        }
+        let aliasSet = mailboxName.map(Self.mailboxNames(for:))
+        let scope = AgentScope.current()
 
         let rows = try dbQueue.read { db in
             try Row.fetchAll(db, sql: "SELECT ROWID, url, source FROM mailboxes")
@@ -513,6 +517,7 @@ final class MailEnvelopeIndex: Sendable {
                   let accountName = targetUUIDs[uuid.lowercased()]
             else { continue }
             if let aliasSet, !aliasSet.contains(leaf.lowercased()) { continue }
+            if let scope, !scope.allowsMail(account: accountName, mailbox: leaf) { continue }
             refs.append(MailboxRef(
                 rowid: rowid, accountName: accountName, leaf: leaf, source: row["source"] as Int64?
             ))
@@ -560,11 +565,13 @@ final class MailEnvelopeIndex: Sendable {
         let rows = try dbQueue.read { db in
             try Row.fetchAll(db, sql: "SELECT url FROM mailboxes")
         }
+        let scope = AgentScope.current()
         for row in rows {
             guard let url = row["url"] as String?,
                   !url.hasPrefix("local://"),
-                  let (uuid, _) = Self.parseMailboxURL(url),
-                  let name = uuidToName[uuid.lowercased()]
+                  let (uuid, leaf) = Self.parseMailboxURL(url),
+                  let name = uuidToName[uuid.lowercased()],
+                  scope?.allowsMail(account: name, mailbox: leaf) ?? true
             else { continue }
             counts[name, default: 0] += 1
         }
@@ -615,11 +622,13 @@ final class MailEnvelopeIndex: Sendable {
             """)
         }
         var result: [Mailbox] = []
+        let scope = AgentScope.current()
         for row in rows {
             guard let url = row["url"] as String?,
                   !url.hasPrefix("local://"),
                   let (uuid, leaf) = Self.parseMailboxURL(url),
-                  let accountName = uuidToName[uuid.lowercased()]
+                  let accountName = uuidToName[uuid.lowercased()],
+                  scope?.allowsMail(account: accountName, mailbox: leaf) ?? true
             else { continue }
             result.append(Mailbox(
                 name: leaf,
@@ -1013,9 +1022,16 @@ final class MailEnvelopeIndex: Sendable {
         candidateCap: Int = MailEnvelopeIndex.candidateCap
     ) throws -> Scan {
         var refs: [MailboxRef] = []
+        let limited = AgentScope.current()?.mail != nil
         for name in mailboxes {
-            refs += try resolveMailboxes(accountFilter: account, mailboxName: name)
+            do {
+                refs += try resolveMailboxes(accountFilter: account, mailboxName: name)
+            } catch MailEnvelopeIndexError.mailboxUnresolved where limited {
+                // Outside the agent's limits; the others may still answer.
+                continue
+            }
         }
+        guard !refs.isEmpty else { throw MailEnvelopeIndexError.mailboxUnresolved(mailboxes.joined(separator: ", ")) }
         let targets = MailboxTargets(refs)
         var sql = Self.baseSelect(targets) + " WHERE m.deleted = 0 AND \(targets.membershipSQL)"
         if let since {

@@ -307,6 +307,17 @@ enum Undo {
         }
     }
 
+    /// What undoing action `id` would run, for the gate to judge: an undo of a
+    /// change that needed the owner's yes needs it again.
+    static func planned(id: String, stateDir: String, caller: String?) -> (tool: String, inverse: [String], lookup: [String]?)? {
+        guard let entry = ActionLog(path: stateDir + "/actions.jsonl").entries().first(where: { $0.id == id }),
+              CallerIdentity.canSee(entry.caller, caller: caller),
+              let data = FileManager.default.contents(atPath: sidecarPath(id: id, stateDir: stateDir)),
+              let sidecar = try? JSONDecoder().decode(UndoSidecar.self, from: data)
+        else { return nil }
+        return (entry.tool, sidecar.inverse, sidecar.verify?.argv)
+    }
+
     /// What `pippin undo` answers with.
     struct Outcome: Encodable {
         let undone: String
@@ -317,9 +328,14 @@ enum Undo {
     /// Reverse logged action `id`: check it is undoable and not yet undone,
     /// check the target still looks the way the action left it, run the
     /// inverse, and mark the action undone in the log.
-    static func perform(id: String, stateDir: String = SafetyPaths.stateDir(), run: ArgvRunner) async throws -> Outcome {
+    static func perform(
+        id: String, stateDir: String = SafetyPaths.stateDir(), policyPath: String = SafetyPaths.policyPath(),
+        caller: String? = CallerIdentity.currentId(), run: ArgvRunner
+    ) async throws -> Outcome {
         let log = ActionLog(path: stateDir + "/actions.jsonl")
-        guard let entry = log.entries().first(where: { $0.id == id }) else { throw SafetyError.actionNotFound(id) }
+        // Another caller's action reads as unknown.
+        guard let entry = log.entries().first(where: { $0.id == id }), CallerIdentity.canSee(entry.caller, caller: caller)
+        else { throw SafetyError.actionNotFound(id) }
         guard !entry.undone else { throw SafetyError.alreadyUndone(id) }
         guard entry.undo.supported else {
             throw SafetyError.undoNotSupported(id: id, reason: entry.undo.reason ?? "no undo record")
@@ -327,6 +343,13 @@ enum Undo {
         guard let data = FileManager.default.contents(atPath: sidecarPath(id: id, stateDir: stateDir)),
               let sidecar = try? JSONDecoder().decode(UndoSidecar.self, from: data)
         else { throw SafetyError.undoNotSupported(id: id, reason: "its undo record is missing or unreadable") }
+
+        // Undoing runs the same kind of change, so a tool the owner has since
+        // turned off stays off for agents. The owner's own terminal is exempt.
+        if caller != nil, let tool = MCPToolRegistry.tools.first(where: { $0.name == entry.tool }) {
+            let (rule, source) = try SafetyPolicy.load(path: policyPath, tools: MCPToolRegistry.tools).rule(for: tool)
+            if rule == .deny { throw SafetyError.policyDenied(tool: tool.name, source: source) }
+        }
 
         if let verify = sidecar.verify {
             guard let current = try await Self.data(of: run(verify.argv)),

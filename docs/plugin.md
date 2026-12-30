@@ -2,7 +2,7 @@
 
 The `plugin/` folder packages Pippin for AI agent harnesses: one skill (`pippin-cli`) plus an MCP server entry that starts `pippin mcp-server`. It does not contain the binary. Install Pippin first (`brew install mattwag05/tap/pippin`, macOS 15+, Apple Silicon).
 
-Pippin is macOS-only and local-only, so the plugin only works in harnesses that run on your Mac and can start a local stdio server. Cloud surfaces (ChatGPT chat, cloud Cowork, Gemini Minis) cannot, except through `pippin remote setup` and a custom connector, which is opt-in and documented in [remote-access.md](remote-access.md).
+Pippin is macOS-only and local-only, so the plugin only works in harnesses that run on your Mac and can start a local stdio server. Cloud surfaces (ChatGPT chat, cloud Cowork, Gemini Minis) cannot reach Pippin at all. An agent on another machine in your own tailnet can use the HTTP endpoint instead, which is opt-in and documented in [remote-access.md](remote-access.md).
 
 In a Linux cloud session the launcher answers the client with "Pippin only runs on macOS", and the server shows as failed with that reason. If Claude Code reports `Executable not found in $PATH: "stdio"` instead, the session has a plugin copy from before 2.0.0, whose command was plain `pippin`. Claude Code prints the transport name where the missing command belongs. Update that copy.
 
@@ -80,4 +80,4 @@ The plugin versions with Pippin. `pippin/Version.swift` is the source of truth, 
 
 ## Hermes notes
 
-Hermes treats a folder with `plugin.json`, `skills/` and `mcp.json` as a portable Agent Plugin: installed disabled, enabled by an explicit step, with the skill read-only and namespaced `pippin:pippin-cli`. Enabling a package grants it full trust; `mcp.json` can mark a server `untrusted` through Hermes-specific settings if you want per-call approval, which this plugin does not set because Pippin has its own confirm-token gate. The skill declares `platforms: [macos]`, so Hermes hides it on other systems. Listing in the Hermes Plugin Catalog needs a public repo at a pinned 40-character commit, passes `hermes plugins validate`, and a maintainer review; do not open that PR until a release contains `plugin/`.
+Hermes treats a folder with `plugin.json`, `skills/` and `mcp.json` as a portable Agent Plugin: installed disabled, enabled by an explicit step, with the skill read-only and namespaced `pippin:pippin-cli`. Enabling a package grants it full trust; `mcp.json` can mark a server `untrusted` through Hermes-specific settings if you want per-call approval, which this plugin does not set because Pippin has its own gate: the owner's approval dialog and confirm tokens. The skill declares `platforms: [macos]`, so Hermes hides it on other systems. Listing in the Hermes Plugin Catalog needs a public repo at a pinned 40-character commit, passes `hermes plugins validate`, and a maintainer review; do not open that PR until a release contains `plugin/`.

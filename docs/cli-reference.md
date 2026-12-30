@@ -84,6 +84,9 @@ Not listed here: `audio` and `browser` (registered only with `PIPPIN_EXPERIMENTA
 | `pippin messages exclude list` | Show the current exclude list. |
 | `pippin messages exclude add` | Add a thread GUID to the exclude list. |
 | `pippin messages exclude remove` | Remove a thread GUID from the exclude list. |
+| `pippin messages visible list` | Show the conversations agents on this Mac may read. |
+| `pippin messages visible add` | Let agents on this Mac read a conversation. |
+| `pippin messages visible remove` | Stop agents on this Mac from reading a conversation. |
 | `pippin actions extract` | Scan recent Sent mail and recently-modified Notes for commitments you made and emit draft reminders. |
 | `pippin digest` | Aggregated daily digest: unread mail, today's calendar, due reminders, and recent notes. |
 | `pippin doctor` | Check system requirements and permissions. |
@@ -94,12 +97,13 @@ Not listed here: `audio` and `browser` (registered only with `PIPPIN_EXPERIMENTA
 | `pippin agent-info` | Describe Pippin's agent contract: version, formats, exit codes, tool count. |
 | `pippin shell` | Start an interactive REPL session. |
 | `pippin mcp-server` | Run Pippin as an MCP server over stdio. |
-| `pippin remote setup` | Start the HTTPS MCP server for cloud clients and print its URL. |
+| `pippin remote setup` | Start the HTTPS MCP server for your own network and print its URL. |
 | `pippin remote status` | Show the remote URL, whether the server runs, and how many clients are connected. |
 | `pippin remote list` | List remote clients you approved. |
 | `pippin remote revoke` | Disconnect a remote client; it must sign in and be approved again. |
-| `pippin remote disable` | Stop the server, turn off Funnel or Serve if setup turned it on, and disconnect every client and agent. |
+| `pippin remote disable` | Stop the server, stop publishing it, and disconnect every client and agent. |
 | `pippin remote agent add` | Issue a token for a new agent. |
+| `pippin remote agent limit` | Change what an agent may reach, keeping its token. Applies from its next request. |
 | `pippin remote agent list` | List agents with tokens, their grants and expiry dates. |
 | `pippin remote agent rotate` | Replace an agent's token. The old one stops working at once. |
 | `pippin remote agent revoke` | Remove an agent's token. Its next request is refused. |
@@ -114,7 +118,7 @@ Not listed here: `audio` and `browser` (registered only with `PIPPIN_EXPERIMENTA
 | `pippin job logs` | Print a job's stdout/stderr; --stream to tail until terminal. |
 | `pippin job gc` | Prune terminal jobs older than --older-than (default: 7d). |
 | `pippin do` | Plan and execute Pippin tool calls for a natural-language intent. |
-| `pippin policy show` | Show the effective rule (allow, deny, confirm) and rate limit for every MCP tool. Read-only. |
+| `pippin policy show` | Show the effective rule (allow, confirm, approve, deny) and rate limit for every MCP tool. Read-only. |
 | `pippin log` | List actions the MCP server ran or refused, newest first. |
 | `pippin undo` | Reverse a logged action by its id (from `pippin log`), where it can be reversed. |
 | `pippin templates list` | List all available templates. |

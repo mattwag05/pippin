@@ -14,6 +14,8 @@ struct AgentToken: Codable, Equatable {
     var apps: [String]?
     /// Write tools this agent may call, by exact tool name. Empty means read-only.
     var writeTools: [String]
+    /// Accounts, calendars, lists, chats and read tools it is held to.
+    var scope: AgentScope?
 }
 
 /// What one agent may do, as the server applies it to a request.
@@ -21,6 +23,7 @@ struct AgentAccess: Sendable, Equatable {
     let name: String
     let apps: Set<String>?
     let writeTools: Set<String>
+    var scope = AgentScope()
 }
 
 /// What `pippin remote agent list` shows: never a hash.
@@ -32,9 +35,11 @@ struct AgentTokenSummary: Encodable, Equatable {
     let lastUsedAt: Date?
     let apps: [String]?
     let writeTools: [String]
+    /// Absent keys inside are not limited, except `chats`: absent means none.
+    let limits: AgentScope?
 
     enum CodingKeys: String, CodingKey {
-        case name, apps
+        case name, apps, limits
         case createdAt = "created_at"
         case rotatedAt = "rotated_at"
         case expiresAt = "expires_at"
@@ -56,6 +61,7 @@ enum AgentTokenError: LocalizedError, Equatable {
     case notFound(String)
     case forbiddenWriteTool(String)
     case unknownTool(String)
+    case unknownReadTool(String)
     case unknownApp(String)
 
     var errorDescription: String? {
@@ -70,6 +76,8 @@ enum AgentTokenError: LocalizedError, Equatable {
             "\(tool) can run other commands, so it cannot be granted to an agent by name."
         case let .unknownTool(tool):
             "\(tool) is not a write tool. See `pippin mcp-server --list-tools`."
+        case let .unknownReadTool(tool):
+            "\(tool) is not a read tool. See `pippin mcp-server --list-tools`."
         case let .unknownApp(app):
             "Unknown tool group '\(app)'."
         }
@@ -102,7 +110,12 @@ final class AgentTokenStore: @unchecked Sendable {
 
     /// Checks a requested grant against the tool registry: only real write tools,
     /// never one that runs other commands, and only known groups.
-    static func checkGrant(apps: [String]?, writeTools: [String], tools: [MCPTool] = MCPToolRegistry.tools) throws {
+    static func checkGrant(
+        apps: [String]?, writeTools: [String], readTools: [String]? = nil, tools: [MCPTool] = MCPToolRegistry.tools
+    ) throws {
+        for name in readTools ?? [] where tools.first(where: { $0.name == name })?.effect != .readOnly {
+            throw AgentTokenError.unknownReadTool(name)
+        }
         let groups = Set(tools.map(MCPDispatcher.app(of:)))
         for app in apps ?? [] where !groups.contains(app) {
             throw AgentTokenError.unknownApp(app)
@@ -120,13 +133,13 @@ final class AgentTokenStore: @unchecked Sendable {
     func summaries() -> [AgentTokenSummary] {
         ((try? locked { agents, _ in agents }) ?? []).map {
             AgentTokenSummary(name: $0.name, createdAt: $0.createdAt, rotatedAt: $0.rotatedAt, expiresAt: $0.expiresAt,
-                              lastUsedAt: $0.lastUsedAt, apps: $0.apps, writeTools: $0.writeTools)
+                              lastUsedAt: $0.lastUsedAt, apps: $0.apps, writeTools: $0.writeTools, limits: $0.scope)
         }
     }
 
     /// Issues a token for a new agent and returns it. It is shown only this once.
-    func add(name: String, apps: [String]?, writeTools: [String], lifetimeDays: Int = AgentTokenStore.defaultLifetimeDays,
-             now: Date = Date()) throws -> String {
+    func add(name: String, apps: [String]?, writeTools: [String], scope: AgentScope? = nil,
+             lifetimeDays: Int = AgentTokenStore.defaultLifetimeDays, now: Date = Date()) throws -> String {
         guard Self.validName(name) else { throw AgentTokenError.badName(name) }
         let token = RemoteGrantStore.newToken(prefix: Self.tokenPrefix)
         try locked { agents, dirty in
@@ -134,7 +147,7 @@ final class AgentTokenStore: @unchecked Sendable {
             agents.append(AgentToken(
                 name: name, tokenHash: RemoteGrantStore.hash(token), createdAt: now, rotatedAt: nil,
                 expiresAt: now + TimeInterval(lifetimeDays) * 86400, lastUsedAt: nil,
-                apps: apps?.sorted(), writeTools: writeTools.sorted()
+                apps: apps?.sorted(), writeTools: writeTools.sorted(), scope: scope
             ))
             dirty = true
         }
@@ -152,6 +165,15 @@ final class AgentTokenStore: @unchecked Sendable {
             dirty = true
         }
         return token
+    }
+
+    /// Changes what an agent may reach, keeping its token. Applies from its next request.
+    func limit(name: String, _ change: (inout AgentToken) throws -> Void) throws {
+        try locked { agents, dirty in
+            guard let index = agents.firstIndex(where: { $0.name == name }) else { throw AgentTokenError.notFound(name) }
+            try change(&agents[index])
+            dirty = true
+        }
     }
 
     /// Revoke one agent by name, or every agent when `name` is nil. Returns how many went.
@@ -177,7 +199,11 @@ final class AgentTokenStore: @unchecked Sendable {
                 agents[index].lastUsedAt = now
                 dirty = true
             }
-            return .success(AgentAccess(name: agent.name, apps: agent.apps.map { Set($0) }, writeTools: Set(agent.writeTools)))
+            var scope = agent.scope ?? AgentScope()
+            scope.apps = agent.apps
+            return .success(AgentAccess(
+                name: agent.name, apps: agent.apps.map { Set($0) }, writeTools: Set(agent.writeTools), scope: scope
+            ))
         }
         return outcome ?? .failure(.unknown)
     }

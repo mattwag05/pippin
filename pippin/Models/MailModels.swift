@@ -235,6 +235,17 @@ public extension MailMessage {
         )
     }
 
+    /// Return a copy with another body and HTML body.
+    func withBodies(_ body: String?, html: String?) -> MailMessage {
+        MailMessage(
+            id: id, account: account, mailbox: mailbox, subject: subject,
+            from: from, to: to, date: date, receivedAt: receivedAt, read: read, body: body,
+            size: size, hasAttachment: hasAttachment, bodyPreview: bodyPreview,
+            htmlBody: html, headers: headers, attachments: attachments,
+            fromContact: fromContact, headerAnomalies: headerAnomalies, messageIdHeader: messageIdHeader
+        )
+    }
+
     /// Return a copy with `fromContact` set — used by the command layer to tie the
     /// sender to an Apple Contacts name after the (JXA) bridge fetch returns.
     func withFromContact(_ contact: String?) -> MailMessage {
@@ -292,6 +303,8 @@ public struct Attachment: Codable, Sendable {
     public let size: Int
     public let savedPath: String? // nil unless --save-dir was used and the save worked
     public let saveError: String? // why a requested save did not happen; omitted otherwise
+    /// Pippin's own note on a risky file name or type; omitted when there is none.
+    public let warning: String?
 
     public init(name: String, mimeType: String, size: Int, savedPath: String? = nil, saveError: String? = nil) {
         self.name = name
@@ -299,6 +312,20 @@ public struct Attachment: Codable, Sendable {
         self.size = size
         self.savedPath = savedPath
         self.saveError = saveError
+        warning = AgentFileAccess.warning(forName: name)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name, mimeType, size, savedPath, saveError, warning
+    }
+
+    public init(from decoder: Decoder) throws {
+        let row = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(
+            name: row.decode(String.self, forKey: .name), mimeType: row.decode(String.self, forKey: .mimeType),
+            size: row.decode(Int.self, forKey: .size), savedPath: row.decodeIfPresent(String.self, forKey: .savedPath),
+            saveError: row.decodeIfPresent(String.self, forKey: .saveError)
+        )
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -308,6 +335,7 @@ public struct Attachment: Codable, Sendable {
         try container.encode(size, forKey: .size)
         try container.encodeIfPresent(savedPath, forKey: .savedPath)
         try container.encodeIfPresent(saveError, forKey: .saveError)
+        try container.encodeIfPresent(warning, forKey: .warning)
     }
 }
 

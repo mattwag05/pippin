@@ -122,6 +122,7 @@ enum ContractProbe {
             return (shaped(fixed.0), shaped(fixed.1))
         }
         if let cases = schema["enum"]?.arrayValue, let first = cases.first { return (first, cases.last ?? first) }
+        if let cases = schema["items"]?["enum"]?.arrayValue, let first = cases.first { return (.array([first]), .array([cases.last ?? first])) }
         switch schema["type"]?.stringValue {
         case "integer": return (.int(3), .int(4))
         case "number": return (.double(0.5), .double(0.25))

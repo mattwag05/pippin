@@ -98,8 +98,9 @@ The under-MCP script budget is 55s measured from each `ScriptRunner.run` call. I
 
 ## Remote HTTP transport (`mcp-server --http`, `pippin remote`)
 
-- Tailscale Funnel publishes a whole port, not a path. If `tailscale serve` already maps 443 to another service, turning Funnel on publishes that service too, so `pippin remote setup` refuses. Claude connectors only connect on 443, so the fix is moving the other service or using another tunnel with `--public-url`.
-- Approval must not be "compare and click". A stranger can add your public URL as a connector in their own Claude account, and the Mac dialog then shows a genuine "Claude (claude.ai)". The browser shows the code and the Mac asks for it, so only the person at that browser can finish.
+- Tailscale Serve publishes a whole port, not a path. `pippin remote setup` asks Tailscale to serve the chosen private port (8448 by default) and refuses when that port is busy, already forwarded, or published with Funnel. It also tears down a Funnel left by a server before 3.0. A port that is already served to another service fails closed with `serve_port_busy`, not by sharing.
+- A sign-in dialog must not be "compare and click". Anyone who guesses the URL can start a sign-in, and the Mac dialog then shows a genuine client name. The browser shows the code and the Mac asks for it, so only the person at that browser can finish. A `--client-hosts` entry (default `claude.ai` and `claude.com`) must match the client id's host, and the remote handler answers 403 to anything else.
+- Requests that came through a Funnel are refused with 403, and a `Host` that is not the public origin is refused with 421. `RemoteSetupTests.testServeSetupRefusesAPortInUseOrPublic` and `testServeSetupPublishesOnlyTheChosenPrivatePort` cover the serve side; `RemoteHandlerTests` covers the request side.
 - Claude follows MCP auth specs up to 2025-11-25 and still sends `initialize`; keep the handshake path working when changing the stateless one.
 - Claude refreshes tokens both on a 401 and up to five minutes early, so two refreshes can race with one token. Refresh reuse revokes the grant only outside a 30-second window for the most recently spent token.
 - The LaunchAgent must hold the invoked path (`stablePippinPath`), not the realpath: a Homebrew realpath is the versioned Cellar path that `brew upgrade` deletes.

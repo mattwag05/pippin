@@ -53,7 +53,7 @@ public enum VoiceMemosError: LocalizedError, Sendable {
         case let .memoNotFound(id):
             return "No recording found with ID: \(id)"
         case let .memoEvicted(id):
-            return "Recording \(id) is iCloud-evicted (not downloaded locally)"
+            return "Recording \(id) is in Voice Memos' Recently Deleted, so its audio cannot be used."
         case let .fileNotFound(path):
             return "Recording file not found: \(path)"
         case let .exportFailed(detail):
@@ -95,7 +95,7 @@ extension VoiceMemosError: RemediableError {
         case .unsupportedSchemaVersion, .fileNotFound, .exportFailed, .deleteFailed: return .none
         case .voiceMemosRunning: return .human("Quit the Voice Memos app, then retry the delete.")
         case .memoNotFound, .ambiguousId: return .call(tool: "memos_list", argv: ["memos", "list"])
-        case .memoEvicted: return .human("In the Voice Memos app, recover this recording from Recently Deleted (or download it from iCloud), then retry.")
+        case .memoEvicted: return .human("In the Voice Memos app, recover this recording from Recently Deleted, then retry.")
         case .memoInTrash: return .human("Recover the recording from Recently Deleted in the Voice Memos app if it should be kept.")
         case .accessDenied:
             return .human(FullDiskAccessGuide.humanAction(integration: "Voice Memos"))

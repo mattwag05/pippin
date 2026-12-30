@@ -32,14 +32,14 @@ struct PolicyReport: Codable {
                 )
             })
         } catch {
-            // Fail closed: with a file that does not parse, every write is refused.
+            // Fail closed: with a file that does not parse, everything but the diagnostics is refused.
             return PolicyReport(
                 path: path, source: "invalid", error: error.localizedDescription,
                 tools: tools.map { tool in
-                    let read = tool.effect == .readOnly
+                    let open = SafetyGate.diagnostics.contains(tool.name)
                     return Row(
-                        tool: tool.name, effect: read ? "read" : "write", rule: read ? "allow" : "deny",
-                        source: read ? "default" : "invalid_policy", limit: nil
+                        tool: tool.name, effect: tool.effect == .readOnly ? "read" : "write", rule: open ? "allow" : "deny",
+                        source: open ? "default" : "invalid_policy", limit: nil
                     )
                 }
             )
@@ -59,7 +59,7 @@ public struct PolicyCommand: AsyncParsableCommand {
     public struct Show: AgentCommand {
         public static let configuration = CommandConfiguration(
             commandName: "show",
-            abstract: "Show the effective rule (allow, deny, confirm) and rate limit for every MCP tool. Read-only."
+            abstract: "Show the effective rule (allow, confirm, approve, deny) and rate limit for every MCP tool. Read-only."
         )
 
         @OptionGroup public var output: OutputOptions
@@ -104,7 +104,8 @@ public struct LogCommand: AgentCommand {
     }
 
     public mutating func execute() async throws -> AgentResult {
-        let entries = ActionLog(path: ActionLog.defaultPath()).entries()
+        let caller = CallerIdentity.currentId()
+        let entries = ActionLog(path: ActionLog.defaultPath()).entries().filter { CallerIdentity.canSee($0.caller, caller: caller) }
         let rows = Self.filter(entries, since: since.flatMap { parseCalendarDate($0) }, tool: tool)
         let hash = Pagination.filterHash(["since": since, "tool": tool])
         let (offset, pageSize) = try Pagination.resolve(pagination, defaultPageSize: limit, filterHash: hash)

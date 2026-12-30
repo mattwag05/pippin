@@ -16,7 +16,7 @@
       "type" : "boolean"
     },
     "calendar" : {
-      "description" : "Calendar ID to create in.",
+      "description" : "Calendar ID or exact name to create in.",
       "type" : "string"
     },
     "confirmToken" : {

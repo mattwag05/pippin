@@ -79,7 +79,7 @@ public struct JobCommand: AsyncParsableCommand {
             // where a fast-exiting inner command terminates before the
             // parent's second write lands, which would otherwise clobber
             // the runner's terminal write with `status:"running"`.
-            let seed = Job(id: id, argv: argv, status: .running, startedAt: Date(), scheduleId: scheduleId)
+            let seed = Job(id: id, argv: argv, status: .running, startedAt: Date(), scheduleId: scheduleId, caller: CallerIdentity.currentId())
             try store.write(seed)
 
             let pippinPath = MCPServerRuntime.resolvePippinPath()
@@ -495,9 +495,12 @@ enum JobLauncher {
     }
 
     /// A job outlives the MCP call that started it, so it must not keep that
-    /// call's clamps (55s script cap, 50s AI budget).
+    /// call's clamps (55s script cap, 50s AI budget). It keeps the caller, and
+    /// with it every limit on what that caller may read, write or send where.
     static func jobEnvironment(from environment: [String: String]) -> [String: String] {
-        environment.filter { $0.key != "PIPPIN_MCP" }
+        var kept = environment.filter { $0.key != "PIPPIN_MCP" }
+        kept[CallerIdentity.environmentKey] = CallerIdentity.currentId(environment)
+        return kept
     }
 
     private static func openAppend(_ path: String) throws -> FileHandle {

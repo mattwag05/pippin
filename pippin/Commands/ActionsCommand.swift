@@ -76,7 +76,7 @@ public struct ActionsCommand: AsyncParsableCommand {
             var items: [ActionExtractor.Item] = []
             var timedOut = false
 
-            if mail {
+            if mail, AgentScope.allowsApp("mail") {
                 // collectMailItems calls MailBridge.listActivity (blocking
                 // osascript subprocess); hop off the cooperative pool.
                 let (mailItems, mailTimedOut) = try await detachBlocking {
@@ -85,7 +85,7 @@ public struct ActionsCommand: AsyncParsableCommand {
                 items.append(contentsOf: mailItems)
                 timedOut = timedOut || mailTimedOut
             }
-            if notes {
+            if notes, AgentScope.allowsApp("notes") {
                 // collectNoteItems calls NotesBridge.listNotes (blocking
                 // osascript subprocess); hop off the cooperative pool.
                 let (noteItems, notesTimedOut) = try await detachBlocking {

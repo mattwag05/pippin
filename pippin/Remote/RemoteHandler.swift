@@ -54,6 +54,44 @@ struct ApprovalPrompt: Sendable, Equatable {
     let allowsWrites: Bool
 }
 
+/// How much one caller may ask for. Counted in memory: a restart starts afresh.
+struct CallerThrottle {
+    static let limit = SafetyPolicy.Limit(max: 240, perSeconds: 60)
+    static let atOnce = 16
+
+    private var starts: [String: [Date]] = [:]
+    private var running: [String: Int] = [:]
+
+    /// Why this request must wait, or nil after counting it in.
+    mutating func begin(_ caller: String, tool: String?, now: Date) -> SafetyError? {
+        let cutoff = now - TimeInterval(Self.limit.perSeconds)
+        let recent = (starts[caller] ?? []).filter { $0 > cutoff }
+        starts[caller] = recent
+        guard recent.count < Self.limit.max else {
+            let wait = recent[recent.count - Self.limit.max].timeIntervalSince(cutoff)
+            return .rateLimited(tool: "This caller", limit: Self.limit, retryAfter: max(1, Int(wait.rounded(.up))))
+        }
+        if tool != nil {
+            guard running[caller, default: 0] < Self.atOnce else { return .tooManyAtOnce(limit: Self.atOnce) }
+            running[caller, default: 0] += 1
+        }
+        starts[caller] = recent + [now]
+        return nil
+    }
+
+    mutating func end(_ caller: String) {
+        let left = running[caller, default: 1] - 1
+        running[caller] = left > 0 ? left : nil
+    }
+}
+
+/// Who a request's token belongs to, and a way to ask again later whether that
+/// token still carries the same access.
+struct RemoteCaller: Sendable {
+    let identity: CallerIdentity
+    let stillAuthorized: @Sendable () -> Bool
+}
+
 /// Serves `pippin mcp-server --http`: OAuth 2.1 authorization server, protected
 /// resource metadata and the MCP endpoint, all behind one public base URL.
 ///
@@ -64,9 +102,9 @@ struct ApprovalPrompt: Sendable, Equatable {
 actor RemoteHandler {
     /// Shows the dialog and returns the person's answer.
     typealias Approver = @Sendable (ApprovalPrompt) async -> ApprovalAnswer
-    typealias Dispatch = @Sendable (JSONRPCRequest) async -> JSONRPCResponse?
+    typealias Dispatch = @Sendable (JSONRPCRequest, RemoteCaller) async -> JSONRPCResponse?
     /// Runs a request for an agent that presented its own token, under its grant.
-    typealias AgentDispatch = @Sendable (JSONRPCRequest, AgentAccess) async -> JSONRPCResponse?
+    typealias AgentDispatch = @Sendable (JSONRPCRequest, AgentAccess, RemoteCaller) async -> JSONRPCResponse?
 
     let issuer: String
     let resource: String
@@ -118,6 +156,18 @@ actor RemoteHandler {
     private var pending: [String: Pending] = [:]
     private var codes: [String: IssuedCode] = [:]
     private var cooldownUntil = Date.distantPast
+    private var throttle = CallerThrottle()
+    /// Tool calls being answered, so a client can cancel its own.
+    private var inFlight: [CallKey: [UUID: Task<JSONRPCResponse?, Never>]] = [:]
+    /// Wrong tokens in the last minute, and how many refusals are being held back.
+    private var wrongTokens: [Date] = []
+    private var heldRefusals = 0
+
+    private struct CallKey: Hashable {
+        let caller: String
+        let id: JSONRPCID
+    }
+
     /// Set while a client document is being fetched, so parallel requests
     /// cannot fan out fetches before the one-at-a-time gate.
     private var reserved = false
@@ -156,6 +206,11 @@ actor RemoteHandler {
         // page aiming at 127.0.0.1 or a rebound DNS name carries another Host.
         if let host = request.headers["host"], !Self.hostMatches(host, issuer: issuer) {
             return HTTPResponse(status: 421)
+        }
+        // Tailscale marks what came in from the public internet. Pippin is for
+        // this Mac and the tailnet only, whatever else publishes its port.
+        guard request.headers["tailscale-funnel-request"] == nil else {
+            return .json(403, ["error": "pippin does not answer requests from the public internet"])
         }
         if !oauthEnabled, request.path != "/mcp" {
             return HTTPResponse(status: 404)
@@ -378,20 +433,30 @@ actor RemoteHandler {
             return .json(401, body, headers: ["WWW-Authenticate": challenge])
         }
         var agent: AgentAccess?
+        let caller: RemoteCaller
         if let presented, presented.hasPrefix(AgentTokenStore.tokenPrefix), let agents {
             switch agents.authorize(token: presented, now: now()) {
             case let .success(access):
                 agent = access
+                let now = now
+                caller = RemoteCaller(identity: .agent(access.name, scope: access.scope)) {
+                    agents.authorize(token: presented, now: now()) == .success(access)
+                }
             case let .failure(.expired(name)):
                 log("agent \(name): token expired; run `pippin remote agent rotate \(name)`")
-                return unauthorized("token expired")
+                return await slowed(unauthorized("token expired"))
             case .failure(.unknown):
                 log("agent token not recognized (revoked, rotated or never issued)")
-                return unauthorized()
+                return await slowed(unauthorized())
             }
         } else {
-            guard oauthEnabled, let presented, store.authorize(accessToken: presented, resource: resource, now: now()) != nil else {
-                return unauthorized()
+            guard oauthEnabled, let presented, let grant = store.authorize(accessToken: presented, resource: resource, now: now()) else {
+                // Asking without a token is how a client finds the sign-in page.
+                return auth == nil ? unauthorized() : await slowed(unauthorized())
+            }
+            let (store, resource, now) = (store, resource, now)
+            caller = RemoteCaller(identity: .oauth(grantId: grant.id, clientName: grant.clientName)) {
+                store.authorize(accessToken: presented, resource: resource, now: now())?.id == grant.id
             }
         }
 
@@ -418,20 +483,81 @@ actor RemoteHandler {
             }
         }
 
-        let answered: JSONRPCResponse?
+        let callerId = caller.identity.id
+        if rpc.method == "notifications/cancelled" {
+            // Two calls under one id (two sessions of one agent) cannot be told apart, so neither is stopped.
+            if let target = JSONRPCID(rpc.params?["requestId"]), let calls = inFlight[CallKey(caller: callerId, id: target)], calls.count == 1 {
+                calls.values.first?.cancel()
+            }
+            return HTTPResponse(status: 202)
+        }
+        let calledTool = rpc.method == "tools/call" ? rpc.params?["name"]?.stringValue ?? "" : nil
+        if let refusal = throttle.begin(callerId, tool: calledTool, now: now()) {
+            log("\(callerId): \(refusal.agentCode)")
+            guard calledTool != nil, !rpc.isNotification else {
+                var retry: [String: String] = [:]
+                if case let .rateLimited(_, _, seconds) = refusal { retry["Retry-After"] = String(seconds) }
+                return .json(429, ["error": refusal.agentCode], headers: retry)
+            }
+            return rpcResponse(MCPDispatcher.errorResult(id: id, refusal, startedAt: now()))
+        }
+        defer { if calledTool != nil { throttle.end(callerId) } }
+
+        let work: Task<JSONRPCResponse?, Never>
         if let agent, let agentDispatch {
             // Both come from the client: keep them to one short, plain line.
             let plain: (String) -> String = { String($0.filter { $0.isASCII && ($0.isLetter || $0.isNumber || "_/".contains($0)) }.prefix(64)) }
             let tool = rpc.method == "tools/call" ? rpc.params?["name"]?.stringValue.map { " " + plain($0) } ?? "" : ""
             log("agent \(agent.name): \(plain(rpc.method))\(tool)")
-            answered = await agentDispatch(rpc, agent)
+            work = Task { await agentDispatch(rpc, agent, caller) }
         } else {
-            answered = await dispatch(rpc)
+            let dispatch = dispatch
+            work = Task { await dispatch(rpc, caller) }
         }
+        let (key, callId) = (CallKey(caller: callerId, id: id), UUID())
+        inFlight[key, default: [:]][callId] = work
+        defer {
+            inFlight[key]?[callId] = nil
+            if inFlight[key]?.isEmpty == true { inFlight[key] = nil }
+        }
+        let stateless = headerVersion == mcpSupportedVersions[0]
+        // In the stateless version hanging up is the cancel; before it, a lost
+        // connection was not one, and clients say `notifications/cancelled`.
+        let answered = stateless
+            ? await withTaskCancellationHandler { await work.value } onCancel : { work.cancel() }:
+            await work.value
         guard let response = answered else { return HTTPResponse(status: 202) }
+        let status = switch response.error?.code {
+        case JSONRPCError.methodNotFound? where stateless: 404
+        case JSONRPCError.invalidRequest?: 400
+        case JSONRPCError.invalidParams? where stateless && !Self.namesCapabilities(rpc): 400
+        default: 200
+        }
+        return rpcResponse(response, status: status)
+    }
+
+    private static func namesCapabilities(_ rpc: JSONRPCRequest) -> Bool {
+        if case .object? = rpc.params?["_meta"]?["io.modelcontextprotocol/clientCapabilities"] { true } else { false }
+    }
+
+    private func rpcResponse(_ response: JSONRPCResponse, status: Int = 200) -> HTTPResponse {
         let body = (try? JSONEncoder().encode(response)) ?? Data()
-        let unknownMethod = response.error?.code == JSONRPCError.methodNotFound && headerVersion == mcpSupportedVersions[0]
-        return HTTPResponse(status: unknownMethod ? 404 : 200, headers: ["Content-Type": "application/json", "Cache-Control": "no-store"], body: body)
+        return HTTPResponse(status: status, headers: ["Content-Type": "application/json", "Cache-Control": "no-store"], body: body)
+    }
+
+    /// Holds back the answer to a wrong token, longer the more of them came in
+    /// the last minute. Only refusals wait, so nobody with a good token does.
+    private func slowed(_ refusal: HTTPResponse) async -> HTTPResponse {
+        let current = now()
+        wrongTokens = wrongTokens.suffix(500).filter { current.timeIntervalSince($0) < 60 } + [current]
+        let count = wrongTokens.count
+        guard count > 5 else { return refusal }
+        if count == 6 || count % 50 == 0 { log("\(count) requests with a wrong token in the last minute; answering them slowly") }
+        guard heldRefusals < 32 else { return HTTPResponse(status: 429, headers: ["Retry-After": "30"]) }
+        heldRefusals += 1
+        try? await Task.sleep(for: .milliseconds(min(5000, 100 << min(count - 6, 6))))
+        heldRefusals -= 1
+        return refusal
     }
 
     private func rpcError(_ status: Int, _ id: JSONRPCID, _ code: Int, _ message: String, data: JSONValue? = nil) -> HTTPResponse {

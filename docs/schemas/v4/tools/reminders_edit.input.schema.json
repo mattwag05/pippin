@@ -40,7 +40,7 @@
       "type" : "number"
     },
     "list" : {
-      "description" : "Move to this list (EventKit ID from reminders_lists, not a name).",
+      "description" : "Move to this list (ID or exact name).",
       "type" : "string"
     },
     "location" : {

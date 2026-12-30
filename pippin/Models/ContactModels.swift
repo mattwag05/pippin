@@ -111,18 +111,7 @@ public enum ContactsBridgeError: LocalizedError, Sendable {
     public var errorDescription: String? {
         switch self {
         case .accessDenied:
-            return """
-            Contacts access denied.
-            → Run `pippin permissions` once in a terminal, or enable pippin under
-              System Settings > Privacy & Security > Contacts. The grant belongs
-              to pippin itself at its installed path (e.g. ~/.local/bin/pippin),
-              not to the launching app, because pippin relaunches as its own
-              responsible process; a background agent that can't show the prompt
-              needs `pippin contacts list` run once in a terminal first. With
-              PIPPIN_NO_DISCLAIM=1, or when that relaunch is unavailable, the
-              grant attaches to the launching app (your terminal, or the MCP/agent
-              client) instead. Then retry.
-            """
+            return PrivacyAccess.contacts.message()
         case let .contactNotFound(id):
             return "Contact not found: \(id)"
         case let .fetchFailed(msg):
@@ -155,7 +144,7 @@ extension ContactsBridgeError: RemediableError {
     public var nextStep: NextStep {
         switch self {
         case .accessDenied:
-            return .human("Run `pippin permissions` in a terminal and approve Contacts access.")
+            return .human(PrivacyAccess.contacts.step())
         case .contactNotFound, .valueNotFound: return .call(tool: "contacts_list", argv: ["contacts", "list"])
         case .fetchFailed: return .call(tool: "doctor", argv: ["doctor"])
         case .groupNotFound: return .call(tool: "contacts_groups", argv: ["contacts", "groups"])
@@ -166,11 +155,7 @@ extension ContactsBridgeError: RemediableError {
     public var remediation: Remediation? {
         switch self {
         case .accessDenied:
-            return .privacyAccess(
-                permission: "Contacts",
-                listCommand: "pippin contacts list",
-                doctorCheck: "Contacts access"
-            )
+            return .privacyAccess(.contacts)
         default:
             return nil
         }

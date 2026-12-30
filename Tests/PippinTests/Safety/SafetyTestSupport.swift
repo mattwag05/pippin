@@ -50,6 +50,36 @@ final class FakeRunner: @unchecked Sendable {
     }
 }
 
+/// Stands in for the person at the Mac: records every dialog and answers.
+final class FakeOwner: @unchecked Sendable {
+    private let lock = NSLock()
+    private var asked: [ActionApprovalRequest] = []
+    private var answer: ActionDecision
+    private let delay: Duration
+    private var onAsk: (@Sendable () -> Void)?
+
+    init(_ answer: ActionDecision, delay: Duration = .zero, onAsk: (@Sendable () -> Void)? = nil) {
+        self.answer = answer
+        self.delay = delay
+        self.onAsk = onAsk
+    }
+
+    var requests: [ActionApprovalRequest] { lock.withLock { asked } }
+
+    func nowAnswers(_ next: ActionDecision) { lock.withLock { answer = next } }
+
+    var approve: ActionApprover {
+        { [self] request in
+            lock.withLock { asked.append(request) }
+            onAsk?()
+            if delay > .zero {
+                do { try await Task.sleep(for: delay) } catch { return .timedOut }
+            }
+            return lock.withLock { answer }
+        }
+    }
+}
+
 /// A temp policy path, state directory and gate, removed on tearDown.
 struct SafetySandbox {
     let root: String
@@ -69,8 +99,9 @@ struct SafetySandbox {
     }
 
     /// A new gate over the same files: what a restarted server would be.
-    func gate() -> SafetyGate {
-        SafetyGate(policyPath: policyPath, stateDir: stateDir, now: { [clock] in clock.now })
+    /// Nobody is at the Mac unless `owner` says so, and no test shows a dialog.
+    func gate(owner: FakeOwner = FakeOwner(.unavailable("no one here")), wait: TimeInterval = 5) -> SafetyGate {
+        SafetyGate(policyPath: policyPath, stateDir: stateDir, approve: owner.approve, approvalWait: wait, outgoing: root + "/outgoing", now: { [clock] in clock.now })
     }
 
     func logText() -> String {
@@ -92,10 +123,16 @@ func safetyTool(_ name: String) throws -> MCPTool {
 
 extension SafetyGate {
     /// `run` against the real registry, returning the thrown refusal as a value.
-    func attempt(_ name: String, _ arguments: JSONValue, runner: FakeRunner) async -> Result<(text: String, isError: Bool), Error> {
+    func attempt(
+        _ name: String, _ arguments: JSONValue, caller: CallerIdentity = .local, authorized: @escaping @Sendable () -> Bool = { true },
+        runner: FakeRunner
+    ) async -> Result<(text: String, isError: Bool), Error> {
         do {
             let tool = try safetyTool(name)
-            return try await .success(run(tool: tool, arguments: arguments, tools: MCPToolRegistry.tools, runArgv: runner.run))
+            return try await .success(run(
+                tool: tool, arguments: arguments, tools: MCPToolRegistry.tools, caller: caller,
+                stillAuthorized: authorized, runArgv: runner.run
+            ))
         } catch {
             return .failure(error)
         }

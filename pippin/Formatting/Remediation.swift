@@ -70,32 +70,8 @@ public extension Remediation {
     /// Voice Memos Full Disk Access hint for every one). `RemediableError`
     /// conformances use this to supply the correct System Settings pane.
     ///
-    /// - Parameters:
-    ///   - permission: human label + System Settings pane (e.g. "Reminders").
-    ///   - listCommand: a pippin command that triggers the first-use prompt.
-    ///   - doctorCheck: matching `pippin doctor` check name.
-    static func privacyAccess(
-        permission: String,
-        listCommand: String,
-        doctorCheck: String
-    ) -> Remediation {
-        Remediation(
-            humanHint: """
-            \(permission) access is not granted. By default pippin relaunches \
-            itself as its own responsible process, so macOS TCC attaches the \
-            grant to pippin itself at its installed path (for example \
-            ~/.local/bin/pippin), not to the terminal or agent that launches it. \
-            Run `pippin permissions` once from an interactive terminal to approve \
-            it, or enable pippin under System Settings > Privacy & Security > \
-            \(permission). A background agent (LaunchAgent) cannot show the \
-            first-use prompt, so grant it interactively (or run `\(listCommand)` \
-            once in a terminal), then re-run. Exception: with \
-            PIPPIN_NO_DISCLAIM=1, or when the disclaimed relaunch is unavailable, \
-            the grant attaches to the launching app (your terminal, or the \
-            agent/MCP client) instead.
-            """,
-            doctorCheck: doctorCheck
-        )
+    static func privacyAccess(_ access: PrivacyAccess) -> Remediation {
+        Remediation(humanHint: access.message(), doctorCheck: "\(access.name) access")
     }
 
     /// Remediation for an Automation (Apple Events) grant that pippin's own

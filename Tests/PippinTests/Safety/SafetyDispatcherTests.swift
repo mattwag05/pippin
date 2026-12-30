@@ -40,63 +40,32 @@ final class SafetyDispatcherTests: XCTestCase {
 
     private let send: [String: Any] = ["to": ["a@example.com"], "subject": "Lunch", "body": "See you at noon", "confirm": true]
 
-    /// The headline guarantee: under the default policy a send does not happen
-    /// until a valid token comes back with the same arguments.
-    func testMailSendUnderDefaultPolicyDoesNotActUntilAValidTokenIsPresented() async throws {
+    /// The headline guarantee: a send does not happen until the owner allows
+    /// it on the Mac, and the reply hands the caller nothing to approve with.
+    func testMailSendDoesNotActUntilTheOwnerAllowsIt() async throws {
         let runner = FakeRunner()
-        let gate = sandbox.gate()
-
+        let owner = FakeOwner(.denied)
+        let gate = sandbox.gate(owner: owner)
         let first = try await call("mail_send", send, gate: gate, runner: runner)
         XCTAssertTrue(first.isError)
-        XCTAssertEqual(first.code, "confirmation_required")
-        let details = try XCTUnwrap(first.error?["details"] as? [String: Any])
-        let token = try XCTUnwrap(details["confirmToken"] as? String)
-        XCTAssertTrue((details["summary"] as? String)?.contains("a@example.com") == true)
-        XCTAssertNotNil(details["expires_at"] as? String)
-        XCTAssertNotNil(details["preview"])
+        XCTAssertEqual(first.code, "approval_denied")
+        XCTAssertNil(first.error?["details"])
         let step = try XCTUnwrap(first.error?["next_step"] as? [String: Any])
         XCTAssertEqual(step["retryable"] as? Bool, false)
-        XCTAssertTrue((step["human_action"] as? String)?.contains("confirmToken") == true)
-        // The only child so far is the tool's own dry run.
-        XCTAssertEqual(runner.calls.count, 1)
         XCTAssertEqual(runner.actingCalls, [])
 
-        for bad in ["wrong-token", ""] {
-            let refused = try await call("mail_send", send.merging(["confirmToken": bad]) { $1 }, gate: gate, runner: runner)
-            XCTAssertTrue(refused.isError, bad)
-        }
-        let changed = try await call("mail_send", send.merging(["confirmToken": token, "subject": "Other"]) { $1 }, gate: gate, runner: runner)
-        XCTAssertEqual(changed.code, "confirm_token_mismatch")
-        XCTAssertEqual(runner.actingCalls, [], "nothing but previews before a valid token")
-
-        let confirmed = try await call("mail_send", send.merging(["confirmToken": token]) { $1 }, gate: gate, runner: runner)
-        XCTAssertFalse(confirmed.isError)
+        owner.nowAnswers(.approved)
+        let allowed = try await call("mail_send", send.merging(["subject": "Dinner"]) { $1 }, gate: gate, runner: runner)
+        XCTAssertFalse(allowed.isError)
         XCTAssertEqual(runner.actingCalls.count, 1)
         XCTAssertEqual(runner.actingCalls[0].prefix(2), ["mail", "send"])
-        XCTAssertTrue(runner.actingCalls[0].contains("--confirm"))
-
-        let replay = try await call("mail_send", send.merging(["confirmToken": token]) { $1 }, gate: gate, runner: runner)
-        XCTAssertEqual(replay.code, "confirm_token_reused")
-        XCTAssertEqual(runner.actingCalls.count, 1)
+        XCTAssertTrue(runner.actingCalls[0].contains("--confirm") && runner.actingCalls[0].contains("--subject=Dinner"))
     }
 
-    func testEveryDefaultConfirmToolIsHeldAtTheDispatcher() async throws {
+    func testADraftedMessageIsHeldForAToken() async throws {
         let runner = FakeRunner()
-        let gate = sandbox.gate()
-        let calls: [(String, [String: Any])] = [
-            ("mail_reply", ["messageId": "a||b||1", "body": "ok", "confirm": true]),
-            ("mail_forward", ["messageId": "a||b||1", "to": ["a@example.com"], "confirm": true]),
-            ("messages_send", ["to": "+15551234567", "body": "hi"]),
-            ("calendar_delete", ["id": "E1", "confirm": true]),
-            ("reminders_delete", ["id": "R1", "confirm": true]),
-            ("contacts_delete", ["identifier": "C1", "confirm": true]),
-            ("notes_delete", ["id": "N1", "confirm": true]),
-            ("memos_delete", ["id": "M1", "confirm": true]),
-        ]
-        for (tool, arguments) in calls {
-            let reply = try await call(tool, arguments, gate: gate, runner: runner)
-            XCTAssertEqual(reply.code, "confirmation_required", tool)
-        }
+        let reply = try await call("messages_send", ["to": "+15551234567", "body": "hi"], gate: sandbox.gate(), runner: runner)
+        XCTAssertEqual(reply.code, "confirmation_required")
         XCTAssertEqual(runner.actingCalls, [])
     }
 

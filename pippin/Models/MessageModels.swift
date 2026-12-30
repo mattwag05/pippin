@@ -123,6 +123,9 @@ public struct MessageItem: Codable, Sendable, Equatable {
     public let isFromMe: Bool
     public let isRead: Bool
     public let service: String
+    /// True for a message that came as SMS or RCS, where a sender's number can
+    /// be faked; nil (key omitted) for iMessage and for messages you sent.
+    public let senderUnproven: Bool?
     /// nil (key omitted in JSON) when the message has no attachments.
     public let attachments: [MessageAttachment]?
 
@@ -147,6 +150,7 @@ public struct MessageItem: Codable, Sendable, Equatable {
         self.isFromMe = isFromMe
         self.isRead = isRead
         self.service = service
+        senderUnproven = !isFromMe && !service.lowercased().hasPrefix("imessage") ? true : nil
         self.attachments = attachments
     }
 
@@ -160,6 +164,7 @@ public struct MessageItem: Codable, Sendable, Equatable {
         case isFromMe = "is_from_me"
         case isRead = "is_read"
         case service
+        case senderUnproven = "sender_unproven"
         case attachments
     }
 
@@ -180,6 +185,7 @@ public struct MessageItem: Codable, Sendable, Equatable {
         try container.encode(isFromMe, forKey: .isFromMe)
         try container.encode(isRead, forKey: .isRead)
         try container.encode(service, forKey: .service)
+        try container.encodeIfPresent(senderUnproven, forKey: .senderUnproven)
         try container.encodeIfPresent(attachments, forKey: .attachments)
     }
 }

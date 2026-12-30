@@ -32,7 +32,7 @@
       "type" : "number"
     },
     "list" : {
-      "description" : "Target list ID (default: default list).",
+      "description" : "Target list, by ID or exact name (default: default list).",
       "type" : "string"
     },
     "location" : {

@@ -5,10 +5,18 @@ public struct MessagesCommand: AsyncParsableCommand {
     public static let configuration = CommandConfiguration(
         commandName: "messages",
         abstract: "Read Apple Messages conversations and send (draft by default).",
-        subcommands: [List.self, Search.self, Show.self, Send.self, Exclude.self]
+        subcommands: [List.self, Search.self, Show.self, Send.self, Exclude.self, Visible.self]
     )
 
     public init() {}
+
+    /// Why an agent sees few or no chats, so it asks the user rather than guess.
+    static func visibilityWarning(_ visible: Set<String>?) -> String? {
+        guard let visible else { return nil }
+        return visible.isEmpty
+            ? "No Messages conversation is visible to this agent. The user chooses them in Terminal with `pippin messages visible add <id>`, or `pippin remote agent limit <name> --chat <id>` for an agent with its own token."
+            : "Only the conversations the user made visible to this agent are included."
+    }
 
     /// Build the Contacts reverse index for sender/participant name resolution,
     /// unless disabled. Best-effort: an empty index when Contacts isn't authorized
@@ -51,11 +59,13 @@ public struct MessagesCommand: AsyncParsableCommand {
             let windowHours = sinceHours ?? messagesConfig?.defaultWindowHours ?? 48
             let since = Date().addingTimeInterval(-Double(windowHours) * 3600)
             let excluded = Set(messagesConfig?.excludedThreads ?? [])
+            let visible = MessagesVisibility.visible(config: config)
             let db = try MessagesDatabase(dbPath: MessagesDatabase.defaultDBPath())
             let (convs, excludedCount) = try db.listConversations(
                 since: since,
                 limit: limit,
                 excluded: excluded,
+                visible: visible,
                 contactIndex: MessagesCommand.contactIndex(contactResolution, config: config)
             )
             MessagesAuditLog.record(
@@ -65,9 +75,11 @@ public struct MessagesCommand: AsyncParsableCommand {
             )
             // Envelope v2: `data` is the bare conversations array (matching every
             // other module); the exclude-list signal moves to `warnings`.
-            let warnings = excludedCount > 0
-                ? ["\(excludedCount) conversation(s) filtered by exclude list"] : nil
-            return AgentResult(convs, warnings: warnings)
+            let warnings = [
+                excludedCount > 0 ? "\(excludedCount) conversation(s) filtered by exclude list" : nil,
+                MessagesCommand.visibilityWarning(visible),
+            ].compactMap { $0 }
+            return AgentResult(convs, warnings: warnings.isEmpty ? nil : warnings)
         }
     }
 
@@ -99,12 +111,14 @@ public struct MessagesCommand: AsyncParsableCommand {
             // Throws on an unparseable config: an unreadable exclude list must not read as empty.
             let config = try AIProviderFactory.loadConfigOrThrow()
             let excluded = Set(config?.messages?.excludedThreads ?? [])
+            let visible = MessagesVisibility.visible(config: config)
             let db = try MessagesDatabase(dbPath: MessagesDatabase.defaultDBPath())
             let (matches, excludedCount, scanTruncated) = try db.searchMessages(
                 query: query,
                 since: since,
                 limit: limit,
                 excluded: excluded,
+                visible: visible,
                 contactIndex: MessagesCommand.contactIndex(contactResolution, config: config)
             )
             let payload = MessagesSearchResult(
@@ -119,7 +133,9 @@ public struct MessagesCommand: AsyncParsableCommand {
                 params: ["query": query, "since_hours": "\(sinceHours)", "limit": "\(limit)"],
                 resultCount: matches.count
             )
-            return .emit(payload, timedOutHint: "")
+            return .emit(
+                payload, timedOutHint: "", extraWarnings: MessagesCommand.visibilityWarning(visible).map { [$0] } ?? []
+            )
         }
     }
 
@@ -147,11 +163,13 @@ public struct MessagesCommand: AsyncParsableCommand {
             // Throws on an unparseable config: an unreadable exclude list must not read as empty.
             let config = try AIProviderFactory.loadConfigOrThrow()
             let excluded = Set(config?.messages?.excludedThreads ?? [])
+            let visible = MessagesVisibility.visible(config: config)
             let db = try MessagesDatabase(dbPath: MessagesDatabase.defaultDBPath())
             let (conv, messages, truncated) = try db.showConversation(
                 conversationId: conversationId,
                 limit: limit,
                 excluded: excluded,
+                visible: visible,
                 contactIndex: MessagesCommand.contactIndex(contactResolution, config: config)
             )
             let payload = MessagesShowResult(conversation: conv, messages: messages, truncated: truncated)
@@ -377,7 +395,84 @@ public struct MessagesCommand: AsyncParsableCommand {
         }
     }
 
+    // MARK: - Visible
+
+    public struct Visible: AsyncParsableCommand {
+        public static let configuration = CommandConfiguration(
+            commandName: "visible",
+            abstract: "Choose which conversations agents on this Mac may read. None until you add one.",
+            discussion: """
+            For Claude and other apps on this Mac, and for clients signed in remotely. An agent
+            with its own token has its own list: `pippin remote agent limit <name> --chat <id>`.
+            Your own commands in Terminal always see every conversation not on the exclude list.
+            """,
+            subcommands: [VisibleList.self, VisibleAdd.self, VisibleRemove.self]
+        )
+
+        public init() {}
+    }
+
+    public struct VisibleList: AgentCommand {
+        public static let configuration = CommandConfiguration(
+            commandName: "list", abstract: "Show the conversations agents on this Mac may read."
+        )
+
+        @OptionGroup public var output: OutputOptions
+
+        public init() {}
+
+        public mutating func execute() async throws -> AgentResult {
+            try emitExclude(action: "list", threads: AIProviderFactory.loadConfigOrThrow()?.messages?.visibleToAgents ?? [])
+        }
+    }
+
+    public struct VisibleAdd: AgentCommand {
+        public static let configuration = CommandConfiguration(
+            commandName: "add", abstract: "Let agents on this Mac read a conversation."
+        )
+
+        @Argument(help: "Conversation GUID from `pippin messages list`, or its phone number or email address.")
+        public var thread: String
+
+        @OptionGroup public var output: OutputOptions
+
+        public init() {}
+
+        public mutating func execute() async throws -> AgentResult {
+            try emitExclude(action: "add", threads: MessagesCommand.mutateVisible { $0.contains(thread) ? $0 : $0 + [thread] })
+        }
+    }
+
+    public struct VisibleRemove: AgentCommand {
+        public static let configuration = CommandConfiguration(
+            commandName: "remove", abstract: "Stop agents on this Mac from reading a conversation."
+        )
+
+        @Argument(help: "The entry as `pippin messages visible list` shows it.")
+        public var thread: String
+
+        @OptionGroup public var output: OutputOptions
+
+        public init() {}
+
+        public mutating func execute() async throws -> AgentResult {
+            try emitExclude(action: "remove", threads: MessagesCommand.mutateVisible { $0.filter { $0 != thread } })
+        }
+    }
+
     // MARK: - Helpers
+
+    /// Only the owner decides what agents see, so an agent's own call is refused.
+    static func mutateVisible(_ mutate: ([String]) -> [String]) throws -> [String] {
+        guard CallerIdentity.currentId() == nil else { throw AgentScopeError.chat(anyVisible: false) }
+        var config = try AIProviderFactory.loadConfigOrThrow() ?? PippinConfig()
+        var messages = config.messages ?? PippinConfig.MessagesConfig()
+        let updated = mutate(messages.visibleToAgents ?? [])
+        messages.visibleToAgents = updated
+        config.messages = messages
+        try AIProviderFactory.saveConfig(config)
+        return updated
+    }
 
     static func mutateExclude(_ mutate: ([String]) -> [String]) throws -> [String] {
         // Throws before saving when the file exists but does not parse: writing

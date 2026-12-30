@@ -1,7 +1,7 @@
 {
   "$schema" : "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties" : false,
-  "description" : "Move a voice memo to Recently Deleted. The user can recover it there in the Voice Memos app, for 30 days unless they changed that setting. Fails unless confirm=true, refuses while the Voice Memos app is running, and refuses a memo already in Recently Deleted. Pass dryRun=true (with confirm=false) to see which recording an id names without changing anything.",
+  "description" : "Move a voice memo to Recently Deleted. The user can recover it there in the Voice Memos app, for 30 days unless they changed that setting. The person at the Mac is asked first, in a dialog. On approval_pending, repeat the same call. Refuses while the Voice Memos app is running, and refuses a memo already in Recently Deleted. Pass dryRun=true (with confirm=false) to see which recording an id names without changing anything.",
   "properties" : {
     "confirm" : {
       "default" : false,

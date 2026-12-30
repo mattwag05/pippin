@@ -20,13 +20,13 @@ final class RemoteSetupTests: XCTestCase {
         }
     }
 
-    private func setup(_ calls: Calls, serve: String = #"{"TCP":{}}"#, funnelStatus: Int32 = 0) -> RemoteSetup {
+    private func setup(_ calls: Calls, serve: String = #"{"TCP":{}}"#, publishStatus: Int32 = 0) -> RemoteSetup {
         RemoteSetup(directory: dir, run: { exe, args in
             calls.add([exe] + args)
             switch args.first {
             case "status": return (0, #"{"BackendState":"Running","Self":{"DNSName":"mac.example.ts.net."}}"#)
+            case "serve" where args.contains("--bg"): return (publishStatus, publishStatus == 0 ? "" : "Serve is not enabled")
             case "serve": return (0, serve)
-            case "funnel": return (funnelStatus, funnelStatus == 0 ? "" : "Funnel is not enabled")
             case "print": return (0, "state = running")
             default: return (0, "")
             }
@@ -38,44 +38,26 @@ final class RemoteSetupTests: XCTestCase {
         XCTAssertThrowsError(try RemoteSetup.dnsName(statusJSON: #"{"BackendState":"Stopped","Self":{"DNSName":"a.b.ts.net."}}"#))
     }
 
-    func testDetectsAnotherServiceOn443() {
-        let serve = #"{"Web":{"mac.example.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:8787"}}}}}"#
-        XCTAssertEqual(try RemoteSetup.otherServiceOn443(serveJSON: serve, host: "mac.example.ts.net", port: 8790), "/ -> http://127.0.0.1:8787")
-        let ours = #"{"Web":{"mac.example.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:8790"}}}}}"#
-        XCTAssertNil(try RemoteSetup.otherServiceOn443(serveJSON: ours, host: "mac.example.ts.net", port: 8790))
-        XCTAssertNil(try RemoteSetup.otherServiceOn443(serveJSON: #"{"TCP":{}}"#, host: "mac.example.ts.net", port: 8790))
-        XCTAssertThrowsError(try RemoteSetup.otherServiceOn443(serveJSON: "error: not logged in", host: "mac.example.ts.net", port: 8790),
-                             "unreadable serve status must fail closed")
+    func testUnreadableServeStatusFailsClosed() {
+        XCTAssertThrowsError(try RemoteSetup.otherService(serveJSON: "error: not logged in", host: "mac.example.ts.net", servePort: 8448, port: 8790))
+        XCTAssertNil(try RemoteSetup.otherService(serveJSON: #"{"TCP":{}}"#, host: "mac.example.ts.net", servePort: 8448, port: 8790))
     }
 
-    func testSetupRefusesToPublishSomeoneElsesPort443() throws {
-        let calls = Calls()
-        let busy = #"{"Web":{"mac.example.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:8787"}}}}}"#
-        let remote = setup(calls, serve: busy)
-        XCTAssertThrowsError(try remote.setup(port: 8790, publicURL: nil, writes: false, apps: nil, pippinPath: "/x/pippin")) { error in
-            guard case RemoteSetupError.port443Busy = error else { return XCTFail("\(error)") }
-        }
-        XCTAssertFalse(calls.log.contains { $0.contains("funnel") }, "funnel must not run")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: remote.plistPath))
-    }
-
-    func testSetupWithTailscaleInstallsAgentThenFunnel() throws {
+    func testPlainSetupStaysOnThePrivateNetwork() throws {
         let calls = Calls()
         let remote = setup(calls)
         let status = try remote.setup(port: 8790, publicURL: nil, writes: false, apps: nil, pippinPath: "/x/pippin")
-        XCTAssertEqual(status.url, "https://mac.example.ts.net/mcp")
-        let plist = try XCTUnwrap(remote.loaded())
-        XCTAssertEqual(plist["ProgramArguments"] as? [String],
-                       ["/x/pippin", "mcp-server", "--http", "8790", "--public-url", "https://mac.example.ts.net"])
+        XCTAssertEqual(status.url, "https://mac.example.ts.net:8448/mcp")
+        XCTAssertEqual(status.tunnel, "tailscale-serve")
+        XCTAssertFalse(calls.log.contains { $0.contains("funnel") }, "nothing here may turn a public address on")
         let bootstrap = try XCTUnwrap(calls.log.firstIndex { $0.contains("bootstrap") })
-        let funnel = try XCTUnwrap(calls.log.firstIndex { $0.contains("funnel") })
-        XCTAssertLessThan(bootstrap, funnel)
-        XCTAssertTrue(calls.log[funnel].contains("http://127.0.0.1:8790"))
+        let publish = try XCTUnwrap(calls.log.firstIndex { $0.contains("--bg") })
+        XCTAssertLessThan(bootstrap, publish)
     }
 
-    func testFailedFunnelRollsBackTheAgent() throws {
+    func testFailedServeRollsBackTheAgent() throws {
         let calls = Calls()
-        let remote = setup(calls, funnelStatus: 1)
+        let remote = setup(calls, publishStatus: 1)
         XCTAssertThrowsError(try remote.setup(port: 8790, publicURL: nil, writes: false, apps: nil, pippinPath: "/x/pippin"))
         XCTAssertFalse(FileManager.default.fileExists(atPath: remote.plistPath))
     }
@@ -99,7 +81,7 @@ final class RemoteSetupTests: XCTestCase {
 
         try remote.disable()
         XCTAssertNil(remote.loaded())
-        XCTAssertFalse(calls.log.contains { $0.contains("off") }, "setup did not turn Funnel on, so disable must not turn it off")
+        XCTAssertFalse(calls.log.contains { $0.contains("off") }, "setup published nothing, so disable must not turn anything off")
     }
 
     // MARK: Private Tailscale Serve for agents
@@ -143,10 +125,15 @@ final class RemoteSetupTests: XCTestCase {
             XCTAssertFalse(calls.log.contains { $0.contains("--bg") }, "nothing may be published")
             XCTAssertFalse(FileManager.default.fileExists(atPath: remote.plistPath))
         }
-        // Switching takes the old address down: Funnel to Serve, and one Serve port to another.
+        // Switching takes the old address down: a Funnel an older version left on, and one Serve port to another.
         let switching = Calls()
         let remote = setup(switching)
-        _ = try remote.setup(port: 8790, publicURL: nil, writes: false, apps: nil, pippinPath: "/x/pippin")
+        var left = RemoteSetup.plist(pippinPath: "/x/pippin", port: 8790, publicURL: "https://mac.example.ts.net", writes: false, apps: nil,
+                                     tailscale: "/fake/tailscale", logPath: "/dev/null")
+        left["PippinServePort"] = nil
+        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        XCTAssertTrue((left as NSDictionary).write(toFile: remote.plistPath, atomically: true))
+        XCTAssertEqual(try remote.status(clients: 0).tunnel, "tailscale-funnel", "status still names an old public address")
         _ = try remote.setup(port: 8790, publicURL: nil, writes: false, apps: nil, servePort: 8448,
                              agentTokens: true, noOAuth: true, pippinPath: "/x/pippin")
         XCTAssertTrue(switching.log.contains { Array($0.dropFirst()) == ["funnel", "--https=443", "off"] })

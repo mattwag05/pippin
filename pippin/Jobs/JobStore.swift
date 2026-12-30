@@ -59,9 +59,18 @@ public final class JobStore: @unchecked Sendable {
     }()
 
     public let root: String
+    /// The MCP caller this store answers to: it finds only that caller's jobs.
+    /// Nil (a terminal) finds all.
+    private let caller: String?
 
     public init(root: String? = nil) {
         self.root = root ?? JobStore.defaultRoot
+        caller = CallerIdentity.currentId()
+    }
+
+    init(root: String, caller: String?) {
+        self.root = root
+        self.caller = caller
     }
 
     // MARK: Paths
@@ -198,6 +207,12 @@ public final class JobStore: @unchecked Sendable {
         }
         return entries
             .filter { FileManager.default.fileExists(atPath: "\(root)/\($0)/status.json") }
+            .filter { id in
+                // Another caller's job reads as absent.
+                guard let caller else { return true }
+                guard let job = try? decodeStatus(id) else { return false }
+                return CallerIdentity.canSee(job.caller, caller: caller)
+            }
             .sorted()
     }
 

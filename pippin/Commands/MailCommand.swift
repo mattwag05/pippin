@@ -651,13 +651,57 @@ public struct MailCommand: AsyncParsableCommand {
         @Flag(name: .customLong("no-cache"), help: "Bypass the local body cache and force a live IMAP fetch.")
         public var noCache: Bool = false
 
+        @Option(name: .long, help: "Most characters of each body to return. Default: 20000 for an agent, no limit in a terminal.")
+        public var maxBody: Int?
+
+        @Option(name: .long, help: "Start each body at this character, to read on where --max-body stopped.")
+        public var bodyOffset: Int = 0
+
+        @Flag(name: .long, help: "Include the HTML body. An agent gets only the plain text without this.")
+        public var includeHtml: Bool = false
+
         @OptionGroup public var contactResolution: ContactResolutionOptions
 
         @OptionGroup public var output: OutputOptions
 
         public init() {}
 
+        static let agentBodyLimit = 20000
+
+        /// What to return of `messages`: for an agent, no text its reader would
+        /// not see, no HTML unless asked for, and no more than the limit. The
+        /// security notes come from the whole message.
+        private func answer(_ messages: [MailMessage]) -> (messages: [MailMessage], warnings: [String]) {
+            let agent = CallerIdentity.currentId() != nil
+            let limit = maxBody ?? (agent ? Self.agentBodyLimit : Int.max)
+            var warnings: [String] = []
+            let shown = messages.map { message -> MailMessage in
+                var body = message.body
+                if agent, let text = body, let html = message.htmlBody {
+                    let cleaned = OutsideText.removing(OutsideText.hiddenText(inHTML: html).removable, from: text)
+                    body = cleaned.text
+                    if cleaned.removed > 0 {
+                        warnings.append("\(cleaned.removed) characters that a person would not see in this message were left out of its body.")
+                    }
+                }
+                if let text = body, bodyOffset > 0 || text.count > limit {
+                    let slice = text.dropFirst(bodyOffset).prefix(limit)
+                    let end = bodyOffset + slice.count
+                    warnings.append(
+                        "This is characters \(bodyOffset) to \(end) of a body of \(text.count)."
+                            + (end < text.count ? " Read on with bodyOffset \(end)." : "")
+                    )
+                    body = String(slice)
+                }
+                let html = agent && !includeHtml ? nil : message.htmlBody.map { String($0.prefix(limit)) }
+                return message.withBodies(body, html: html)
+            }
+            return (shown, warnings)
+        }
+
         public mutating func validate() throws {
+            if let maxBody, maxBody < 1 { throw ValidationError("--max-body must be at least 1.") }
+            if bodyOffset < 0 { throw ValidationError("--body-offset cannot be negative.") }
             if !messageIds.isEmpty, subject != nil {
                 throw ValidationError("Provide either message ID(s) or --subject, not both.")
             }
@@ -725,7 +769,8 @@ public struct MailCommand: AsyncParsableCommand {
                 }
                 return AgentResult(ShowWithScan(message: message, scan: scanResult))
             } else {
-                return AgentResult(message)
+                let (shown, warnings) = answer([message])
+                return AgentResult(shown[0], warnings: warnings.isEmpty ? nil : warnings, securityNotes: MailRisk.notes(forPayload: message))
             }
         }
 
@@ -735,7 +780,11 @@ public struct MailCommand: AsyncParsableCommand {
             let useCache = noCache ? nil : MailBodyCache.shared
             let fetched = try await detachBlocking { try MailBridge.readMessages(compoundIds: compoundIds, cache: useCache) }
             let messages = await MailCommand.enrichContacts(fetched, options: contactResolution)
-            return AgentResult(messages, untrimmed: true) // `show` asks for whole messages.
+            let (shown, warnings) = answer(messages)
+            return AgentResult(
+                shown, warnings: warnings.isEmpty ? nil : warnings, untrimmed: true, // `show` asks for whole messages.
+                securityNotes: MailRisk.notes(forPayload: messages)
+            )
         }
     }
 
@@ -1055,6 +1104,7 @@ public struct MailCommand: AsyncParsableCommand {
         public mutating func execute() async throws -> AgentResult {
             // Resolve here, not in validate(): ArgumentParser may invoke validate() more
             // than once, and mutating saveDir there makes the mutual-exclusion check false-fire.
+            if let saveDir { try AgentFileAccess.checkSave(saveDir) }
             let effectiveSaveDir = try saveToCache
                 ? Attachments.resolveCacheDir(for: messageId)
                 : saveDir
@@ -1086,12 +1136,7 @@ public struct MailCommand: AsyncParsableCommand {
                 .replacingOccurrences(of: "[", with: "_")
                 .replacingOccurrences(of: "]", with: "_")
                 .replacingOccurrences(of: " ", with: "_")
-            let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
-                ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Caches")
-            let dir = base
-                .appendingPathComponent("pippin")
-                .appendingPathComponent("attachments")
-                .appendingPathComponent(sanitized)
+            let dir = URL(fileURLWithPath: AgentFileAccess.ownFolder).appendingPathComponent(sanitized)
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             return dir.path
         }
@@ -1263,5 +1308,6 @@ private func validateAttachmentPaths(_ paths: [String]) throws {
             let filename = URL(fileURLWithPath: path).lastPathComponent
             throw ValidationError("Attachment file not found: \(filename)")
         }
+        try AgentFileAccess.checkAttach(path)
     }
 }

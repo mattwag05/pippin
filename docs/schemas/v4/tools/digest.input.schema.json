@@ -3,10 +3,24 @@
   "additionalProperties" : false,
   "description" : "Aggregated daily digest: unread mail, today's calendar events, due and overdue reminders, and recently modified notes.",
   "properties" : {
+    "calendar" : {
+      "description" : "Only these calendars, by name or ID (default: all).",
+      "items" : {
+        "type" : "string"
+      },
+      "type" : "array"
+    },
     "calendarDays" : {
       "default" : 7,
       "description" : "Days of upcoming events beyond today (default: 7).",
       "type" : "integer"
+    },
+    "list" : {
+      "description" : "Only these reminder lists, by name or ID (default: all).",
+      "items" : {
+        "type" : "string"
+      },
+      "type" : "array"
     },
     "mailLimit" : {
       "default" : 5,
@@ -17,6 +31,19 @@
       "default" : 5,
       "description" : "Max recent notes (default: 5).",
       "type" : "integer"
+    },
+    "skip" : {
+      "description" : "Sections to leave out.",
+      "items" : {
+        "enum" : [
+          "mail",
+          "calendar",
+          "reminders",
+          "notes"
+        ],
+        "type" : "string"
+      },
+      "type" : "array"
     }
   },
   "title" : "digest: arguments",

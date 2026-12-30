@@ -6,6 +6,7 @@ public struct PippinConfig: Codable, Sendable {
     public var ai: AIConfig?
     public var messages: MessagesConfig?
     public var mail: MailConfig?
+    public var files: FilesConfig?
 
     /// Global default for Apple Contacts name resolution on Mail/Messages output.
     /// When `false`, sender/participant handles are NOT resolved to contact names,
@@ -23,6 +24,9 @@ public struct PippinConfig: Codable, Sendable {
         public var ollama: OllamaConfig?
         public var claude: ClaudeConfig?
         public var openai: OpenAIConfig?
+        /// Backends outside this Mac that agents may send the user's text to: a
+        /// host name, or `claude`. Absent = none. Terminal use is not limited.
+        public var allowForAgents: [String]?
 
         public struct OllamaConfig: Codable, Sendable {
             public var url: String?
@@ -79,10 +83,23 @@ public struct PippinConfig: Codable, Sendable {
         }
     }
 
+    /// Where agents may read and write files (`AgentFileAccess`).
+    public struct FilesConfig: Codable, Sendable {
+        /// Folders agents may save to, besides Pippin's own.
+        public var agentSaveFolders: [String]?
+        /// Folders agents may attach files from. Absent = Documents, Downloads and Desktop.
+        public var agentAttachFolders: [String]?
+        /// Largest attachment Pippin saves, in megabytes (default 50).
+        public var maxAttachmentMB: Int?
+    }
+
     public struct MessagesConfig: Codable, Sendable {
         public var excludedThreads: [String]?
         public var defaultWindowHours: Int?
         public var autonomousAllowlist: [String]?
+        /// Chats that agents on this Mac may read. Absent or empty: none. An agent
+        /// with a token of its own has its own list (`remote agent limit --chat`).
+        public var visibleToAgents: [String]?
     }
 
     public struct MailConfig: Codable, Sendable {
@@ -101,6 +118,9 @@ public struct PippinConfig: Codable, Sendable {
         /// served from a summary bypass the MailBodyCache write-through, so a
         /// later `mail show` of that message pays a cold fetch.
         public var previewFromIndex: Bool?
+        /// Domains of organizations the user deals with (an employer, a bank).
+        /// Senders and links that imitate one get a security note.
+        public var protectedDomains: [String]?
     }
 }
 
@@ -193,23 +213,29 @@ public enum AIProviderFactory {
         modelFlag: String? = nil,
         apiKeyFlag: String? = nil
     ) throws -> any AIProvider {
+        try AgentProviderPolicy.checkFlags([("--provider", providerFlag), ("--model", modelFlag), ("--api-key", apiKeyFlag)])
         let config = try loadConfigOrThrow()
         let providerName = providerFlag ?? config?.ai?.provider ?? "ollama"
+        let allowed = config?.ai?.allowForAgents
 
         switch providerName.lowercased() {
         case "ollama":
             let url = config?.ai?.ollama?.url ?? "http://localhost:11434"
             let model = modelFlag ?? config?.ai?.ollama?.model ?? "llama3.2"
+            try AgentProviderPolicy.checkBackend(name: "ollama", baseURL: url, allowed: allowed)
             return OllamaProvider(baseURL: url, model: model)
 
         case "claude":
             let model = modelFlag ?? config?.ai?.claude?.model ?? "claude-sonnet-4-6"
+            // Before the key is read: a refused call must not touch the vault.
+            try AgentProviderPolicy.checkBackend(name: "claude", baseURL: nil, allowed: allowed)
             let key = try resolveClaudeAPIKey(flagValue: apiKeyFlag)
             return ClaudeProvider(model: model, apiKey: key)
 
         case "openai", "openai-compatible":
             let base = config?.ai?.openai?.baseURL ?? "http://localhost:11434/v1"
             let model = modelFlag ?? config?.ai?.openai?.model ?? "gpt-4o-mini"
+            try AgentProviderPolicy.checkBackend(name: "openai", baseURL: base, allowed: allowed)
             // Optional: local endpoints (llama.cpp, Ollama /v1, ...) need no key.
             let key = resolveOpenAIAPIKey(flagValue: apiKeyFlag, configKey: config?.ai?.openai?.apiKey)
             return OpenAIProvider(
@@ -249,17 +275,20 @@ public enum AIProviderFactory {
         urlFlag: String? = nil,
         config: PippinConfig?
     ) throws -> any EmbeddingProvider {
+        try AgentProviderPolicy.checkFlags([("--provider", providerFlag), ("--embedding-model", modelFlag), ("--ollama-url", urlFlag)])
         let section = config?.ai?.embeddings
         let name = (providerFlag ?? section?.provider ?? "ollama").lowercased()
         switch name {
         case "ollama":
             let url = urlFlag ?? section?.baseURL ?? config?.ai?.ollama?.url ?? "http://localhost:11434"
+            try AgentProviderPolicy.checkBackend(name: "ollama", baseURL: url, allowed: config?.ai?.allowForAgents)
             return OllamaEmbeddingProvider(baseURL: url, model: modelFlag ?? section?.model ?? "nomic-embed-text")
         case "openai", "openai-compatible":
             guard let model = modelFlag ?? section?.model else {
                 throw MailAIError.embeddingModelRequired(name)
             }
             let base = section?.baseURL ?? config?.ai?.openai?.baseURL ?? "http://localhost:11434/v1"
+            try AgentProviderPolicy.checkBackend(name: "openai", baseURL: base, allowed: config?.ai?.allowForAgents)
             let key = resolveOpenAIAPIKey(
                 flagValue: nil, configKey: section?.apiKey ?? config?.ai?.openai?.apiKey
             )
@@ -287,6 +316,7 @@ public enum AIProviderFactory {
             return AppleSpeechTranscriber(locale: section?.locale)
         case "openai", "openai-compatible":
             let base = section?.baseURL ?? config?.ai?.openai?.baseURL ?? "http://localhost:11434/v1"
+            try AgentProviderPolicy.checkBackend(name: "openai", baseURL: base, allowed: config?.ai?.allowForAgents)
             let key = resolveOpenAIAPIKey(
                 flagValue: nil, configKey: section?.apiKey ?? config?.ai?.openai?.apiKey
             )

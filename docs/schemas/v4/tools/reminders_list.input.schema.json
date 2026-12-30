@@ -34,7 +34,7 @@
       "type" : "integer"
     },
     "list" : {
-      "description" : "Reminder list ID from reminders_lists.",
+      "description" : "Reminder list ID or exact name.",
       "type" : "string"
     },
     "modifiedAfter" : {

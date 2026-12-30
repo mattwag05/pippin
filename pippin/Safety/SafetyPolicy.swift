@@ -27,6 +27,18 @@ enum SafetyPaths {
 struct SafetyPolicy: Equatable {
     enum Rule: String, Codable {
         case allow, deny, confirm
+        /// The owner must allow each call in a dialog on this Mac.
+        case approve
+
+        /// How much each rule asks for; a floor never lowers one.
+        var strictness: Int {
+            switch self {
+            case .allow: return 0
+            case .confirm: return 1
+            case .approve: return 2
+            case .deny: return 3
+            }
+        }
     }
 
     struct Limit: Codable, Equatable {
@@ -52,12 +64,15 @@ struct SafetyPolicy: Equatable {
     /// The built-in policy, used for any tool no rule in the file matches.
     static func defaultRule(for tool: MCPTool) -> Rule {
         guard tool.effect != .readOnly else { return .allow }
+        if ProtectedAction.isAlwaysProtected(tool.name) { return .approve }
         return sendTools.contains(tool.name) || isDelete(tool.name) ? .confirm : .allow
     }
 
     static func defaultLimit(for toolName: String) -> Limit? {
         if sendTools.contains(toolName) { return Limit(max: 10, perSeconds: 3600) }
         if isDelete(toolName) { return Limit(max: 30, perSeconds: 3600) }
+        // One move can be undone. A loop of them is a bulk move nobody allowed.
+        if toolName == "mail_move" { return Limit(max: 60, perSeconds: 3600) }
         return nil
     }
 
@@ -71,11 +86,22 @@ struct SafetyPolicy: Equatable {
             .map { ($0.key, $0.value) }
     }
 
-    /// `source` is the matching key in the file, or `default`.
+    /// `source` is the matching key in the file, `default`, or `built-in`
+    /// where the file asks for less than a protected tool needs. No setting
+    /// lets a caller send, delete or disclose without the owner's own yes;
+    /// the file can only refuse such a tool or ask for more.
     func rule(for tool: MCPTool) -> (rule: Rule, source: String) {
+        let chosen = fileRule(for: tool)
+        if tool.effect != .readOnly, ProtectedAction.isAlwaysProtected(tool.name), chosen.rule.strictness < Rule.approve.strictness {
+            return (.approve, "built-in")
+        }
+        return chosen
+    }
+
+    private func fileRule(for tool: MCPTool) -> (rule: Rule, source: String) {
         guard let match = Self.bestMatch(rules, tool.name) else { return (Self.defaultRule(for: tool), "default") }
         // A read has nothing to confirm; only `deny` restricts it.
-        if tool.effect == .readOnly, match.value == .confirm { return (.allow, match.key) }
+        if tool.effect == .readOnly, match.value != .deny { return (.allow, match.key) }
         return (match.value, match.key)
     }
 
@@ -138,7 +164,16 @@ enum SafetyError: LocalizedError, RemediableError {
     case confirmTokenReused
     case confirmTokenExpired
     case confirmTokenMismatch
+    case approvalPending(tool: String, action: String)
+    case approvalDenied(tool: String)
+    case approvalTimedOut(tool: String)
+    case approvalUnavailable(tool: String, reason: String)
+    case approvalBusy(retryAfter: Int)
+    case approvalPaused(retryAfter: Int)
+    case approvalTargetChanged(tool: String)
+    case accessRevoked
     case rateLimited(tool: String, limit: SafetyPolicy.Limit, retryAfter: Int)
+    case tooManyAtOnce(limit: Int)
     case auditLogUnavailable(path: String, detail: String)
     case idempotencyKeyConflict(String)
     case priorOutcomeUnknown(tool: String, key: String)
@@ -158,7 +193,15 @@ enum SafetyError: LocalizedError, RemediableError {
         case .confirmTokenReused: return "confirm_token_reused"
         case .confirmTokenExpired: return "confirm_token_expired"
         case .confirmTokenMismatch: return "confirm_token_mismatch"
-        case .rateLimited: return "rate_limited"
+        case .approvalPending: return "approval_pending"
+        case .approvalDenied: return "approval_denied"
+        case .approvalTimedOut: return "approval_timed_out"
+        case .approvalUnavailable: return "approval_unavailable"
+        case .approvalBusy: return "approval_busy"
+        case .approvalPaused: return "approval_paused"
+        case .approvalTargetChanged: return "approval_target_changed"
+        case .accessRevoked: return "access_revoked"
+        case .rateLimited, .tooManyAtOnce: return "rate_limited"
         case .auditLogUnavailable: return "audit_log_unavailable"
         case .idempotencyKeyConflict: return "idempotency_key_conflict"
         case .priorOutcomeUnknown: return "outcome_unknown"
@@ -179,8 +222,14 @@ enum SafetyError: LocalizedError, RemediableError {
             // Not a `next_call`: the repeat needs the caller's own arguments, and
             // this is the point where a host application can put a person.
             return .human("Check the summary against what was asked for (ask the user if it is theirs to approve), then repeat the call with the same arguments plus details.confirmToken.")
-        case let .rateLimited(_, _, retryAfter):
+        case let .rateLimited(_, _, retryAfter), let .approvalBusy(retryAfter), let .approvalPaused(retryAfter):
             return .retry(after: retryAfter)
+        case .tooManyAtOnce: return .retry(after: 2)
+        case .approvalPending:
+            // The same call again picks up the answer; there is nothing to pass back.
+            return .retry(after: 10)
+        case .approvalTimedOut, .approvalUnavailable:
+            return .human("Ask the user to be at their Mac, unlocked, then repeat the call. Only they can allow it, in Pippin's dialog.")
         case let .auditLogUnavailable(path, _):
             return .human("Make \(path) writable by this user.")
         default:
@@ -214,8 +263,26 @@ enum SafetyError: LocalizedError, RemediableError {
             return "confirmToken has expired. Call again without it to get a new one."
         case .confirmTokenMismatch:
             return "confirmToken was issued for a different tool or different arguments. Nothing was done."
+        case let .approvalPending(tool, action):
+            return "\(tool) is waiting for the user to answer Pippin's dialog on their Mac (to \(action)). Nothing was done. Repeat the same call to pick up the answer."
+        case let .approvalDenied(tool):
+            return "The user did not allow \(tool). Nothing was done. Do not ask again unless they tell you to."
+        case let .approvalTimedOut(tool):
+            return "Nobody answered Pippin's dialog for \(tool), so nothing was done."
+        case let .approvalUnavailable(tool, reason):
+            return "\(tool) needs the user's yes in a dialog on their Mac, and it could not be shown (\(reason)). Nothing was done."
+        case let .approvalBusy(retryAfter):
+            return "Another request is waiting for the user's answer on their Mac. Nothing was done. Retry in \(retryAfter)s."
+        case let .approvalPaused(retryAfter):
+            return "Several of your requests went unapproved, so Pippin will not show another for \(retryAfter)s. Nothing was done."
+        case let .approvalTargetChanged(tool):
+            return "What \(tool) would act on changed after the user allowed it, so nothing was done. Repeat the call to ask them again."
+        case .accessRevoked:
+            return "This access was revoked or changed while the call was waiting. Nothing was done."
         case let .rateLimited(tool, limit, retryAfter):
             return "\(tool) is limited to \(limit.max) calls per \(limit.perSeconds)s. Retry in \(retryAfter)s."
+        case let .tooManyAtOnce(limit):
+            return "You already have \(limit) calls running, the most one caller may have. This one was not started. Retry when one of them ends."
         case let .auditLogUnavailable(path, detail):
             return "The action log at \(path) could not be written (\(detail)), so nothing was done."
         case let .idempotencyKeyConflict(key):

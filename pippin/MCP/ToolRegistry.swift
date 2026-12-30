@@ -187,6 +187,9 @@ enum Schema {
 
 // MARK: - Special bindings
 
+/// Said by every tool whose call waits for the owner's yes.
+private let asksOwner = "The person at the Mac is asked first, in a dialog. On approval_pending, repeat the same call."
+
 extension MCPProperty {
     /// `confirm` on a delete: refuses the call unless true, then passes `--force`.
     static func confirmGate(
@@ -198,7 +201,7 @@ extension MCPProperty {
 
     /// `confirm` on a send: `--confirm` when true, else a `--dry-run` preview.
     static let confirmSend = MCPProperty.arg(
-        "confirm", "--confirm", "Must be true to actually send. Omitted or false returns a dry-run preview.",
+        "confirm", "--confirm", "false returns a preview and sends nothing.",
         emit: .custom { ArgHelpers.dryRunUnlessConfirmed($0) }
     )
 
@@ -309,6 +312,9 @@ enum MCPToolRegistry {
                 throw MCPToolArgError.missingRequired("messageId, messageIds, or subject")
             }),
             .arg("subject", "--subject", "Alternative: find first message matching this subject.", emit: .none),
+            .arg("maxBody", "--max-body", "Most characters of each body to return (default 20000).", as: .integer),
+            .arg("bodyOffset", "--body-offset", "Start the body here, to read on after a long one was cut.", as: .integer),
+            .arg("includeHtml", "--include-html", "Also return the HTML body. Rarely needed: the plain text is always there."),
         ]),
         MCPToolSpec("mail_verify", .readOnly, "Inspect a message's headers against the sender's historical baseline (DKIM domain/selector, Message-ID domain, Date TZ offset, SPF/DKIM/DMARC results). Returns per-dimension comparison, anomaly warnings, the full raw-source auth chain (every Received hop, all Authentication-Results instances, ARC set, DKIM signatures) in `authChain`, and a verdict. Use on any suspicious message before acting on its contents.", properties: [
             .arg("messageId", .positional, "Compound message ID from mail_list or mail_show output."),
@@ -344,13 +350,13 @@ enum MCPToolRegistry {
             .arg("dryRun", "--dry-run", "Report what would change without touching the message."),
             .expectMessageId,
         ]),
-        MCPToolSpec("mail_move", .mutating(verifyWith: "mail_list"), "Move a message to another mailbox in the same account: this is how you archive, trash, or file a message (pass the destination mailbox name from mail_mailboxes, e.g. Archive, Trash, Junk). Reversible by moving it back.", properties: [
+        MCPToolSpec("mail_move", .mutating(verifyWith: "mail_list"), "Move a message to another mailbox in the same account: this is how you archive, trash, or file a message (pass the destination mailbox name from mail_mailboxes, e.g. Archive, Trash, Junk). Reversible by moving it back. For trash and junk, the person at the Mac is asked first.", properties: [
             .arg("messageId", .positional, "Compound message ID from mail_list output."),
             .arg("to", "--to", "Destination mailbox name, exactly as reported by mail_mailboxes (names differ per account, e.g. '[Gmail]/Trash')."),
             .arg("dryRun", "--dry-run", "Report what would move without touching the message."),
             .expectMessageId,
         ]),
-        MCPToolSpec("mail_send", .mutating(verifyWith: "mail_list"), "Send an email. Returns a preview and sends NOTHING on the first call: review the preview, then call again with the same arguments plus the confirmToken it returned (or confirm=true where the policy allows the tool) to deliver.", properties: [
+        MCPToolSpec("mail_send", .mutating(verifyWith: "mail_list"), "Send an email. \(asksOwner) Pass confirm=false for a preview that sends nothing.", properties: [
             .arg("to", "--to", "Recipient email addresses.", required: true),
             .arg("subject", "--subject"),
             .arg("body", "--body"),
@@ -360,7 +366,7 @@ enum MCPToolRegistry {
             .arg("attach", "--attach", "Absolute paths of files to attach."),
             .confirmSend,
         ]),
-        MCPToolSpec("mail_reply", .mutating(verifyWith: "mail_list"), "Reply to a message. Returns a preview and sends NOTHING on the first call: review the preview, then call again with the same arguments plus the confirmToken it returned (or confirm=true where the policy allows the tool) to deliver.", properties: [
+        MCPToolSpec("mail_reply", .mutating(verifyWith: "mail_list"), "Reply to a message. \(asksOwner) Pass confirm=false for a preview that sends nothing.", properties: [
             .arg("messageId", .positional, "Compound message ID from mail_list output."),
             .arg("body", "--body"),
             .arg("to", "--to", "Override the reply-to addresses. Defaults to the original sender."),
@@ -371,7 +377,7 @@ enum MCPToolRegistry {
             .confirmSend,
             .expectMessageId,
         ]),
-        MCPToolSpec("mail_forward", .mutating(verifyWith: "mail_list"), "Forward a message with its attachments. Returns a preview (forwardedAttachments names them) and sends NOTHING on the first call: review the preview, then call again with the same arguments plus the confirmToken it returned (or confirm=true where the policy allows the tool) to deliver.", properties: [
+        MCPToolSpec("mail_forward", .mutating(verifyWith: "mail_list"), "Forward a message with its attachments. \(asksOwner) Pass confirm=false for a preview that sends nothing (forwardedAttachments names the files).", properties: [
             .arg("messageId", .positional, "Compound message ID from mail_list output."),
             .arg("to", "--to", "Recipient email addresses.", required: true),
             .arg("body", "--body", "Optional note prepended before the forwarded content."),
@@ -387,32 +393,24 @@ enum MCPToolRegistry {
             .arg("account", "--account"),
             .arg("mailbox", "--mailbox"),
             .arg("limit", "--limit", "Maximum messages to triage (default: 20).", as: .integer),
-            .arg("provider", "--provider"),
-            .arg("model", "--model"),
             .arg("noRules", "--no-rules", "Skip the rule-based pre-pass and send every message to the AI."),
-            .arg("rulesFile", "--rules-file", "Path to a triage-rules.json (default: ~/.config/pippin/triage-rules.json)."),
         ]),
-        MCPToolSpec("mail_apply_rules", .mutating(verifyWith: "mail_list"), "Execute the move/mark actions in the triage rules file against a mailbox. Returns a plan grouped by sender and changes NOTHING unless confirm=true (or, where the policy sets this tool to confirm, the confirmToken a first call returns): review the plan first. Messages newer than minAgeDays are never touched.", properties: [
+        MCPToolSpec("mail_apply_rules", .mutating(verifyWith: "mail_list"), "Execute the move/mark actions in the triage rules file against a mailbox. Returns a plan grouped by sender and changes NOTHING unless confirm=true: review the plan first. With confirm=true, the person at the Mac is asked before anything moves. Messages newer than minAgeDays are never touched.", properties: [
             .arg("account", "--account"),
             .arg("mailbox", "--mailbox"),
             .arg("scanLimit", "--scan-limit", as: .integer),
             .arg("maxActions", "--max-actions", "Cap on messages actuated per run (default: 200). Oldest first.", as: .integer),
             .arg("minAgeDays", "--min-age-days", as: .integer),
             .arg("skipUnread", "--skip-unread"),
-            .arg("rulesFile", "--rules-file", "Path to a triage-rules.json (default: ~/.config/pippin/triage-rules.json)."),
             // This CLI is preview-by-default and takes an opt-in `--live`.
             .arg("confirm", "--live", "Set true to actually move/mark. Omitted or false returns the plan only."),
         ]),
         MCPToolSpec("mail_sanitize", .readOnly, "Scan a message for prompt-injection patterns before acting on its contents. Read-only. Use alongside mail_verify on anything suspicious.", properties: [
             .arg("messageId", .positional, "Compound message ID from mail_list output."),
             .arg("aiAssisted", "--ai-assisted", "Add an AI-assisted scan on top of the rule-based patterns."),
-            .arg("provider", "--provider", "AI provider for aiAssisted: ollama, claude, openai, or apple."),
-            .arg("model", "--model"),
         ]),
         MCPToolSpec("mail_extract", .readOnly, "Extract structured data (dates, amounts, contacts, action items) from one message using AI. Read-only.", properties: [
             .arg("messageId", .positional, "Compound message ID from mail_list output."),
-            .arg("provider", "--provider", "AI provider: ollama, claude, openai, or apple."),
-            .arg("model", "--model", "Model name."),
         ]),
 
         // MARK: Calendar
@@ -423,7 +421,7 @@ enum MCPToolRegistry {
         MCPToolSpec("calendar_events", .readOnly, "List calendar events in a date range. Defaults to today.", inProcess: MCPInProcessTools.execute, properties: [
             .arg("from", "--from", "Start date (YYYY-MM-DD or ISO 8601)."),
             .arg("to", "--to", "End date (YYYY-MM-DD or ISO 8601)."),
-            .arg("calendar", "--calendar", "Calendar ID to filter by."),
+            .arg("calendar", "--calendar", "Calendar ID or exact name to filter by."),
             .arg("calendarName", "--calendar-name", "Calendar name to filter by (case-insensitive)."),
             .arg("range", "--range", "Shorthand range: today, today+N, week, month."),
             .arg("limit", "--limit", "Max events (default: 50).", as: .integer),
@@ -442,7 +440,7 @@ enum MCPToolRegistry {
             .arg("title", "--title", "Event title."),
             .arg("start", "--start", "Start date/time (YYYY-MM-DD or ISO 8601)."),
             .arg("end", "--end"),
-            .arg("calendar", "--calendar", "Calendar ID to create in."),
+            .arg("calendar", "--calendar", "Calendar ID or exact name to create in."),
             .arg("location", "--location"),
             .arg("notes", "--notes"),
             .arg("url", "--url"),
@@ -459,7 +457,7 @@ enum MCPToolRegistry {
             .arg("title", "--title", "New event title."),
             .arg("start", "--start"),
             .arg("end", "--end"),
-            .arg("calendar", "--calendar", "Move to this calendar (EventKit ID from calendar_list, not a name)."),
+            .arg("calendar", "--calendar", "Move to this calendar (ID or exact name)."),
             .arg("location", "--location"),
             .arg("notes", "--notes"),
             .arg("url", "--url"),
@@ -470,7 +468,7 @@ enum MCPToolRegistry {
             .arg("allDay", "--all-day", "Convert to an all-day event."),
             .arg("noAllDay", "--no-all-day", "Convert away from an all-day event."),
         ]),
-        MCPToolSpec("calendar_delete", .mutating(verifyWith: "calendar_upcoming"), "Delete a calendar event. IRREVERSIBLE: the first call returns a confirmToken; call again with it (or confirm=true where the policy allows the tool) to delete.", properties: [
+        MCPToolSpec("calendar_delete", .mutating(verifyWith: "calendar_upcoming"), "Delete a calendar event. IRREVERSIBLE. \(asksOwner)", properties: [
             .arg("id", .positional, "Event ID from calendar_events / calendar_search."),
             .confirmGate("Must be true. Deletion cannot be undone."),
             .arg("span", "--span", "For a recurring event: 'this' occurrence (default), this and 'future' ones (both need occurrence), or 'all' for the whole series."),
@@ -479,15 +477,11 @@ enum MCPToolRegistry {
         MCPToolSpec("calendar_smart_create", .mutating(verifyWith: "calendar_upcoming"), "Create an event from a natural-language description using AI (resolves calendar names, unlike calendar_create which needs an EventKit ID). Reports scheduling conflicts unless allowConflicts is set.", properties: [
             .arg("description", .trailing, "Natural-language event description, e.g. 'lunch with Sam next Tuesday at noon'."),
             .arg("calendar", "--calendar", "Target calendar name (resolved for you)."),
-            .arg("provider", "--provider", "AI provider: ollama, claude, openai, or apple."),
-            .arg("model", "--model", "Model name."),
             .arg("dryRun", "--dry-run", "Show the parsed event without creating it."),
             .arg("allowConflicts", "--allow-conflicts", "Create even if it overlaps an existing event."),
         ]),
         MCPToolSpec("calendar_agenda", .readOnly, "AI-generated briefing of upcoming events. Read-only.", properties: [
             .arg("days", "--days", "Days to cover, 1-7 (default: 1).", as: .integer),
-            .arg("provider", "--provider", "AI provider: ollama, claude, openai, or apple."),
-            .arg("model", "--model", "Model name."),
         ]),
         MCPToolSpec("calendar_conflicts", .readOnly, "Find overlapping events in a time window. Read-only. Use before scheduling.", properties: [
             .arg("from", "--from", "Window start (default: start of today)."),
@@ -503,7 +497,7 @@ enum MCPToolRegistry {
             .arg("dryRun", "--dry-run"),
         ]),
         MCPToolSpec("reminders_list", .readOnly, "List reminders, defaulting to incomplete items.", inProcess: MCPInProcessTools.execute, properties: [
-            .arg("list", "--list", "Reminder list ID from reminders_lists."),
+            .arg("list", "--list", "Reminder list ID or exact name."),
             .arg("completed", "--completed", "Include completed reminders."),
             .arg("dueBefore", "--due-before", "Due before date (YYYY-MM-DD or ISO 8601)."),
             .arg("dueAfter", "--due-after", "Due after date (YYYY-MM-DD or ISO 8601)."),
@@ -517,13 +511,13 @@ enum MCPToolRegistry {
         ]),
         MCPToolSpec("reminders_search", .readOnly, "Search reminders by title/notes text.", inProcess: MCPInProcessTools.execute, properties: [
             .arg("query", .trailing, "Search query."),
-            .arg("list", "--list", "Restrict to a single list ID."),
+            .arg("list", "--list", "Restrict to one list, by ID or exact name."),
             .arg("completed", "--completed", "Search completed reminders instead."),
             .arg("limit", "--limit", "Max results (default: 50).", as: .integer),
         ]),
         MCPToolSpec("reminders_create", .mutating(verifyWith: "reminders_list"), "Create a new reminder.", properties: [
             .arg("title", .trailing),
-            .arg("list", "--list", "Target list ID (default: default list)."),
+            .arg("list", "--list", "Target list, by ID or exact name (default: default list)."),
             .arg("due", "--due", "Due date (YYYY-MM-DD, all day) or date and time (ISO 8601)."),
             .arg("priority", "--priority", "Priority: high, medium, low, none."),
             .arg("notes", "--notes"),
@@ -556,17 +550,15 @@ enum MCPToolRegistry {
             .arg("longitude", "--longitude", as: .number),
             .arg("radius", "--radius", as: .number),
             .arg("on", "--on"),
-            .arg("list", "--list", "Move to this list (EventKit ID from reminders_lists, not a name)."),
+            .arg("list", "--list", "Move to this list (ID or exact name)."),
         ]),
-        MCPToolSpec("reminders_delete", .mutating(verifyWith: "reminders_list"), "Delete a reminder. IRREVERSIBLE: the first call returns a confirmToken; call again with it (or confirm=true where the policy allows the tool) to delete. To just tick one off, use reminders_complete instead.", properties: [
+        MCPToolSpec("reminders_delete", .mutating(verifyWith: "reminders_list"), "Delete a reminder. IRREVERSIBLE. \(asksOwner) To just tick one off, use reminders_complete instead.", properties: [
             .arg("id", .positional, "Reminder ID from reminders_list / reminders_search."),
             .confirmGate("Must be true. Deletion cannot be undone."),
         ]),
         MCPToolSpec("reminders_smart_create", .mutating(verifyWith: "reminders_list"), "Create a reminder from a natural-language description using AI (resolves list names, unlike reminders_create which needs an EventKit ID).", properties: [
             .arg("description", .trailing, "Natural-language reminder, e.g. 'call the dentist Friday morning'."),
             .arg("list", "--list", "Target list name (resolved for you)."),
-            .arg("provider", "--provider", "AI provider: ollama, claude, openai, or apple."),
-            .arg("model", "--model", "Model name."),
             .arg("dryRun", "--dry-run", "Show the parsed reminder without creating it."),
         ]),
 
@@ -591,7 +583,7 @@ enum MCPToolRegistry {
             .arg("group", "--group", "Restrict to a contact group name (from contacts_groups)."),
         ]),
         MCPToolSpec("contacts_groups", .readOnly, "List contact groups. Read-only."),
-        MCPToolSpec("contacts_create", .mutating(verifyWith: "contacts_list"), "Create a new contact. Every field is optional, but supply at least a name or an email so the card is identifiable.", properties: [
+        MCPToolSpec("contacts_create", .mutating(verifyWith: "contacts_list"), "Create a new contact. Every field is optional, but supply at least a name or an email so the card is identifiable. \(asksOwner)", properties: [
             .arg("first", "--first", "First name."),
             .arg("last", "--last", "Last name."),
             .arg("email", "--email"),
@@ -599,7 +591,7 @@ enum MCPToolRegistry {
             .arg("organization", "--organization", "Organization."),
             .arg("jobTitle", "--job-title"),
         ]),
-        MCPToolSpec("contacts_edit", .mutating(verifyWith: "contacts_list"), "Edit an existing contact. Only the fields you pass are changed. To change one phone or email and keep the rest, use addPhone/removePhone and addEmail/removeEmail; phone and email replace the whole list.", properties: [
+        MCPToolSpec("contacts_edit", .mutating(verifyWith: "contacts_list"), "Edit an existing contact. Only the fields you pass are changed. To change one phone or email and keep the rest, use addPhone/removePhone and addEmail/removeEmail; phone and email replace the whole list. \(asksOwner)", properties: [
             .arg("identifier", .positional, "Contact identifier from contacts_search / contacts_show."),
             .arg("first", "--first", "New first name."),
             .arg("last", "--last", "New last name."),
@@ -612,7 +604,7 @@ enum MCPToolRegistry {
             .arg("organization", "--organization", "New organization."),
             .arg("jobTitle", "--job-title"),
         ]),
-        MCPToolSpec("contacts_delete", .mutating(verifyWith: "contacts_list"), "Delete a contact. IRREVERSIBLE: the first call returns a confirmToken; call again with it (or confirm=true where the policy allows the tool) to delete.", properties: [
+        MCPToolSpec("contacts_delete", .mutating(verifyWith: "contacts_list"), "Delete a contact. IRREVERSIBLE. \(asksOwner)", properties: [
             .arg("identifier", .positional, "Contact identifier from contacts_search / contacts_show."),
             .confirmGate("Must be true. Deletion cannot be undone."),
         ]),
@@ -652,7 +644,7 @@ enum MCPToolRegistry {
             .arg("dryRun", "--dry-run", "Report title, previousBodyLength and newBodyLength without writing."),
             .arg("force", "--force", "Write the body although that permanently deletes the note's images, files and drawings. Only when the user agreed to lose them."),
         ]),
-        MCPToolSpec("notes_delete", .mutating(verifyWith: "notes_list"), "Move a note to Recently Deleted. The first call returns a confirmToken; call again with it (or confirm=true where the policy allows the tool) to delete. Recoverable from Recently Deleted for 30 days.", properties: [
+        MCPToolSpec("notes_delete", .mutating(verifyWith: "notes_list"), "Move a note to Recently Deleted. \(asksOwner) Recoverable from Recently Deleted for 30 days.", properties: [
             .arg("id", .positional, "Note ID from notes_list / notes_search."),
             .confirmGate("Must be true."),
         ]),
@@ -680,7 +672,7 @@ enum MCPToolRegistry {
         MCPToolSpec("messages_exclude_add", .mutating(verifyWith: "messages_exclude_list"), "Hide a conversation from every messages_* read by adding its thread GUID to the exclude list.", properties: [
             .arg("thread", .positional, "Thread GUID from messages_list / messages_show."),
         ]),
-        MCPToolSpec("messages_exclude_remove", .mutating(verifyWith: "messages_exclude_list"), "Un-hide a conversation by removing its thread GUID from the exclude list.", properties: [
+        MCPToolSpec("messages_exclude_remove", .mutating(verifyWith: "messages_exclude_list"), "Un-hide a conversation by removing its thread GUID from the exclude list. \(asksOwner)", properties: [
             .arg("thread", .positional, "Thread GUID from messages_exclude_list."),
         ]),
 
@@ -693,7 +685,7 @@ enum MCPToolRegistry {
         MCPToolSpec("memos_info", .readOnly, "Show full metadata for a single Voice Memos recording by ID.", properties: [
             .arg("id", .positional, "Memo UUID from memos_list output."),
         ]),
-        MCPToolSpec("memos_export", .mutating(verifyWith: nil), "Copy Voice Memos recording(s) to a directory, optionally with transcript sidecars.", properties: [
+        MCPToolSpec("memos_export", .mutating(verifyWith: nil), "Copy Voice Memos recording(s) to a directory, optionally with transcript sidecars. \(asksOwner)", properties: [
             .idOrAll("Memo UUID (omit with all=true)."),
             .arg("all", "--all"),
             .arg("output", "--output"),
@@ -713,21 +705,17 @@ enum MCPToolRegistry {
             .arg("memo", "--memo"),
             .arg("list", "--list"),
             .arg("dryRun", "--dry-run"),
-            .arg("provider", "--provider", "AI provider: ollama, claude, openai, or apple (default: ai.provider, else ollama)."),
-            .arg("model", "--model"),
         ]),
         MCPToolSpec("memos_summarize", .mutating(verifyWith: nil), "Summarize a Voice Memos recording using the configured AI provider.", properties: [
             .idOrAll("Memo UUID (omit with all=true)."),
             .arg("all", "--all", "Summarize every recording."),
             .arg("template", "--template", "Template name (e.g. meeting-notes, summary, action-items)."),
             .arg("prompt", "--prompt", "Free-form prompt (overrides template)."),
-            .arg("provider", "--provider", "AI provider: ollama, claude, openai, or apple (default: ai.provider, else ollama)."),
-            .arg("model", "--model"),
             .arg("since", "--since", "With all=true, only memos on or after YYYY-MM-DD."),
             .arg("output", "--output", "Write output to a directory instead of inline JSON."),
             .arg("jobs", "--jobs", as: .integer),
         ]),
-        MCPToolSpec("memos_delete", .mutating(verifyWith: "memos_list"), "Move a voice memo to Recently Deleted. The user can recover it there in the Voice Memos app, for 30 days unless they changed that setting. Fails unless confirm=true, refuses while the Voice Memos app is running, and refuses a memo already in Recently Deleted. Pass dryRun=true (with confirm=false) to see which recording an id names without changing anything.", properties: [
+        MCPToolSpec("memos_delete", .mutating(verifyWith: "memos_list"), "Move a voice memo to Recently Deleted. The user can recover it there in the Voice Memos app, for 30 days unless they changed that setting. \(asksOwner) Refuses while the Voice Memos app is running, and refuses a memo already in Recently Deleted. Pass dryRun=true (with confirm=false) to see which recording an id names without changing anything.", properties: [
             .arg("id", .positional, "Memo ID from memos_list, or an unambiguous prefix of it."),
             // dryRun skips the gate: it changes nothing.
             .confirmGate("Must be true to delete. The recording is recoverable from Recently Deleted in Voice Memos.") { args in
@@ -742,6 +730,9 @@ enum MCPToolRegistry {
             .arg("mailLimit", "--mail-limit", as: .integer),
             .arg("notesLimit", "--notes-limit", "Max recent notes (default: 5).", as: .integer),
             .arg("calendarDays", "--calendar-days", "Days of upcoming events beyond today (default: 7).", as: .integer),
+            .arg("calendar", "--calendar", "Only these calendars, by name or ID (default: all)."),
+            .arg("list", "--list", "Only these reminder lists, by name or ID (default: all)."),
+            .arg("skip", "--skip", "Sections to leave out."),
         ]),
         MCPToolSpec("actions_extract", .mutating(verifyWith: "reminders_list"), "Scan recent Sent mail and recently-modified Notes for commitments you made (\"I'll send you…\", \"I'll follow up…\") and emit draft reminders with a confidence score. Read-only by default; set create=true to also create the reminders in a list. Slow (per-batch AI calls): under MCP the AI pass is bounded to ~50s and returns partial results with a timedOut warning: lower limit/days or run via job_run for an exhaustive scan.", properties: [
             .arg("days", "--days", "Days back to scan (1-90, default 7).", as: .integer),
@@ -750,9 +741,6 @@ enum MCPToolRegistry {
             .arg("account", "--account"),
             .arg("limit", "--limit", "Max items to scan per source (default: 50).", as: .integer),
             .arg("min_confidence", "--min-confidence", "Minimum confidence (0.0-1.0) to include an action (default: 0.5).", as: .number),
-            .arg("provider", "--provider"),
-            .arg("model", "--model"),
-            .arg("api_key", "--api-key", "API key for the Claude provider."),
             .arg("list", "--list", "Reminder list name to create into (used when create=true)."),
             .arg("create", "--create", "Create reminders from the extracted actions (side-effecting)."),
         ]),

@@ -57,12 +57,12 @@ final class DigestTests: XCTestCase {
 
     func testDigestSkipMailPasses() throws {
         let cmd = try DigestCommand.parse(["--skip", "mail"])
-        XCTAssertEqual(cmd.skip, ["mail"])
+        XCTAssertEqual(cmd.skip, [.mail])
     }
 
     func testDigestSkipMultipleSectionsPasses() throws {
         let cmd = try DigestCommand.parse(["--skip", "mail", "notes"])
-        XCTAssertEqual(cmd.skip, ["mail", "notes"])
+        XCTAssertEqual(cmd.skip, [.mail, .notes])
     }
 
     func testDigestSkipUnknownSectionFails() {

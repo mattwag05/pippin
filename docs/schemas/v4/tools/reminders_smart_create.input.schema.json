@@ -23,14 +23,6 @@
     "list" : {
       "description" : "Target list name (resolved for you).",
       "type" : "string"
-    },
-    "model" : {
-      "description" : "Model name.",
-      "type" : "string"
-    },
-    "provider" : {
-      "description" : "AI provider: ollama, claude, openai, or apple.",
-      "type" : "string"
     }
   },
   "required" : [

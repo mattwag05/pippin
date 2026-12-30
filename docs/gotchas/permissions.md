@@ -64,6 +64,24 @@ partial folder grant shows up row by row.
 4. If doctor's Installed pippins row fails, two copies are installed with separate grants. Ask the user to keep one.
 5. Do not fall back to `osascript` to get around the denial. It needs its own grant and skips Pippin's safety controls.
 
+## "Never asked" and "turned off" are two different answers
+
+EventKit and Contacts cannot tell you why access is missing from the error alone, so Pippin reads
+the authorization status and says which case it is. A `notDetermined` Calendar, Reminders or
+Contacts permission is not a denial: the message says "macOS has not asked yet", names the exact
+binary path, and gives the read that makes macOS ask once in a Terminal (`calendar list`,
+`reminders lists`, `contacts list`). A denied one says the access is "turned off" and names the
+System Settings pane to switch on. The path is the one macOS checks for the responsible process:
+this copy of Pippin, or the app that started it. `PrivacyAccessTests.testNeverAskedIsNotCalledDeniedAndNamesTheExactFile`,
+`PrivacyAccessTests.testTurnedOffNamesTheSettingsPage`
+
+## `digest` sections
+
+`pippin digest` (and the `digest` MCP tool) takes `--calendar` and `--list` to narrow the calendar
+and reminder sections, and `--skip mail,calendar,reminders,notes` to leave sections out. A skipped
+section is never asked for and its field stays empty, which under an agent's limits is how a
+`digest` call stays inside the apps the agent was given.
+
 ## The "first use" trap (why priming exists)
 
 A `.notDetermined` EventKit/Contacts permission only prompts on first access. If

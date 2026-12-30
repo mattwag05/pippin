@@ -133,6 +133,21 @@ final class MailEnvelopeIndexTests: XCTestCase {
         try MailEnvelopeIndex(dbQueue: q ?? makeFixtureDB(), accounts: Self.accounts)
     }
 
+    /// An agent held to some mail sees only that, in every index query, with no account named.
+    func testAnAgentsLimitsApplyToEveryIndexQuery() throws {
+        let index = try makeIndex()
+        setenv(AgentScope.environmentKey, AgentScope(mail: ["Work/INBOX"]).environmentValue, 1)
+        defer { unsetenv(AgentScope.environmentKey) }
+        XCTAssertEqual(try Set(index.listMessages(account: nil, mailbox: "INBOX", unread: false, limit: 50, offset: 0, after: nil, before: nil).map(\.account)), ["Work"])
+        XCTAssertEqual(try index.searchScan(
+            query: "example.com", account: nil, mailbox: nil, limit: 50, offset: 0, after: nil, before: nil, to: nil, from: nil
+        ).messages.filter { $0.account != "Work" || $0.mailbox.lowercased() != "inbox" }.count, 0)
+        XCTAssertEqual(try index.activityScan(account: nil, mailboxes: ["INBOX", "Sent"], since: nil, limit: 50).messages.map(\.account), ["Work"])
+        XCTAssertEqual(try index.mailboxSummaries(account: nil).map(\.account), ["Work"])
+        XCTAssertEqual(try index.mailboxCountsByAccount(), ["Personal": 0, "Work": 1])
+        XCTAssertThrowsError(try index.listMessages(account: "Personal", mailbox: "INBOX", unread: false, limit: 50, offset: 0, after: nil, before: nil))
+    }
+
     private func iso(_ epoch: Int) -> String {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")

@@ -18,6 +18,7 @@ For the promises made to callers, read [contract.md](contract.md). For tool argu
 | [pippin/Formatting/](../pippin/Formatting) | The envelope, error codes, exit codes, field projection. |
 | [pippin/Pagination/](../pippin/Pagination) | Cursor encoding and page helpers. |
 | [pippin/Jobs/](../pippin/Jobs) | Detached jobs. |
+| [pippin/Safety/](../pippin/Safety) | The MCP safety gate: `SafetyGate` (the single chokepoint), `SafetyPolicy` (the policy file), `ProtectedAction`, `ApprovalDesk` and `MacActionApprover` (the owner's dialog), `AgentScope` and `AgentAccess` (agent limits), `UntrustedContent`, `MailRisk`, `OutsideText`, `ActionLog`, `Undo`, `CallerIdentity`. See [safety-model.md](safety-model.md). |
 | [pippin/Scripting/](../pippin/Scripting) | `ScriptRunner` (osascript), JXA string escaping, the Automation pre-check. |
 | [Tests/PippinTests/](../Tests/PippinTests) | The test suite. |
 | [docs/schemas/v4/](schemas/v4) | Generated JSON schemas. |
@@ -149,10 +150,11 @@ Inside `run`, the order is:
 4. Dry run: run the tool's own preview, or answer from the gate. No token, no rate count.
 5. Idempotency: replay the stored result, or refuse a conflicting key.
 6. Rate limit, checked before a token is issued.
-7. Confirm token: issue one and return `confirmation_required`, or redeem the one presented.
-8. Record the call in the rate limiter and the idempotency store, snapshot the prior state for undo, run the child, then write the `outcome` line and the undo record.
+7. Owner's approval: if the call is a protected action (or the rule is `approve`), read the target, open the dialog through `ApprovalDesk` / `MacActionApprover`, and wait up to 40 s for a click on Allow Once. Refuse with `approval_denied`, `approval_timed_out`, `approval_unavailable`, `approval_busy`, `approval_paused`, `approval_pending` or `approval_target_changed`. A protected call never issues a token.
+8. Confirm token (only when the rule is `confirm`): issue one and return `confirmation_required`, or redeem the one presented.
+9. Record the call in the rate limiter and the idempotency store, snapshot the prior state for undo, run the child, then write the `outcome` line and the undo record.
 
-State lives in memory (confirm tokens) and in files under `~/.local/share/pippin/` (action log, `rate-limits.json`, `idempotency.json`, `undo/`). The policy is `~/.config/pippin/policy.json`. `PIPPIN_STATE_DIR` and `PIPPIN_POLICY` move them (`SafetyPaths`).
+State lives in memory (confirm tokens, the approval refusal memory) and in files under `~/.local/share/pippin/` (action log, `rate-limits.json`, `idempotency.json`, `undo/`). The policy is `~/.config/pippin/policy.json`. `PIPPIN_STATE_DIR` and `PIPPIN_POLICY` move them (`SafetyPaths`).
 
 The plain CLI does not go through the gate. A command typed in a terminal has no policy, token, rate limit or action log entry. `batch` and `job_run` run commands without the dispatcher's gate, so `MCPCommandPolicy` refuses under MCP any command the policy denies, confirms or rate limits. The full model, with the test behind each claim, is in [safety-model.md](safety-model.md).
 
@@ -363,17 +365,17 @@ The SQLite caches open through `openCacheQueue` ([CacheDB.swift](../pippin/Cache
 
 ## Remote access
 
-`pippin mcp-server --http 8790` turns the server into MCP Streamable HTTP plus an OAuth 2.1 sign-in, so a client on the internet (claude.ai, Cowork in the cloud, Claude Duet) can reach the Mac. The pieces live in [pippin/Remote/](../pippin/Remote):
+`pippin mcp-server --http 8790` turns the server into MCP Streamable HTTP plus an OAuth 2.1 sign-in or a token per agent, so an agent on another machine in the owner's tailnet can reach the Mac. `pippin remote setup` publishes it to the tailnet only, with Tailscale Serve on port 8448. Requests that arrived through a Funnel, or with a `Host` that is not the public origin, are refused. The pieces live in [pippin/Remote/](../pippin/Remote):
 
 | Part | Job |
 | --- | --- |
-| [HTTPListener](../pippin/Remote/HTTPListener.swift) | HTTP/1.1 on 127.0.0.1 only. TLS is the tunnel's job (Tailscale Funnel, Cloudflare Tunnel). Requests are size-capped, one per connection. |
+| [HTTPListener](../pippin/Remote/HTTPListener.swift) | HTTP/1.1 on 127.0.0.1 only. TLS is Tailscale Serve's job, or a private proxy of the owner's. Requests are size-capped, one per connection. |
 | [RemoteHandler](../pippin/Remote/RemoteHandler.swift) | The request path: OAuth (PKCE S256, Client ID Metadata Documents, audience-bound tokens, rotating refresh tokens) and the MCP dispatch. |
 | [MacApprover](../pippin/Remote/MacApprover.swift) | The sign-in dialog: the person at the Mac types the code the browser page shows. Client-supplied text reaches AppleScript only as an argv item. |
-| [RemoteGrantStore](../pippin/Remote/RemoteGrantStore.swift) | Approved clients in `~/.config/pippin/remote-grants.json` (mode 0600). Only SHA-256 hashes of tokens are stored. |
-| [RemoteSetup](../pippin/Remote/RemoteSetup.swift) | `pippin remote setup/status/...`: LaunchAgent, Tailscale Funnel wiring, port-443 guard. |
+| [RemoteGrantStore](../pippin/Remote/RemoteGrantStore.swift) | Approved clients in `~/.config/pippin/remote-grants.json` (mode 0600). Only SHA-256 hashes of tokens are stored. Agent tokens live beside it in `remote-agents.json`, hashes only, 90-day expiry by default. |
+| [RemoteSetup](../pippin/Remote/RemoteSetup.swift) | `pippin remote setup/status/...`: LaunchAgent, Tailscale Serve wiring, refuses a port that is busy or already published to the public internet, tears down a pre-3.0 Funnel. |
 
-Remote clients get the 45 read-only tools by default; `--allow-writes` opts in and the safety gate still applies. The setup walk-through and the full protection model are in [remote-access.md](remote-access.md).
+Remote callers get the read-only tools by default; `--allow-writes` opts in for OAuth clients, and `--allow-write` per agent for agent tokens. The safety gate and the approval dialog apply either way. The setup walk-through and the full protection model are in [remote-access.md](remote-access.md).
 
 ## Test strategy
 

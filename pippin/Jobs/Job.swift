@@ -38,6 +38,8 @@ public struct Job: Codable, Sendable, Equatable {
     public var errorCode: String?
     /// The `pippin job schedule` entry that fired this job, if any.
     public var scheduleId: String?
+    /// `CallerIdentity.id` of the MCP caller that started it; nil from a terminal.
+    public var caller: String?
 
     /// Derived from `endedAt - startedAt`. Serialized as `duration_ms` on
     /// terminal states; nil while the job is still running.
@@ -47,7 +49,7 @@ public struct Job: Codable, Sendable, Equatable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case v, id, argv, pid, status
+        case v, id, argv, pid, status, caller
         case exitCode = "exit_code"
         case errorCode = "error_code"
         case scheduleId = "schedule_id"
@@ -64,7 +66,8 @@ public struct Job: Codable, Sendable, Equatable {
         exitCode: Int32? = nil,
         startedAt: Date = Date(),
         endedAt: Date? = nil,
-        scheduleId: String? = nil
+        scheduleId: String? = nil,
+        caller: String? = nil
     ) {
         v = 1
         self.id = id
@@ -75,6 +78,7 @@ public struct Job: Codable, Sendable, Equatable {
         self.startedAt = startedAt
         self.endedAt = endedAt
         self.scheduleId = scheduleId
+        self.caller = caller
     }
 
     /// Record how the child ended. A signal death is `killed`, never `done`.
@@ -100,6 +104,7 @@ public struct Job: Codable, Sendable, Equatable {
         try container.encodeIfPresent(exitCode, forKey: .exitCode)
         try container.encodeIfPresent(errorCode, forKey: .errorCode)
         try container.encodeIfPresent(scheduleId, forKey: .scheduleId)
+        try container.encodeIfPresent(caller, forKey: .caller)
         try container.encode(startedAt, forKey: .startedAt)
         try container.encodeIfPresent(endedAt, forKey: .endedAt)
         try container.encodeIfPresent(durationMs, forKey: .durationMs)
@@ -115,6 +120,7 @@ public struct Job: Codable, Sendable, Equatable {
         exitCode = try c.decodeIfPresent(Int32.self, forKey: .exitCode)
         errorCode = try c.decodeIfPresent(String.self, forKey: .errorCode)
         scheduleId = try c.decodeIfPresent(String.self, forKey: .scheduleId)
+        caller = try c.decodeIfPresent(String.self, forKey: .caller)
         startedAt = try c.decode(Date.self, forKey: .startedAt)
         endedAt = try c.decodeIfPresent(Date.self, forKey: .endedAt)
         // duration_ms is derived from endedAt; ignore any persisted value.

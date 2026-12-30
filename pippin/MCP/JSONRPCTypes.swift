@@ -7,10 +7,15 @@ import Foundation
 
 /// JSON-RPC IDs may be strings, numbers, or null. We preserve whichever form arrived
 /// so the response echoes the same shape back to the client.
-enum JSONRPCID: Codable, Equatable {
+enum JSONRPCID: Codable, Hashable {
     case string(String)
     case int(Int64)
     case null
+
+    /// The id a `notifications/cancelled` names; nil for anything but a string or a number.
+    init?(_ value: JSONValue?) {
+        if let text = value?.stringValue { self = .string(text) } else if case let .int(number)? = value { self = .int(number) } else { return nil }
+    }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
@@ -116,6 +121,7 @@ struct JSONRPCError: Encodable {
 
     // Standard JSON-RPC 2.0 error codes.
     static let parseError = -32700
+    static let invalidRequest = -32600
     static let methodNotFound = -32601
     static let invalidParams = -32602
     static let internalError = -32603

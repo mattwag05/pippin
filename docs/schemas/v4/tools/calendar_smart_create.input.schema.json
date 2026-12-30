@@ -28,14 +28,6 @@
     "idempotencyKey" : {
       "description" : "A repeat of this key and arguments within 24 hours replays the first result.",
       "type" : "string"
-    },
-    "model" : {
-      "description" : "Model name.",
-      "type" : "string"
-    },
-    "provider" : {
-      "description" : "AI provider: ollama, claude, openai, or apple.",
-      "type" : "string"
     }
   },
   "required" : [

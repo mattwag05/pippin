@@ -1,6 +1,10 @@
 import ArgumentParser
 import Foundation
 
+public enum DigestSection: String, CaseIterable, ExpressibleByArgument, Sendable {
+    case mail, calendar, reminders, notes
+}
+
 public struct DigestCommand: AgentCommand {
     public static let configuration = CommandConfiguration(
         commandName: "digest",
@@ -16,8 +20,14 @@ public struct DigestCommand: AgentCommand {
     @Option(name: .long, help: "Days of upcoming calendar events beyond today (default: 7).")
     public var calendarDays: Int = 7
 
-    @Option(name: .long, parsing: .upToNextOption, help: "Sections to skip: mail, calendar, reminders, notes.")
-    public var skip: [String] = []
+    @Option(name: .long, help: "Only these calendars, by name or ID. Repeat for more than one.")
+    public var calendar: [String] = []
+
+    @Option(name: .long, help: "Only these reminder lists, by name or ID. Repeat for more than one.")
+    public var list: [String] = []
+
+    @Option(name: .long, parsing: .upToNextOption, help: "Sections to skip.")
+    public var skip: [DigestSection] = []
 
     @OptionGroup public var output: OutputOptions
 
@@ -33,12 +43,6 @@ public struct DigestCommand: AgentCommand {
         guard calendarDays > 0, calendarDays <= 366 else {
             throw ValidationError("--calendar-days must be between 1 and 366.")
         }
-        let validSections: Set = ["mail", "calendar", "reminders", "notes"]
-        for section in skip {
-            guard validSections.contains(section) else {
-                throw ValidationError("Unknown section '\(section)'. Valid values: mail, calendar, reminders, notes.")
-            }
-        }
     }
 
     /// End of the "upcoming" calendar window. `calendarDays` is days *beyond
@@ -52,8 +56,13 @@ public struct DigestCommand: AgentCommand {
     }
 
     public mutating func execute() async throws -> AgentResult {
-        let sources = Self.liveSources(mailLimit: mailLimit, notesLimit: notesLimit, calendarDays: calendarDays)
-        return await AgentResult(Self.assemble(skipping: Set(skip), from: sources))
+        let sources = Self.liveSources(
+            mailLimit: mailLimit, notesLimit: notesLimit, calendarDays: calendarDays, calendars: calendar, lists: list
+        )
+        // A section the agent has no access to is left out and said so.
+        let closed = DigestSection.allCases.filter { !AgentScope.allowsApp($0.rawValue) && !skip.contains($0) }
+        let digest = await Self.assemble(skipping: Set((skip + closed).map(\.rawValue)), from: sources, notes: closed.map { "\($0.rawValue): this agent has no access to it" })
+        return AgentResult(digest)
     }
 
     /// One section's payload with the warnings it raised, kept together so the
@@ -76,7 +85,7 @@ public struct DigestCommand: AgentCommand {
     /// Gather the four sections at once. They read four different apps and
     /// share nothing, so the digest costs its slowest section, not the sum.
     /// A skipped section is never asked for and stays empty.
-    static func assemble(skipping skip: Set<String>, from sources: Sources) async -> DigestPayload {
+    static func assemble(skipping skip: Set<String>, from sources: Sources, notes left: [String] = []) async -> DigestPayload {
         async let mailTask = skip.contains("mail")
             ? Section(payload: DigestPayload.MailSection(totalUnread: 0, perAccount: []))
             : sources.mail()
@@ -96,20 +105,22 @@ public struct DigestCommand: AgentCommand {
             calendar: calendar.payload,
             reminders: reminders.payload,
             notes: notes.payload,
-            warnings: mail.warnings + calendar.warnings + reminders.warnings + notes.warnings
+            warnings: left + mail.warnings + calendar.warnings + reminders.warnings + notes.warnings
         )
     }
 
-    static func liveSources(mailLimit: Int, notesLimit: Int, calendarDays: Int) -> Sources {
+    static func liveSources(
+        mailLimit: Int, notesLimit: Int, calendarDays: Int, calendars: [String] = [], lists: [String] = []
+    ) -> Sources {
         let cal = Calendar.current
         let startOfDay = cal.startOfDay(for: Date())
         let endOfDay = cal.date(byAdding: .day, value: 1, to: startOfDay)!
         return Sources(
             mail: { await mailSection(limit: mailLimit) },
             calendar: {
-                await calendarSection(startOfDay: startOfDay, endOfDay: endOfDay, calendarDays: calendarDays, cal: cal)
+                await calendarSection(startOfDay: startOfDay, endOfDay: endOfDay, calendarDays: calendarDays, cal: cal, named: calendars)
             },
-            reminders: { await remindersSection(startOfDay: startOfDay, endOfDay: endOfDay) },
+            reminders: { await remindersSection(startOfDay: startOfDay, endOfDay: endOfDay, named: lists) },
             notes: { await notesSection(limit: notesLimit) }
         )
     }
@@ -153,7 +164,7 @@ public struct DigestCommand: AgentCommand {
     }
 
     private static func calendarSection(
-        startOfDay: Date, endOfDay: Date, calendarDays: Int, cal: Calendar
+        startOfDay: Date, endOfDay: Date, calendarDays: Int, cal: Calendar, named: [String]
     ) async -> Section<DigestPayload.CalendarSection> {
         var section = Section(payload: DigestPayload.CalendarSection(today: [], upcoming: []))
         do {
@@ -166,13 +177,24 @@ public struct DigestCommand: AgentCommand {
             guard let upcomingEnd = upcomingWindowEnd(endOfToday: endOfDay, calendarDays: calendarDays, calendar: cal) else {
                 throw CalendarBridgeError.dateParseError("could not compute the \(calendarDays)-day upcoming window")
             }
-            async let todayEvents = bridge.listEvents(from: startOfDay, to: endOfDay)
-            async let upcomingEvents = bridge.listEvents(from: endOfDay, to: upcomingEnd)
-            let (today, upcoming) = try await (todayEvents, upcomingEvents)
-            if today.timedOut || upcoming.timedOut {
+            var (today, upcoming): ([CalendarEvent], [CalendarEvent]) = ([], [])
+            var timedOut = false
+            for calendar in named.isEmpty ? [nil] : named.map(Optional.some) {
+                async let todayEvents = bridge.listEvents(from: startOfDay, to: endOfDay, calendarId: calendar)
+                async let upcomingEvents = bridge.listEvents(from: endOfDay, to: upcomingEnd, calendarId: calendar)
+                let (now, later) = try await (todayEvents, upcomingEvents)
+                today += now.results
+                upcoming += later.results
+                timedOut = timedOut || now.timedOut || later.timedOut
+            }
+            if named.count > 1 {
+                today.sort { $0.startDate < $1.startDate }
+                upcoming.sort { $0.startDate < $1.startDate }
+            }
+            if timedOut {
                 section.warnings.append("calendar: fetch did not complete within 15s — section may be incomplete")
             }
-            section.payload = DigestPayload.CalendarSection(today: today.results, upcoming: upcoming.results)
+            section.payload = DigestPayload.CalendarSection(today: today, upcoming: upcoming)
         } catch {
             section.warnings.append("calendar: \(error.localizedDescription)")
         }
@@ -180,14 +202,19 @@ public struct DigestCommand: AgentCommand {
     }
 
     private static func remindersSection(
-        startOfDay: Date, endOfDay: Date
+        startOfDay: Date, endOfDay: Date, named: [String]
     ) async -> Section<DigestPayload.RemindersSection> {
         var section = Section(payload: DigestPayload.RemindersSection(dueToday: [], overdue: []))
         do {
             let bridge = RemindersBridge()
-            let outcome = try await bridge.listReminders(completed: false, limit: 500)
-            let allReminders = outcome.results
-            if outcome.timedOut {
+            var allReminders: [ReminderItem] = []
+            var timedOut = false
+            for list in named.isEmpty ? [nil] : named.map(Optional.some) {
+                let outcome = try await bridge.listReminders(listId: list, completed: false, limit: 500)
+                allReminders += outcome.results
+                timedOut = timedOut || outcome.timedOut
+            }
+            if timedOut {
                 section.warnings.append("reminders: fetch did not complete within 15s — section may be incomplete")
             }
             let dueToday = allReminders.filter { r in

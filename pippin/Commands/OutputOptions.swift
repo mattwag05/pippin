@@ -56,12 +56,14 @@ public struct OutputOptions: ParsableArguments {
             }
             return try projectedAgentJSON(
                 result.payload, fields: effectiveFields, startedAt: startedAt,
-                warnings: warnings.isEmpty ? nil : warnings, partial: result.partial, nextCursor: result.nextCursor
+                warnings: warnings.isEmpty ? nil : warnings, partial: result.partial, nextCursor: result.nextCursor,
+                securityNotes: result.securityNotes
             )
         }
         return try agentJSON(
             result.payload, startedAt: startedAt, warnings: result.warnings,
-            partial: result.partial, nextCursor: result.nextCursor
+            partial: result.partial, nextCursor: result.nextCursor,
+            securityNotes: result.securityNotes
         )
     }
 }

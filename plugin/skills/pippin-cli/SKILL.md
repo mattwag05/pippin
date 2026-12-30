@@ -16,10 +16,10 @@ every command speaks a stable, versioned JSON envelope.
 **Current state:** `pippin --version` reports the release. The MCP server (`pippin mcp-server`) exposes
 81 tools (mail, calendar, reminders, contacts, notes, memos, messages, status, doctor,
 agent-info, and more); `pippin agent-info` lists the exact set. When the plugin that ships this skill is
-installed, it attaches the server for you. Clients that run in the cloud cannot start a local server:
-they reach Pippin through `pippin remote setup` and a custom connector, with read-only tools unless
-remote writes were allowed. Any agent without the MCP server falls back to the CLI: see "How to call
-pippin" below.
+installed, it attaches the server for you. Cloud services cannot reach Pippin. An agent on another
+machine in the owner's tailnet can use `pippin remote setup` (Tailscale Serve, tailnet only) with a
+token of its own, read-only unless the owner granted writes. Any agent without the MCP server falls
+back to the CLI: see "How to call pippin" below.
 
 ## Trigger phrases
 
@@ -80,7 +80,11 @@ These are the difference between fast, cheap calls and slow, token-heavy ones:
 
 ## MCP safety gate (writes over MCP only)
 
-Under the default policy, sends (`mail_send`, `mail_reply`, `mail_forward`, `messages_send`) and every `*_delete` tool first return `confirmation_required` with `error.details.confirmToken`; repeat the same call with `confirmToken` to carry it out. A token works once, for those exact arguments, for 5 minutes. Any mutating tool takes `dryRun: true` to preview without a token. The gate does not apply to the CLI (there, sends preview until `--confirm` and deletes need `--force`).
+Under the default policy, some actions are **protected**: they need the owner to click **Allow Once** in a dialog the server opens on the Mac. Protected: `mail_send`, `mail_reply`, `mail_forward`, `mail_apply_rules` with `--live`, `mail_move` into trash or junk, `contacts_create`, `contacts_edit`, `notes_edit` with `--force`, `memos_export`, `messages_exclude_remove`, `calendar_edit` on an event with invitees, and every `*_delete` tool. You never receive a code or a token for these. The call waits while the dialog is up and answers `approval_pending` (retryable) if it is not answered, `approval_denied` if refused; repeat the identical call to pick up the answer. A policy file can deny these or add a token, but cannot switch the dialog off.
+
+A tool the policy sets to `confirm` (`messages_send` by default, draft only) answers the first call with `confirmation_required` and `error.details.confirmToken`; repeat the same call with `confirmToken` to carry it out. A token works once, for one caller and those exact arguments, for 5 minutes, and is not a person's yes.
+
+Any mutating tool takes `dryRun: true` to preview: no token, no dialog, nothing changed. The gate does not apply to the CLI (there, sends preview until `--confirm` and deletes need `--force`). A broken policy file refuses every tool, reads included, except `policy_show` and `doctor`.
 
 **Undo:** edits made through MCP (reminders, calendar, notes, contacts, mail move and mark) can be reversed with the `undo` tool and the `id` from `action_log`. CLI edits cannot be undone. Sends, deletes and creates are never undoable.
 

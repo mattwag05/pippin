@@ -5,7 +5,7 @@ public final class RemindersBridge: @unchecked Sendable {
     private let store: EKEventStore
 
     public init() {
-        store = EKEventStore()
+        store = ScopedEventStore.make()
     }
 
     // MARK: - Soft timeout

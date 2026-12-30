@@ -103,9 +103,10 @@ public struct McpServerCommand: AsyncParsableCommand {
         }
         MCPStdioWriter.log("pippin mcp-server ready (\(MCPToolRegistry.tools.count) tools, binary: \(pippinPath))")
 
-        // readLine blocks on stdin between messages — exactly the semantics an MCP stdio
-        // server wants (requests are handled serially, as before this command went
-        // async). Loop exits when the client closes stdin.
+        // Tool calls run one after another, in order; everything else is answered
+        // at once, so a cancel or a ping gets through while a call is running.
+        // The loop ends when the client closes stdin, and queued calls finish first.
+        let calls = StdioCalls()
         while let line = readLine(strippingNewline: true) {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if trimmed.isEmpty { continue }
@@ -123,14 +124,25 @@ public struct McpServerCommand: AsyncParsableCommand {
                 continue
             }
 
-            if let response = await MCPDispatcher.handle(request, pippinPath: pippinPath, apps: apps) {
+            if request.method == "notifications/cancelled" {
+                if let id = JSONRPCID(request.params?["requestId"]) { calls.cancel(id) }
+                continue
+            }
+            let answer: @Sendable () async -> Void = {
+                guard let response = await MCPDispatcher.handle(request, pippinPath: pippinPath, apps: apps), !Task.isCancelled else { return }
                 do {
                     try MCPStdioWriter.send(response)
                 } catch {
                     MCPStdioWriter.log("Failed to write response: \(error.localizedDescription)")
                 }
             }
+            if request.method == "tools/call", let id = request.id {
+                calls.add(id, answer)
+            } else {
+                await answer()
+            }
         }
+        await calls.finish()
 
         MCPStdioWriter.log("pippin mcp-server: stdin closed, exiting")
     }
@@ -148,8 +160,11 @@ public struct McpServerCommand: AsyncParsableCommand {
             agents: agentTokens ? AgentTokenStore() : nil,
             agentDispatch: agentTokens ? Self.agentDispatch(pippinPath: pippinPath, apps: apps) : nil,
             approve: MacApprover.live,
-            dispatch: { request in
-                await MCPDispatcher.handle(request, pippinPath: pippinPath, apps: apps, readOnly: readOnly)
+            dispatch: { request, caller in
+                await MCPDispatcher.handle(
+                    request, pippinPath: pippinPath, apps: apps, readOnly: readOnly,
+                    caller: caller.identity, stillAuthorized: caller.stillAuthorized
+                )
             }
         )
         let listener = try HTTPListener(port: port) { request in
@@ -170,10 +185,11 @@ public struct McpServerCommand: AsyncParsableCommand {
     /// An agent sees the server's tool groups narrowed to its own, is otherwise
     /// read-only, and may call only the write tools it was granted by name.
     static func agentDispatch(pippinPath: String, apps: Set<String>?) -> RemoteHandler.AgentDispatch {
-        { request, agent in
+        { request, agent, caller in
             await MCPDispatcher.handle(
                 request, pippinPath: pippinPath, apps: agentGroups(server: apps, agent: agent.apps),
-                readOnly: true, writeAllowlist: agent.writeTools
+                readOnly: true, writeAllowlist: agent.writeTools,
+                caller: caller.identity, stillAuthorized: caller.stillAuthorized
             )
         }
     }
@@ -199,5 +215,49 @@ public struct McpServerCommand: AsyncParsableCommand {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let data = try encoder.encode(result)
         print(String(decoding: data, as: UTF8.self))
+    }
+}
+
+/// The stdio transport's tool calls: a queue of one at a time, each cancellable by its id.
+final class StdioCalls: @unchecked Sendable {
+    private let lock = NSLock()
+    private var last: Task<Void, Never>?
+    private var waiting: [JSONRPCID: Task<Void, Never>] = [:]
+
+    func add(_ id: JSONRPCID, _ work: @escaping @Sendable () async -> Void) {
+        lock.lock()
+        defer { lock.unlock() }
+        let previous = last
+        let task = Task {
+            await previous?.value
+            if !Task.isCancelled { await work() }
+            self.remove(id)
+        }
+        last = task
+        waiting[id] = task
+    }
+
+    /// Stops a running call or drops a queued one. An unknown id is ignored, as the protocol asks.
+    func cancel(_ id: JSONRPCID) {
+        lock.lock()
+        let task = waiting[id]
+        lock.unlock()
+        task?.cancel()
+    }
+
+    func finish() async {
+        await current()?.value
+    }
+
+    private func current() -> Task<Void, Never>? {
+        lock.lock()
+        defer { lock.unlock() }
+        return last
+    }
+
+    private func remove(_ id: JSONRPCID) {
+        lock.lock()
+        waiting[id] = nil
+        lock.unlock()
     }
 }

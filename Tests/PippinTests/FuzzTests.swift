@@ -223,6 +223,20 @@ final class FuzzTests: XCTestCase {
 
     // MARK: - Agent-supplied and store-supplied parsers
 
+    func testHTTPRequestParserNeverTraps() {
+        let seed = Fuzz.seed(default: 0x5EED_000C)
+        var rng = FuzzRNG(seed: seed)
+        let pieces = [
+            "POST /mcp HTTP/1.1", "GET / HTTP/1.1", "\r\n", "\r\n\r\n", "Host: a", "Transfer-Encoding: chunked", "Content-Length: ", "9223372036854775807",
+            "7fffffffffffffff", "7ffffffffffffffe", "ffffffffffffffff", "-1", "0", "1", "5", "A", ":", ";x=y", "\0", "\u{FFFD}", " ", "%zz", "/?a=b&a",
+        ]
+        for _ in 0 ..< 4000 {
+            let text = (0 ... rng.below(14)).map { _ in rng.pick(pieces) }.joined()
+            _ = HTTPListener.parse(Data(text.utf8))
+            _ = HTTPListener.parse(Data(("POST /mcp HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n1\r\nA\r\n" + text).utf8))
+        }
+    }
+
     func testMailCompoundIdParserReturnsOrThrowsTyped() {
         let seed = Fuzz.seed(default: 0x5EED_0004)
         var rng = FuzzRNG(seed: seed)

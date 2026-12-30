@@ -89,7 +89,7 @@ final class UndoTests: XCTestCase {
 
     /// Run `tool` through the gate and return its log entry.
     private func act(_ tool: String, _ args: JSONValue, runner: FakeRunner) async throws -> ActionEntry {
-        let result = await sandbox.gate().attempt(tool, args, runner: runner)
+        let result = await sandbox.gate(owner: FakeOwner(.approved)).attempt(tool, args, runner: runner)
         XCTAssertNil(result.code, "\(tool): \(result)")
         return try XCTUnwrap(ActionLog(path: sandbox.logPath).entries().first)
     }
@@ -229,6 +229,19 @@ final class UndoTests: XCTestCase {
         XCTAssertEqual(item["jobTitle"], .string(""))
         XCTAssertEqual(item["emails"]?.arrayValue?.first?["value"], .string("ada@example.com"))
         assertRealCommands(runner.calls)
+    }
+
+    func testUndoOfAProtectedChangeAsksTheOwnerAgain() async throws {
+        let item = FakeItem(["id": .string("CONTACT-1"), "fullName": .string("Ada Lovelace"), "givenName": .string("Ada")], flags: Self.contactFlags)
+        let runner = item.runner
+        let entry = try await act("contacts_edit", .object(["identifier": .string("CONTACT-1"), "first": .string("Augusta")]), runner: runner)
+        let before = runner.actingCalls.count
+        let owner = FakeOwner(.denied)
+        let refused = await sandbox.gate(owner: owner).attempt("undo", .object(["id": .string(entry.id)]), runner: runner)
+        XCTAssertEqual(refused.code, "approval_denied")
+        XCTAssertEqual(runner.actingCalls.count, before)
+        XCTAssertEqual(owner.requests.first?.action, "undo an earlier action: change a contact")
+        XCTAssertTrue(owner.requests.first?.facts.contains(.init(label: "Puts back", value: "--first=Ada")) == true, "\(owner.requests)")
     }
 
     func testUndoContactsEditRestoresEveryAddressWithItsLabel() async throws {

@@ -225,14 +225,19 @@ extension MailBridge {
     }
 
     /// `findMessageById(acct, mailboxName, id)`, with the lookups it needs.
-    static func jsFindMessageById() -> String {
-        """
+    /// For an agent held to some mailboxes of `account` the fallback stays in them:
+    /// a message id with an allowed mailbox in front must not reach another one.
+    static func jsFindMessageById(account: String) -> String {
+        let named = AgentScope.current()?.mailboxes(of: account).map { Set($0.flatMap(MailEnvelopeIndex.mailboxNames(for:))).sorted() }
+        let only = named.flatMap { try? String(decoding: JSONEncoder().encode($0), as: UTF8.self) } ?? "null"
+        return """
         \(jsFindMailboxByName())
         \(jsCollectAllMailboxes())
         \(jsResolveMailbox())
         // Gmail labels (e.g. "Important", "Starred") are not addressable as mailboxes in Mail.app
         // — a message whose compound id embeds a label returns -1728 from the label lookup, but
         // lives in INBOX or [Gmail]/All Mail. Scan all mailboxes by id as a fallback.
+        var onlyMailboxes = \(only);
         function findMessageById(acct, mbHint, msgId) {
             var mb = resolveMailbox(acct, mbHint);
             if (mb !== null) {
@@ -244,6 +249,7 @@ extension MailBridge {
             var all = collectAllMailboxes(acct.mailboxes(), []);
             for (var i = 0; i < all.length; i++) {
                 if (mb !== null && all[i] === mb) continue; // already tried
+                if (onlyMailboxes !== null && onlyMailboxes.indexOf(all[i].name().toLowerCase()) < 0) continue;
                 try {
                     var found = all[i].messages.whose({id: msgId})();
                     if (found.length > 0) return found[0];

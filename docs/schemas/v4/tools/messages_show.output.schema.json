@@ -104,6 +104,9 @@
           "is_read" : {
             "type" : "boolean"
           },
+          "sender_unproven" : {
+            "type" : "boolean"
+          },
           "service" : {
             "type" : "string"
           },

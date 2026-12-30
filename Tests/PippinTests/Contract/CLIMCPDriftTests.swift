@@ -12,6 +12,10 @@ final class CLIMCPDriftTests: XCTestCase {
     /// CLI arguments deliberately not offered to MCP clients, with the tools
     /// they apply to (nil: every tool) and why. An entry that stops being
     /// needed fails `testAllowlistHasNoStaleEntries`.
+    private static let aiTools: Set<String> = [
+        "actions_extract", "calendar_agenda", "calendar_smart_create", "mail_extract", "mail_sanitize", "mail_triage",
+        "memos_capture_to_reminders", "memos_summarize", "reminders_smart_create",
+    ]
     static let cliOnly: [String: (tools: Set<String>?, reason: String)] = [
         "--help": (nil, "ArgumentParser built-in; prints text, not an envelope."),
         "--fields": (nil, "Row projection; offered on the list and search tools (MCPToolRegistry.projectableTools) only."),
@@ -31,13 +35,14 @@ final class CLIMCPDriftTests: XCTestCase {
         "--verbose": (["mail_search"], "Diagnostics on stderr, which MCP does not return."),
         "--embedding-model": (["mail_search"], "Semantic-search backend is the user's config."),
         "--ollama-url": (["mail_search"], "Semantic-search backend is the user's config."),
-        "--provider": (["mail_search"], "Semantic-search backend is the user's config."),
+        "--provider": (aiTools.union(["mail_search"]), "The AI backend is the user's config; an agent that names one is refused (provider_locked)."),
+        "--model": (aiTools, "As --provider."),
+        "--rules-file": (["mail_triage", "mail_apply_rules"], "Rules come from the user's own file, never from one an agent names."),
         "--type": (["calendar_events"], "Not exposed yet; calendarId and calendarName cover the common filter."),
         "--limit": (["calendar_upcoming", "contacts_search"], "Not exposed; pageSize is the row bound these tools offer."),
         "<0>": (["calendar_search"], "The positional query; the tool passes --query, which cannot be mistaken for a flag."),
         "--autonomous": (["messages_send"], "Refused for MCP clients by MCPCommandPolicy."),
         "--keep-converted": (["memos_transcribe"], "Leaves a temp file behind; a debugging switch."),
-        "--skip": (["digest"], "Not exposed yet."),
         "--no-mail": (["actions_extract"], "Not exposed yet."),
         "--no-notes": (["actions_extract"], "Not exposed yet."),
         "--latency": (["doctor"], "Adds up to 70 s, past the MCP call budget; run it from the CLI."),
@@ -153,7 +158,8 @@ final class CLIMCPDriftTests: XCTestCase {
     func testEnumsMatchCLIAllowedValues() {
         for contract in ContractProbe.contracts {
             for (name, keys) in contract.bindings.sorted(by: { $0.key < $1.key }) {
-                let schemaValues = contract.properties[name]?["enum"]?.arrayValue?.compactMap(\.stringValue)
+                let property = contract.properties[name]
+                let schemaValues = (property?["enum"] ?? property?["items"]?["enum"])?.arrayValue?.compactMap(\.stringValue)
                 for key in keys {
                     guard let cliValues = contract.cliArgument(key)?.allValues, !cliValues.isEmpty else { continue }
                     XCTAssertEqual(

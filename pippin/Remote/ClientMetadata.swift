@@ -1,4 +1,6 @@
 import Foundation
+import Network
+import Security
 
 /// An OAuth client described by a Client ID Metadata Document: the client id
 /// is an https URL whose JSON lists the client's name and redirect URIs.
@@ -79,23 +81,11 @@ enum ClientMetadataFetcher {
     static let live: Fetch = { clientId in
         let url = try validate(clientId)
         let host = url.host ?? ""
-        try await detachBlocking { try checkResolvesPublic(host) }
-        let config = URLSessionConfiguration.ephemeral
-        config.timeoutIntervalForRequest = 5
-        config.timeoutIntervalForResource = 5
-        let session = URLSession(configuration: config, delegate: NoRedirects(), delegateQueue: nil)
-        defer { session.invalidateAndCancel() }
-        var request = URLRequest(url: url)
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        let (data, response): (Data, URLResponse)
-        do { (data, response) = try await session.data(for: request) } catch {
-            throw ClientMetadataError.fetchFailed(error.localizedDescription)
-        }
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-            throw ClientMetadataError.fetchFailed("HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0)")
-        }
-        guard data.count <= 65536 else { throw ClientMetadataError.fetchFailed("document larger than 64 KB") }
-        return try ClientMetadata.parse(data, clientId: clientId)
+        let addresses = try await detachBlocking { try publicAddresses(of: host) }
+        let (status, body) = try await PinnedHTTPS.get(url, address: addresses[0])
+        guard status == 200 else { throw ClientMetadataError.fetchFailed("HTTP \(status)") }
+        guard body.count <= PinnedHTTPS.maxBody else { throw ClientMetadataError.fetchFailed("document larger than 64 KB") }
+        return try ClientMetadata.parse(body, clientId: clientId)
     }
 
     static func validate(_ clientId: String) throws -> URL {
@@ -117,10 +107,9 @@ enum ClientMetadataFetcher {
         return inet_pton(AF_INET, bare, &v4) == 1 || inet_pton(AF_INET6, bare, &v6) == 1
     }
 
-    /// shortcut: checks DNS once before the fetch, so a rebinding resolver
-    /// could still swap the address; upgrade to pinning the checked address if
-    /// this ever fetches anything with credentials.
-    static func checkResolvesPublic(_ host: String) throws {
+    /// Every address `host` resolves to, once each; throws if any is private.
+    /// The fetch goes to one of these and never asks the resolver again.
+    static func publicAddresses(of host: String) throws -> [String] {
         var hints = addrinfo(ai_flags: 0, ai_family: AF_UNSPEC, ai_socktype: SOCK_STREAM, ai_protocol: 0,
                              ai_addrlen: 0, ai_canonname: nil, ai_addr: nil, ai_next: nil)
         var head: UnsafeMutablePointer<addrinfo>?
@@ -128,11 +117,21 @@ enum ClientMetadataFetcher {
             throw ClientMetadataError.fetchFailed("cannot resolve \(host)")
         }
         defer { freeaddrinfo(head) }
+        var found: [String] = []
         var node: UnsafeMutablePointer<addrinfo>? = first
         while let entry = node {
-            if let addr = entry.pointee.ai_addr, !isPublic(addr) { throw ClientMetadataError.blockedHost(host) }
+            if let addr = entry.pointee.ai_addr {
+                guard isPublic(addr) else { throw ClientMetadataError.blockedHost(host) }
+                var text = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+                if getnameinfo(addr, entry.pointee.ai_addrlen, &text, socklen_t(text.count), nil, 0, NI_NUMERICHOST) == 0 {
+                    found.append(String(cString: text))
+                }
+            }
             node = entry.pointee.ai_next
         }
+        guard !found.isEmpty else { throw ClientMetadataError.fetchFailed("cannot resolve \(host)") }
+        // IPv4 first: a Mac without IPv6 cannot reach the others.
+        return found.filter { !$0.contains(":") } + found.filter { $0.contains(":") }
     }
 
     static func isPublic(_ addr: UnsafePointer<sockaddr>) -> Bool {
@@ -165,11 +164,112 @@ enum ClientMetadataFetcher {
         default: return true
         }
     }
+}
 
-    private final class NoRedirects: NSObject, URLSessionTaskDelegate {
-        func urlSession(_: URLSession, task _: URLSessionTask, willPerformHTTPRedirection _: HTTPURLResponse,
-                        newRequest _: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-            completionHandler(nil)
+/// One HTTPS GET to an address already checked, with the certificate still
+/// checked against the host's name. No redirects, no proxy, no cookies.
+enum PinnedHTTPS {
+    static let maxBody = 65536
+    static let timeout: TimeInterval = 5
+
+    static func get(_ url: URL, address: String) async throws -> (status: Int, body: Data) {
+        let host = url.host ?? ""
+        let tls = NWProtocolTLS.Options()
+        sec_protocol_options_set_tls_server_name(tls.securityProtocolOptions, host)
+        sec_protocol_options_add_tls_application_protocol(tls.securityProtocolOptions, "http/1.1")
+        let parameters = NWParameters(tls: tls)
+        parameters.preferNoProxies = true
+        let connection = NWConnection(host: NWEndpoint.Host(address), port: 443, using: parameters)
+        let parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        let target = (parts?.percentEncodedPath ?? "/") + (parts?.percentEncodedQuery.map { "?" + $0 } ?? "")
+        let request = "GET \(target) HTTP/1.1\r\nHost: \(host)\r\nAccept: application/json\r\nAccept-Encoding: identity\r\nUser-Agent: pippin\r\nConnection: close\r\n\r\n"
+        let exchange = Exchange(connection: connection)
+        return try await withCheckedThrowingContinuation { exchange.start(request: Data(request.utf8), $0) }
+    }
+
+    /// The status and body once `data` holds a whole response, nil while it does not.
+    static func parse(_ data: Data, closed: Bool) throws -> (status: Int, body: Data)? {
+        guard let end = data.range(of: Data("\r\n\r\n".utf8)) else {
+            if closed || data.count > 16384 { throw ClientMetadataError.fetchFailed("unreadable response") }
+            return nil
+        }
+        let lines = String(decoding: data[data.startIndex ..< end.lowerBound], as: UTF8.self).components(separatedBy: "\r\n")
+        let first = lines[0].split(separator: " ")
+        guard first.count >= 2, first[0].hasPrefix("HTTP/1."), let status = Int(first[1]) else {
+            throw ClientMetadataError.fetchFailed("unreadable response")
+        }
+        var headers: [String: String] = [:]
+        for line in lines.dropFirst() {
+            let pair = line.split(separator: ":", maxSplits: 1)
+            if pair.count == 2 { headers[pair[0].lowercased()] = pair[1].trimmingCharacters(in: .whitespaces) }
+        }
+        let rest = Data(data[end.upperBound...])
+        if headers["transfer-encoding"]?.lowercased() == "chunked" {
+            switch HTTPListener.decodeChunked(rest) {
+            case let .done(body): return (status, body)
+            case .needMore where !closed: return nil
+            default: throw ClientMetadataError.fetchFailed("unreadable response")
+            }
+        }
+        if let length = headers["content-length"].flatMap(Int.init), length >= 0 {
+            guard length <= maxBody else { throw ClientMetadataError.fetchFailed("document larger than 64 KB") }
+            if rest.count >= length { return (status, Data(rest.prefix(length))) }
+            if closed { throw ClientMetadataError.fetchFailed("the response was cut off") }
+            return nil
+        }
+        return closed ? (status, rest) : nil
+    }
+
+    private final class Exchange: @unchecked Sendable {
+        private let connection: NWConnection
+        private let queue = DispatchQueue(label: "pippin.metadata")
+        // Touched only on `queue`.
+        private var waiting: CheckedContinuation<(status: Int, body: Data), Error>?
+        private var buffer = Data()
+
+        init(connection: NWConnection) { self.connection = connection }
+
+        func start(request: Data, _ continuation: CheckedContinuation<(status: Int, body: Data), Error>) {
+            queue.async { [self] in
+                waiting = continuation
+                connection.stateUpdateHandler = { [self] state in
+                    switch state {
+                    case .ready:
+                        connection.send(content: request, completion: .contentProcessed { [self] error in
+                            if let error { finish(.failure(ClientMetadataError.fetchFailed("\(error)"))) }
+                        })
+                        read()
+                    case let .failed(error), let .waiting(error): finish(.failure(ClientMetadataError.fetchFailed("\(error)")))
+                    default: break
+                    }
+                }
+                connection.start(queue: queue)
+                queue.asyncAfter(deadline: .now() + PinnedHTTPS.timeout) { [self] in
+                    finish(.failure(ClientMetadataError.fetchFailed("timed out")))
+                }
+            }
+        }
+
+        private func read() {
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [self] data, _, isComplete, error in
+                if let data { buffer.append(data) }
+                guard buffer.count <= PinnedHTTPS.maxBody * 3 else {
+                    return finish(.failure(ClientMetadataError.fetchFailed("document larger than 64 KB")))
+                }
+                do {
+                    if let answer = try PinnedHTTPS.parse(buffer, closed: isComplete || error != nil) { finish(.success(answer)) } else { read() }
+                } catch {
+                    finish(.failure(error))
+                }
+            }
+        }
+
+        private func finish(_ result: Result<(status: Int, body: Data), Error>) {
+            guard let continuation = waiting else { return }
+            waiting = nil
+            connection.stateUpdateHandler = nil
+            connection.cancel()
+            continuation.resume(with: result)
         }
     }
 }

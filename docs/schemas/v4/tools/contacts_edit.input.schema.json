@@ -1,7 +1,7 @@
 {
   "$schema" : "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties" : false,
-  "description" : "Edit an existing contact. Only the fields you pass are changed. To change one phone or email and keep the rest, use addPhone/removePhone and addEmail/removeEmail; phone and email replace the whole list.",
+  "description" : "Edit an existing contact. Only the fields you pass are changed. To change one phone or email and keep the rest, use addPhone/removePhone and addEmail/removeEmail; phone and email replace the whole list. The person at the Mac is asked first, in a dialog. On approval_pending, repeat the same call.",
   "properties" : {
     "addEmail" : {
       "description" : "Emails to add, keeping the others. Each entry is ADDRESS or LABEL:ADDRESS (home, work, other or a custom label).",

@@ -145,18 +145,14 @@ public enum PermissionPrimer {
         integration: String,
         mechanism: PermissionMechanism,
         state: PermissionState,
-        listCommand: String
+        listCommand _: String
     ) -> PermissionReport {
         PermissionReport(
             integration: integration,
             mechanism: mechanism,
             state: state,
             detail: detail(for: state, integration: integration),
-            remediation: state == .granted ? nil : .privacyAccess(
-                permission: integration,
-                listCommand: listCommand,
-                doctorCheck: "\(integration) access"
-            )
+            remediation: state == .granted ? nil : PrivacyAccess(rawValue: integration).map { .privacyAccess($0) }
         )
     }
 
@@ -193,7 +189,7 @@ public enum PermissionPrimer {
             switch mechanism {
             case .fullDiskAccess: return .fullDiskAccess(integration: integration, listCommand: listCommand)
             case .automation: return .automationAccess(app: integration, trigger: listCommand)
-            default: return .privacyAccess(permission: integration, listCommand: listCommand, doctorCheck: "\(integration) access")
+            default: return PrivacyAccess(rawValue: integration).map { .privacyAccess($0) }
             }
         }()
         return PermissionReport(

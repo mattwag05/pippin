@@ -70,7 +70,7 @@ final class RemoteHandlerTests: XCTestCase {
                 guard let code = await typed.wait() else { return .declined }
                 return .typed(typo ? "ZZZ-ZZZ" : code.lowercased().replacingOccurrences(of: "-", with: " "))
             },
-            dispatch: { request in
+            dispatch: { request, _ in
                 await MCPDispatcher.handle(request, pippinPath: "/bin/echo", readOnly: !allowsWrites)
             }
         )
@@ -205,7 +205,7 @@ final class RemoteHandlerTests: XCTestCase {
             publicURL: publicURL, allowsWrites: false, clientHosts: nil, store: store,
             fetchClient: { _ in client },
             approve: { _ in MacApprover.answer(scriptOutput: "error:-1713\n", exitStatus: 0) },
-            dispatch: { _ in nil },
+            dispatch: { _, _ in nil },
             log: { logged.append($0) }
         )
         let page = String(decoding: await get(handler, "/authorize", authorizeQuery()).body, as: UTF8.self)
@@ -251,7 +251,7 @@ final class RemoteHandlerTests: XCTestCase {
             publicURL: publicURL, allowsWrites: false, clientHosts: nil, store: store,
             fetchClient: { _ in client },
             approve: { prompt in await seen.set(MacApprover.message(prompt)); return .declined },
-            dispatch: { _ in nil }
+            dispatch: { _, _ in nil }
         )
         let page = String(decoding: await get(handler, "/authorize", authorizeQuery()).body, as: UTF8.self)
         let code = try XCTUnwrap(page.range(of: "class=\"code\">").map { String(page[$0.upperBound...].prefix { $0 != "<" }) })
@@ -267,7 +267,7 @@ final class RemoteHandlerTests: XCTestCase {
         let handler = RemoteHandler(
             publicURL: publicURL, allowsWrites: false, store: store,
             fetchClient: { _ in await fetched.set("fetched"); throw ClientMetadataError.invalid("x") },
-            approve: { _ in .declined }, dispatch: { _ in nil }
+            approve: { _ in .declined }, dispatch: { _, _ in nil }
         )
         let response = await get(handler, "/authorize", authorizeQuery())
         XCTAssertEqual(response.status, 403)
@@ -333,7 +333,7 @@ final class RemoteHandlerTests: XCTestCase {
             publicURL: publicURL, allowsWrites: false, clientHosts: nil, store: store,
             fetchClient: { _ in client },
             approve: { _ in try? await Task.sleep(nanoseconds: 5_000_000_000); return .declined },
-            dispatch: { _ in nil }
+            dispatch: { _, _ in nil }
         )
         let first = await get(handler, "/authorize", authorizeQuery())
         XCTAssertEqual(first.status, 200)
@@ -476,6 +476,16 @@ final class RemoteHandlerTests: XCTestCase {
 }
 
 final class RemotePartsTests: XCTestCase {
+    func testAChunkSizeNoBodyCouldHaveIsRefusedAndDoesNotCrash() {
+        for size in ["7fffffffffffffff", "7ffffffffffffffd", "7ffffffffffffffe", "ffffffffffffffff", "-1", "100001"] {
+            guard case .failed = HTTPListener.decodeChunked(Data("1\r\nA\r\n\(size)\r\nxx".utf8)) else {
+                return XCTFail("size \(size) must be refused")
+            }
+        }
+        guard case let .done(body) = HTTPListener.decodeChunked(Data("1\r\nA\r\n2\r\nBC\r\n0\r\n\r\n".utf8)) else { return XCTFail("a good body") }
+        XCTAssertEqual(body, Data("ABC".utf8))
+    }
+
     // MARK: HTTP parsing
 
     func testParsesContentLengthBody() {

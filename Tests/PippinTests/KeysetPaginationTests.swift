@@ -84,7 +84,7 @@ final class KeysetPaginationTests: XCTestCase {
     private func entry(_ id: String) -> ActionEntry {
         ActionEntry(
             id: id, ts: "2026-03-01T00:00:00Z", tool: "mail_send", args: nil, rule: nil, outcome: "ok",
-            errorCode: nil, finishedAt: nil, undo: .no("test"), undone: false
+            errorCode: nil, finishedAt: nil, undo: .no("test"), undone: false, caller: nil, approval: nil
         )
     }
 

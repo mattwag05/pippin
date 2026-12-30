@@ -59,8 +59,8 @@ On any permission denial from step 1 or 2: run `pippin doctor` (MCP tool `doctor
 | `reminders create --title "X"` | Missing argument | The title is positional: `reminders create "X"`. |
 | Reading the top level of the response | Wrong fields | Read `.data`; `next_cursor` and `warnings` sit beside it. |
 | Treating empty `.data` as "none found" when `partial` is true | False negative | Narrow with `--account`, `--mailbox`, `--after` or `--limit` and retry. |
-| `mail send` with no `--confirm` and assuming it sent | Only a preview ran | Add `--confirm`. Over MCP, repeat the call with `confirmToken`. |
-| Deleting with no `--force` (CLI) | Refused | Add `--force`. Over MCP, use the `confirmToken` flow. |
+| `mail send` with no `--confirm` and assuming it sent | Only a preview ran | Add `--confirm`. Over MCP, the owner clicks Allow Once in the dialog the server opens, then repeat the identical call to pick up the answer. |
+| Deleting with no `--force` (CLI) | Refused | Add `--force`. Over MCP, the same dialog authorizes it. |
 | Retrying after `outcome_unknown` | Duplicate send or edit | Run the read named in `next_step.next_call`, then decide. |
 | Passing a calendar name to `calendar create --calendar` | Not found | Use the id from `calendar list`. Reminders lists also accept a unique name. |
 | `--repeat weekly` with no `--due` | Validation error | Give a due date first. |
@@ -76,7 +76,7 @@ On any permission denial from step 1 or 2: run `pippin doctor` (MCP tool `doctor
 - `calendar events` shows today unless `--from` and `--to` are set.
 - `messages send` only creates a draft. Autonomous send needs all three gates below.
 - `mail send`, `mail reply` and `mail forward` preview unless `--confirm` is passed.
-- Over MCP, sends and every `*_delete` tool first return `confirmation_required`; repeat with the same arguments plus `confirmToken`.
+- Over MCP, sends, deletes and a few other protected actions need a click on Allow Once at the Mac and answer `approval_pending` until the answer is in; repeat the identical call. `messages_send` instead returns `confirmation_required`; repeat with the same arguments plus `confirmToken`.
 - `pippin doctor` exits 0 even when checks fail. Read its `warnings`, or pass `--fail-on-failable` to get exit 1.
 
 ## Quick Start
@@ -255,6 +255,8 @@ Aggregated daily digest in one call: unread mail, today's calendar, due reminder
 
 ```bash
 pippin digest                                 # combined briefing
+pippin digest --calendar "Work" --list "Errands"   # only these calendars and reminder lists
+pippin digest --skip notes                    # leave out a section: mail, calendar, reminders, notes
 pippin digest --format agent                  # structured for agents
 ```
 
@@ -364,18 +366,18 @@ pippin mcp-server --apps calendar,reminders   # expose only these tool groups (l
 
 Ships with 81 tools covering mail, calendar, reminders, contacts, notes, voice memos, Messages (read + draft only), status, doctor, `digest`, `batch`, `job_*` (background work with poll-or-wait), and the safety tools `policy_show`, `action_log` and `undo`. The count is pinned by a test and lives in [`docs/mcp-server.md`](docs/mcp-server.md); see that file for wiring instructions and [`docs/agent-integration.md`](docs/agent-integration.md) for how an agent should use the results.
 
-Over MCP, every tool that changes something goes through a safety gate. Under the default policy, sends (`mail_send`, `mail_reply`, `mail_forward`, `messages_send`) and every `*_delete` tool first return `confirmation_required` with `error.details.confirmToken`; repeat the call with the same arguments plus `confirmToken` to carry it out. Every mutating tool also takes `dryRun` and `idempotencyKey`. The gate does not apply to the plain CLI. See [`docs/safety-model.md`](docs/safety-model.md).
+Over MCP, every tool that changes something goes through a safety gate. Under the default policy, protected actions (`mail_send`, `mail_reply`, `mail_forward`, `mail_apply_rules` with `--live`, `mail_move` into trash or junk, `contacts_create`, `contacts_edit`, `notes_edit` with `--force`, `memos_export`, `messages_exclude_remove`, `calendar_edit` on an event with invitees, every `*_delete` tool) need the person at the Mac to click **Allow Once** in a dialog the server opens. The caller gets no code and no token: make the identical call again to pick up the answer. One approval covers one caller and one exact action, works once, and expires after five minutes. A policy file cannot switch the dialog off. Every mutating tool also takes `dryRun` and `idempotencyKey`. The gate does not apply to the plain CLI. See [`docs/safety-model.md`](docs/safety-model.md).
 
-Worked example of the confirm flow:
+Worked example of the token flow, for a tool a policy sets to `confirm` (`messages_send` by default, draft only):
 
 ```json
-{"name":"mail_send","arguments":{"to":["a@example.com"],"subject":"Lunch","body":"See you at noon"}}
+{"name":"messages_send","arguments":{"to":["a@example.com"],"text":"See you at noon"}}
 ```
-returns `{"status":"error","error":{"code":"confirmation_required",...,"details":{"confirmToken":"3f9c...","summary":"mail_send ..."}}}`. Nothing was sent. Show `summary` to the user, then repeat the same call with the token:
+returns `{"status":"error","error":{"code":"confirmation_required",...,"details":{"confirmToken":"3f9c...","summary":"messages_send ..."}}}`. Nothing was sent. Repeat the same call with the token:
 ```json
-{"name":"mail_send","arguments":{"to":["a@example.com"],"subject":"Lunch","body":"See you at noon","confirmToken":"3f9c..."}}
+{"name":"messages_send","arguments":{"to":["a@example.com"],"text":"See you at noon","confirmToken":"3f9c..."}}
 ```
-A token works once, for those exact arguments, for 5 minutes. To preview any write without a token, add `"dryRun":true`.
+A token works once, for one caller and those exact arguments, for 5 minutes. It is not a person's yes; for a protected action only the dialog is. To preview any write without a token or a dialog, add `"dryRun":true`.
 
 **Undo:** edits made through MCP (reminders, calendar, notes, contacts, mail move and mark) can be reversed with the `undo` tool and the `id` from `action_log`. Edits made through the CLI cannot be undone. Sends, deletes and creates are never undoable.
 

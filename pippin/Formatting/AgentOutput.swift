@@ -35,6 +35,8 @@ public struct AgentOkEnvelope<T: Encodable>: Encodable {
     public let partial: Bool?
     public let warnings: [String]?
     public let nextCursor: String?
+    /// Pippin's own remarks about the outside text in `data`.
+    public let securityNotes: [SecurityNote]?
     public let data: T
 
     enum CodingKeys: String, CodingKey {
@@ -43,6 +45,7 @@ public struct AgentOkEnvelope<T: Encodable>: Encodable {
         case partial
         case warnings
         case nextCursor = "next_cursor"
+        case securityNotes = "security_notes"
         case data
     }
 
@@ -53,7 +56,8 @@ public struct AgentOkEnvelope<T: Encodable>: Encodable {
         data: T,
         warnings: [String]? = nil,
         partial: Bool = false,
-        nextCursor: String? = nil
+        nextCursor: String? = nil,
+        securityNotes: [SecurityNote]? = nil
     ) {
         self.v = v
         self.status = status
@@ -61,6 +65,7 @@ public struct AgentOkEnvelope<T: Encodable>: Encodable {
         self.partial = partial ? true : nil
         self.warnings = (warnings?.isEmpty ?? true) ? nil : warnings
         self.nextCursor = nextCursor
+        self.securityNotes = (securityNotes?.isEmpty ?? true) ? nil : securityNotes
         self.data = data
     }
 
@@ -72,6 +77,7 @@ public struct AgentOkEnvelope<T: Encodable>: Encodable {
         try container.encodeIfPresent(partial, forKey: .partial)
         try container.encodeIfPresent(warnings, forKey: .warnings)
         try container.encodeIfPresent(nextCursor, forKey: .nextCursor)
+        try container.encodeIfPresent(securityNotes, forKey: .securityNotes)
         try container.encode(data, forKey: .data)
     }
 }
@@ -120,7 +126,8 @@ public func agentJSON(
     startedAt: Date = Date(),
     warnings: [String]? = nil,
     partial: Bool = false,
-    nextCursor: String? = nil
+    nextCursor: String? = nil,
+    securityNotes: [SecurityNote]? = nil
 ) throws -> String {
     let envelope = AgentOkEnvelope(
         v: AGENT_SCHEMA_VERSION,
@@ -129,7 +136,8 @@ public func agentJSON(
         data: value,
         warnings: warnings,
         partial: partial,
-        nextCursor: nextCursor
+        nextCursor: nextCursor,
+        securityNotes: securityNotes
     )
     return try String(decoding: agentPayloadEncoder().encode(envelope), as: UTF8.self)
 }
@@ -146,7 +154,8 @@ public func projectedAgentJSON(
     startedAt: Date = Date(),
     warnings: [String]? = nil,
     partial: Bool = false,
-    nextCursor: String? = nil
+    nextCursor: String? = nil,
+    securityNotes: [SecurityNote]? = nil
 ) throws -> String {
     let projected = try FieldProjection.projectedObject(value, fields: fields)
     var envelope: [String: Any] = [
@@ -163,6 +172,9 @@ public func projectedAgentJSON(
     }
     if let nextCursor {
         envelope["next_cursor"] = nextCursor
+    }
+    if let securityNotes, !securityNotes.isEmpty {
+        envelope["security_notes"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(securityNotes))
     }
     let data = try JSONSerialization.data(withJSONObject: envelope, options: [.sortedKeys])
     return String(decoding: data, as: UTF8.self)

@@ -23,14 +23,6 @@
     "memo" : {
       "description" : "Memo UUID or prefix (default: most recent recording).",
       "type" : "string"
-    },
-    "model" : {
-      "description" : "Model name (provider-specific default).",
-      "type" : "string"
-    },
-    "provider" : {
-      "description" : "AI provider: ollama, claude, openai, or apple (default: ai.provider, else ollama).",
-      "type" : "string"
     }
   },
   "title" : "memos_capture_to_reminders: arguments",

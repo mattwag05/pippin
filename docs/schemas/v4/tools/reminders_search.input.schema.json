@@ -18,7 +18,7 @@
       "type" : "integer"
     },
     "list" : {
-      "description" : "Restrict to a single list ID.",
+      "description" : "Restrict to one list, by ID or exact name.",
       "type" : "string"
     },
     "query" : {

@@ -32,6 +32,8 @@ A fire is skipped while the previous job from the same schedule is still running
 
 The MCP tools are `job_run`, `job_list`, `job_show` and `job_wait`. `job_run` forks a subprocess, so it is a mutating tool: remote clients in the default read-only mode do not see it ([remote-access.md](remote-access.md)). The other three are read-only. `job_show` and `job_wait` tails are marked untrusted downstream ([safety-model.md](safety-model.md)).
 
-Two limits apply to what a job may run: the argv must be a command that has an MCP tool of its own, and batch/job run cannot be nested. A command gated by the safety policy (confirm, deny or a rate limit) is also refused inside `job_run` and `batch`; call that tool directly instead.
+A job belongs to the caller that started it. `job_list`, `job_show` and `job_wait` show only your own jobs, so one agent cannot see, wait on or read another caller's job. A job also keeps the limits of the caller that started it, so a job an agent starts stays inside that agent's accounts, mailboxes and read tools. `AgentAccessTests.testOneCallersJobsAreAbsentToAnother`, `AgentAccessTests.testAJobKeepsItsCallersLimitsAndLosesOnlyTheClamp`
+
+Two limits apply to what a job may run: the argv must be a command that has an MCP tool of its own (`command_not_allowed`), `batch`, `job_run` and `undo` cannot be nested (`nested_dispatch_not_allowed`), `--autonomous` needs the owner (`autonomous_not_allowed`), `messages send` must pass `--draft` (`draft_required`), and a command the safety policy denies, confirms, approves or rate limits, a protected command, `calendar_edit` or a limited write returns `direct_call_required`. That is `MCPCommandPolicy`; call the tool directly instead.
 
 `job run` itself starts the job through the hidden `job-runner-internal` command. It exists for the runner; do not call it directly.

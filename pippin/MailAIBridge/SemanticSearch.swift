@@ -21,7 +21,8 @@ public enum SemanticSearch {
 
         // Vectors from another embedding model live in a different space;
         // cosine scores across models are meaningless (pippin-edjh).
-        var records = try store.allEmbeddings()
+        let scope = AgentScope.current()
+        var records = try store.allEmbeddings().filter { scope?.allowsMessage($0.compoundId) ?? true }
         if let key = provider.storeKey {
             records = records.filter { $0.model == key }
             guard !records.isEmpty else { throw MailAIError.noEmbeddingsForModel(key) }

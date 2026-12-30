@@ -143,6 +143,7 @@ public struct MemosCommand: AsyncParsableCommand {
         }
 
         public mutating func execute() async throws -> AgentResult {
+            try AgentFileAccess.checkSave(outputDir)
             let db = try VoiceMemosDB(dbPath: VoiceMemosDB.defaultDBPath())
             let sidecarFmt = ExportSidecarFormat(rawValue: sidecarFormat) ?? .txt
             let transcriber: (any Transcriber)? = transcribe ? try AIProviderFactory.makeTranscriber() : nil
@@ -306,6 +307,7 @@ public struct MemosCommand: AsyncParsableCommand {
         }
 
         public mutating func execute() async throws -> AgentResult {
+            if let outputDir { try AgentFileAccess.checkSave(outputDir) }
             let db = try VoiceMemosDB(dbPath: VoiceMemosDB.defaultDBPath())
             let transcriber = try AIProviderFactory.makeTranscriber()
             let cache = try TranscriptCache()

@@ -64,7 +64,7 @@ Also new in 2.1:
 Also new in 2.0:
 
 - **MCP 2026-07-28 protocol** alongside the 2024-11-05 handshake: `server/discover`, `resultType` on every result, and cache hints on `tools/list`.
-- **Remote access** for cloud agents: `pippin remote setup` publishes an MCP server over Tailscale Funnel with OAuth sign-in typed in on the Mac, read-only by default ([docs/remote-access.md](docs/remote-access.md)).
+- **Remote access** for agents on your own network: `pippin remote setup` publishes an MCP server inside your tailnet with Tailscale Serve, with a token per agent or OAuth sign-in typed in on the Mac, read-only by default ([docs/remote-access.md](docs/remote-access.md)).
 - **Claude Desktop extension**: download `pippin-<version>.mcpb` from the latest release and double-click it.
 
 Pippin gives an AI agent your Mail, Calendar, Reminders, Contacts, Notes, Messages and Voice Memos on macOS, from one local binary, over MCP or the command line. It is built for the agent, not a person at a keyboard: every call answers with one JSON envelope, every error says what to do next, and every write goes through a safety gate that can preview, ask for confirmation, rate-limit, log and undo. Nothing leaves your Mac unless you point an AI feature at a remote provider or turn on [remote access](docs/remote-access.md) ([SECURITY.md](SECURITY.md#data-handling)).
@@ -80,8 +80,7 @@ claude mcp add pippin -- pippin mcp-server --apps calendar,reminders
 | Client | Setup |
 | --- | --- |
 | Claude Code / any MCP CLI | `claude mcp add pippin -- pippin mcp-server --apps calendar,reminders` |
-| claude.ai, Claude Duet, cloud Cowork | `pippin remote setup` (over Tailscale Funnel), or `pippin mcp-server --http` behind an HTTPS tunnel of your own; then add the URL as a custom connector ([remote access](docs/remote-access.md)) |
-| Agents on another machine in your tailnet (for example Hermes) | `pippin remote setup --serve-port 8448 --agents-only` (private Tailscale Serve) and a token per agent from `pippin remote agent add` ([details](docs/remote-access.md#agents-on-your-own-network)) |
+| Agents on another machine in your tailnet (for example Hermes) | `pippin remote setup --agents-only` (Tailscale Serve on port 8448, your tailnet only) and a token per agent from `pippin remote agent add` ([details](docs/remote-access.md#agents-on-your-own-network)) |
 | Claude Desktop | download `pippin-<version>.mcpb` from the latest release and double-click it ([details](docs/mcp-server.md#claude-desktop-extension)) |
 
 Any MCP client works; the JSON form is in [docs/agent-integration.md](docs/agent-integration.md#60-second-setup). `--apps` exposes only the tool groups you name, which keeps the tool list small: scoped to one app it costs 1.4k to 6.1k tokens per turn instead of 22.6k for all of them ([measured](docs/competitive/results.md#agent-ergonomics)). Then ask your agent "what's on my calendar tomorrow?".
@@ -129,7 +128,7 @@ A head-to-head against the most-used open-source Apple automation tools and MCP 
 - **Correctness and reliability:** 54 of 54 correctness checks and 65 of 65 reliability checks passed.
 - **Speed:** with Mail and Voice Memos measured, fastest on 15 of 19 read operations warm and tied on the other 4, and fastest or tied on all 19 cold. Mail list and search take 2.4 and 1.6 ms against 8.5 and 7.7 ms for apple-pim. Every scored axis is 4 in one run of `bench/competitive/run.sh` from a clean checkout ([run](bench/competitive/results/2026-11-10-final/summary.md), [results](docs/competitive/results.md#speed)).
 - **Agent tasks:** with `--apps`, the fewest model tokens on all three tasks (11k to 21k). With all tools exposed it is the most expensive (84k to 88k) ([agent tasks](docs/competitive/results.md#agent-tasks), [run](bench/competitive/results/2026-11-10-tasks)).
-- **Safety:** the only measured tool with confirm tokens, rate limits, an action log, undo and untrusted-content marking together ([guardrail matrix](docs/competitive/results.md#safety-and-guardrails)).
+- **Safety:** the only measured tool with an approval dialog for protected actions, confirm tokens, rate limits, an action log, undo and untrusted-content marking together ([guardrail matrix](docs/competitive/results.md#safety-and-guardrails)).
 
 Where Pippin trails is listed first on the [results page](docs/competitive/results.md#where-pippin-trails). Mail and Voice Memos writes, and iMCP, were not run.
 
@@ -137,12 +136,14 @@ Where Pippin trails is listed first on the [results page](docs/competitive/resul
 
 Writes made over MCP pass through one gate ([docs/safety-model.md](docs/safety-model.md), with the test behind each line):
 
-- **Policy.** `~/.config/pippin/policy.json` sets each tool to `allow`, `deny` or `confirm`. With no file, sends and deletes need confirmation and other writes are allowed. `pippin policy show` prints the active policy.
-- **Confirm tokens.** A confirmed tool's first call does nothing but return a preview and a single-use token bound to the exact arguments; the second call with the token acts. `messages_send` can only draft.
+- **Policy.** `~/.config/pippin/policy.json` sets each tool to `allow`, `deny`, `confirm` or `approve`. With no file, reads allow, sends and deletes ask you in a dialog, and other writes are allowed. `pippin policy show` prints the active policy. A broken file refuses every tool, reads included, except `policy_show` and `doctor`.
+- **Your own yes.** Sends, replies, forwards, every delete, adding or editing a contact, exporting voice memos and a few flagged edits ask the person at the Mac, in a dialog the server opens. The caller gets no code or token, an approval covers one caller and one exact action, works once, and expires after five minutes. A policy file cannot lower one of them.
+- **Confirm tokens.** A tool the policy sets to `confirm` (`messages_send` by default, which can only draft) returns a preview and a single-use token bound to the exact arguments; the second call with the token acts. A token is not a person's yes.
 - **Dry run everywhere.** Every mutating tool takes `dryRun: true`.
-- **Rate limits.** 10 per hour per send tool and 30 per hour per delete tool by default, surviving restarts.
-- **Action log and undo.** Every write is logged before it runs (`pippin log`). Edits record their inverse, and `pippin undo <id>` reverts them. Sends, deletes and creates cannot be undone.
-- **Untrusted content.** Results that carry other people's text (mail, messages, notes, events) are marked `content_trust: "untrusted"`.
+- **Rate limits.** 10 per hour per send tool and 30 per hour per delete tool and 60 mail moves per hour by default, surviving restarts. A remote caller may have 16 calls running at once and 240 a minute.
+- **Action log and undo.** Every write is logged before it runs (`pippin log`). Edits record their inverse, and `pippin undo <id>` reverts them. Sends, deletes and creates cannot be undone. Log lines, tokens, undo records and jobs belong to the caller that made them.
+- **Agent limits.** An agent with a token of its own can be held to named accounts, mailboxes, calendars, reminder lists, conversations and read tools. It sees no Messages conversation until you name one.
+- **Untrusted content.** Results that carry other people's text (mail, messages, notes, events) are marked `content_trust: "untrusted"`, invisible characters are stripped, and scam warnings come in Pippin's own words. They are a help and not a filter: on made-up scam mails the rules had never seen, 57 of 77 got a warning and 9 of 126 ordinary mails did too.
 
 The gate covers MCP only. An agent with a shell can run the CLI directly, which keeps its own `--confirm` and `--force` flags but has no policy, tokens or rate limits. The full threat model, including what Pippin does not defend against, is in [SECURITY.md](SECURITY.md#threat-model).
 
@@ -150,13 +151,13 @@ The gate covers MCP only. An agent with a shell can run the CLI directly, which 
 
 | App | Read | Write | Over MCP |
 | --- | --- | --- | --- |
-| Mail | accounts, mailboxes, list, search, show, verify, attachments, activity, triage, sanitize, extract | send, reply, forward (confirm), mark, move, apply rules | 17 tools |
-| Calendar | calendars, events, today, remaining, upcoming, search, show, conflicts, agenda | create, smart create, edit, delete (confirm) | 13 tools |
-| Reminders | lists, list, show, search | create, smart create, edit, complete, delete (confirm), create lists | 10 tools |
-| Contacts | list, search, show, groups | create, edit, delete (confirm) | 7 tools |
-| Notes | folders, list, search, show | create, edit, delete (confirm, recoverable for 30 days), create folders | 8 tools |
-| Messages | list, search, show | draft only over MCP; exclude list | 7 tools |
-| Voice Memos | list, info, export, transcribe, summarize | delete (confirm), capture to reminders | 7 tools (group `memos`) |
+| Mail | accounts, mailboxes, list, search, show, verify, attachments, activity, triage, sanitize, extract | send, reply, forward (asks you), mark, move (to trash or junk asks you), apply rules (`--live` asks you) | 17 tools |
+| Calendar | calendars, events, today, remaining, upcoming, search, show, conflicts, agenda | create, smart create, edit (an event with invitees asks you), delete (asks you) | 13 tools |
+| Reminders | lists, list, show, search | create, smart create, edit, complete, delete (asks you), create lists | 10 tools |
+| Contacts | list, search, show, groups | create (asks you), edit (asks you), delete (asks you) | 7 tools |
+| Notes | folders, list, search, show | create, edit (`--force` asks you), delete (asks you, recoverable for 30 days), create folders | 8 tools |
+| Messages | list, search, show | draft only over MCP; exclude list (removing an entry asks you) | 7 tools |
+| Voice Memos | list, info, export, transcribe, summarize | export (asks you), delete (asks you), capture to reminders | 7 tools (group `memos`) |
 
 Plus `digest`, `status`, `doctor`, `actions_extract`, `batch`, `job_*`, and the safety tools `policy_show`, `action_log` and `undo`. Tool counts are from `pippin mcp-server --apps <app> --list-tools`. The full list is in [docs/mcp-server.md](docs/mcp-server.md).
 
@@ -525,7 +526,7 @@ pippin mcp-server                    # JSON-RPC over stdin and stdout
 pippin mcp-server --list-tools       # print the registered tools as JSON
 ```
 
-The 81 tools cover mail, calendar, reminders, contacts, notes, voice memos, Messages, `actions_extract`, `status`, `doctor`, `digest`, `batch` for parallel calls, `job_*` for background work, and the safety tools `policy_show`, `action_log` and `undo`. `--apps calendar,reminders` lists only the groups you name. Sends and deletes return a preview and a confirm token on the first call ([safety model](docs/safety-model.md)). `messages_send` can only draft. Calendar, Reminders, Contacts, Messages and Notes reads run inside the server, and everything else runs in a child process. See [`docs/mcp-server.md`](docs/mcp-server.md) for wiring and the full tool list, and [`docs/agent-integration.md`](docs/agent-integration.md) for how an agent should read the results.
+The 81 tools cover mail, calendar, reminders, contacts, notes, voice memos, Messages, `actions_extract`, `status`, `doctor`, `digest`, `batch` for parallel calls, `job_*` for background work, and the safety tools `policy_show`, `action_log` and `undo`. `--apps calendar,reminders` lists only the groups you name. Sends, deletes and a few other protected actions wait for you to click **Allow Once** in a dialog the server opens on the Mac ([safety model](docs/safety-model.md)). `messages_send` can only draft. Calendar, Reminders, Contacts, Messages and Notes reads run inside the server, and everything else runs in a child process. See [`docs/mcp-server.md`](docs/mcp-server.md) for wiring and the full tool list, and [`docs/agent-integration.md`](docs/agent-integration.md) for how an agent should read the results.
 
 ## Architecture
 
@@ -546,7 +547,7 @@ The 81 tools cover mail, calendar, reminders, contacts, notes, voice memos, Mess
 | `pippin/Commands/ShellCommand.swift` | Interactive REPL |
 | `pippin/Formatting/` | Agent envelope, field projection, error next steps and exit codes |
 | `pippin/MCP/` | MCP server: tool registry, dispatcher, in-process tools, `--apps` filter |
-| `pippin/Safety/` | Policy, confirm tokens, rate limits, action log, undo, untrusted-content marking |
+| `pippin/Safety/` | Policy, the owner's approval dialog, confirm tokens, agent limits, rate limits, action log, undo, untrusted-content marking |
 
 The whole codebase builds under Swift 6 strict concurrency. JXA bridges run `osascript`, and EventKit bridges use the framework directly. The full design is in [docs/architecture.md](docs/architecture.md).
 

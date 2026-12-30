@@ -16,7 +16,7 @@
       "type" : "boolean"
     },
     "calendar" : {
-      "description" : "Move to this calendar (EventKit ID from calendar_list, not a name).",
+      "description" : "Move to this calendar (ID or exact name).",
       "type" : "string"
     },
     "confirmToken" : {

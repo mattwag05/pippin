@@ -9,7 +9,7 @@ final class RemindersTests: XCTestCase {
         let err = RemindersBridgeError.accessDenied
         let desc = err.errorDescription ?? ""
         XCTAssertTrue(
-            desc.contains("Reminders access denied") || desc.contains("System Settings"),
+            desc.contains("Reminders"),
             "Expected access denied message, got: \(desc)"
         )
     }

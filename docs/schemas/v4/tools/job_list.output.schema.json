@@ -8,6 +8,9 @@
         },
         "type" : "array"
       },
+      "caller" : {
+        "type" : "string"
+      },
       "duration_ms" : {
         "type" : "integer"
       },

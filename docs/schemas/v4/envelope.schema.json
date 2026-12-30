@@ -41,6 +41,25 @@
           "minItems": 1,
           "items": { "type": "string", "pattern": "^data" }
         },
+        "security_notes": {
+          "description": "Pippin's own remarks about the text in data, such as a possible scam. Written by Pippin, never by a sender. Absence does not mean the text is safe.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["kind", "note"],
+            "properties": {
+              "kind": { "type": "string", "pattern": "^[a-z][a-z_]*$" },
+              "note": { "type": "string" },
+              "message_id": { "type": "string" }
+            }
+          }
+        },
+        "invisible_characters_removed": {
+          "description": "MCP results only. How many characters that draw nothing were dropped from this result.",
+          "type": "integer",
+          "minimum": 1
+        },
         "replayed": {
           "description": "MCP results only. Present, and true, when an idempotencyKey matched an earlier call and this is that call's result; nothing was done again.",
           "const": true
@@ -54,6 +73,8 @@
         "v": { "const": 4 },
         "status": { "const": "error" },
         "duration_ms": { "type": "integer", "minimum": 0 },
+        "content_trust": { "const": "untrusted" },
+        "untrusted_fields": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^error" } },
         "error": {
           "type": "object",
           "required": ["code", "message", "next_step"],
