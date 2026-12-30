@@ -16,7 +16,12 @@ edit --title (title and first line agree), delete, then the folder removed.
 """
 import datetime, http.client, json, os, pty, re, shutil, socket, subprocess, sys, tempfile, threading, time, uuid
 
+# Nothing below may touch a real app unless the call is exactly right.
+if len(sys.argv) not in (2, 3) or sys.argv[1].startswith("-") or sys.argv[2:] not in ([], ["--notes"]):
+    sys.exit(__doc__)
 BIN = os.path.realpath(sys.argv[1])
+if not os.path.isfile(BIN) or not os.access(BIN, os.X_OK):
+    sys.exit(f"No program at {BIN}. Nothing was opened.")
 NOTES = "--notes" in sys.argv[2:]
 SCHEMAS = os.path.join(os.path.dirname(os.path.realpath(__file__)), "../docs/schemas/v4/tools")
 T = tempfile.mkdtemp(prefix="pippin-live-")
