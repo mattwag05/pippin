@@ -45,6 +45,11 @@ jobs:
           python3 scripts/lint-paginated-emit.py --self-test
           python3 scripts/lint-paginated-emit.py
 
+      - name: Lint (invisible-unicode)
+        run: |
+          python3 scripts/lint-invisible-unicode.py --self-test
+          python3 scripts/lint-invisible-unicode.py
+
       - name: Version sync (README, skills, manifests vs Version.swift)
         run: |
           python3 scripts/check-version-sync.py --self-test

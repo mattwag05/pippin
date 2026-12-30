@@ -7,15 +7,13 @@ permissions:
 
 jobs:
   scan:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
 
+      # The self-test plants a hidden character and must find it, so a scanner
+      # that cannot scan fails here instead of passing.
       - name: Scan for invisible Unicode
         run: |
-          if grep -rP '[\x{E0100}-\x{E01EF}\x{FE00}-\x{FE0F}\x{200B}-\x{200F}\x{2060}-\x{2064}\x{E0000}-\x{E007F}\x{F0000}-\x{10FFFD}]' \
-            --include='*.swift' --include='*.js' --include='*.py' --include='*.rb' \
-            --include='*.yml' --include='*.yaml' --include='*.json' --include='*.md' .; then
-            echo "::error::Invisible Unicode characters detected — possible Glassworm payload"
-            exit 1
-          fi
+          python3 scripts/lint-invisible-unicode.py --self-test
+          python3 scripts/lint-invisible-unicode.py

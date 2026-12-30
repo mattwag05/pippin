@@ -26,7 +26,7 @@ A debug build (`.build/debug/pippin`) has no permission grants. Argument-parsing
 | `make build` | Release build. |
 | `make test` | The whole test suite (`swift test`). |
 | `make lint` | `swiftformat --lint pippin/ pippin-entry/ Tests/`. Reports; does not rewrite. |
-| `make ci` | Release build, tests, SwiftFormat lint, and the two repo lint scripts. Run it before you open a PR. |
+| `make ci` | Release build, tests, SwiftFormat lint, and the repo lint scripts. Run it before you open a PR. |
 | `make e2e` | Read-only smoke test of the installed binary against your real Apple apps. Run it when you change Apple-app behavior. `E2E_RW=1 make e2e` adds write round-trips. |
 | `make install` | Build, sign and install to `~/.local/bin/pippin`. |
 | `make mcpb` | Build the Claude Desktop extension (`.mcpb`) for your own Mac. Releases use `make candidate`, which packs every download from one signed binary; see [docs/skills/release](docs/skills/release). |
@@ -42,12 +42,14 @@ python3 scripts/lint-detach-blocking.py --self-test
 python3 scripts/lint-detach-blocking.py
 python3 scripts/lint-paginated-emit.py --self-test
 python3 scripts/lint-paginated-emit.py
+python3 scripts/lint-invisible-unicode.py --self-test
+python3 scripts/lint-invisible-unicode.py
 python3 scripts/check-version-sync.py --self-test
 python3 scripts/check-version-sync.py
 bash scripts/test-pre-commit.sh
 ```
 
-`lint-detach-blocking.py` fails when an `async` function makes a blocking call (waiting on a process, a semaphore, a synchronous request) outside `detachBlocking { }`. `lint-paginated-emit.py` fails when a command hands a `Page` to `AgentResult(...)` or `.emit` instead of `.page` or `.emitPage`. `check-version-sync.py` fails when the root SKILL.md `version:`, the README's "What's new in X" heading, a plugin or `.mcpb` manifest version, or the newest CHANGELOG section disagrees with `pippin/Version.swift`. It also checks `plugin/`: the manifests, the launcher, and that every supported agent harness (the `HARNESSES` table in the script) has its files and is named in the README, `docs/plugin.md`, `plugin/README.md` and the release skill. To add a harness, add a row to that table, its files under `plugin/`, and a mention in each of those docs.
+`lint-detach-blocking.py` fails when an `async` function makes a blocking call (waiting on a process, a semaphore, a synchronous request) outside `detachBlocking { }`. `lint-paginated-emit.py` fails when a command hands a `Page` to `AgentResult(...)` or `.emit` instead of `.page` or `.emitPage`. `lint-invisible-unicode.py` fails when a tracked file holds a character you cannot see, such as a zero-width space; in a test, write its escape instead. `check-version-sync.py` fails when the root SKILL.md `version:`, the README's "What's new in X" heading, a plugin or `.mcpb` manifest version, or the newest CHANGELOG section disagrees with `pippin/Version.swift`. It also checks `plugin/`: the manifests, the launcher, and that every supported agent harness (the `HARNESSES` table in the script) has its files and is named in the README, `docs/plugin.md`, `plugin/README.md` and the release skill. To add a harness, add a row to that table, its files under `plugin/`, and a mention in each of those docs.
 
 ### Commit-time checks (optional)
 

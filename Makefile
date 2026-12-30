@@ -52,6 +52,8 @@ ci:
 	python3 scripts/lint-detach-blocking.py
 	python3 scripts/lint-paginated-emit.py --self-test
 	python3 scripts/lint-paginated-emit.py
+	python3 scripts/lint-invisible-unicode.py --self-test
+	python3 scripts/lint-invisible-unicode.py
 	python3 scripts/check-version-sync.py --self-test
 	python3 scripts/check-version-sync.py
 	bash scripts/test-pre-commit.sh
