@@ -1,0 +1,101 @@
+name: CodeQL Swift
+permissions:
+  contents: read
+  security-events: write
+  actions: read
+
+# Once a week, and by hand before each release (docs/skills/release, step 6):
+#   gh workflow run codeql-swift.yml -R mattwag05/pippin --ref main
+# Not on pushes: the scan takes a Mac for over 20 minutes, and GitHub cancels a
+# job that waits 15 minutes for one. The Tuesday to Thursday runs are second
+# tries; the first job skips them once a scan has gone through.
+on:
+  schedule:
+    - cron: '23 5 * * 1-4'
+  workflow_dispatch:
+
+jobs:
+  due:
+    name: Is a scan due
+    runs-on: ubuntu-latest
+    outputs:
+      due: ${{ steps.check.outputs.due }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          due=true
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            # A failed scan is listed too, with its error.
+            last=$(gh api "repos/$GITHUB_REPOSITORY/code-scanning/analyses?ref=refs/heads/main&tool_name=CodeQL&per_page=100" \
+              --jq 'map(select(.category == "/language:swift" and .error == ""))[0].created_at // "1970-01-01T00:00:00Z"')
+            echo "Last Swift scan of main: $last"
+            if [ "$(date -d "$last" +%s)" -gt "$(date -d '4 days ago' +%s)" ]; then due=false; fi
+          fi
+          echo "due=$due" | tee -a "$GITHUB_OUTPUT"
+
+  analyze:
+    name: Analyze (swift)
+    needs: due
+    if: needs.due.outputs.due == 'true'
+    runs-on: macos-26
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+
+      - name: Setup Xcode
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
+        with:
+          # Pippin needs the macOS 26.4 SDK or later. CodeQL reads Swift up to 6.3,
+          # and cannot watch an Xcode 27 build. Forgejo builds with this one too.
+          xcode-version: '26.5'
+
+      # Cache the SwiftPM repositories store keyed on Package.resolved.
+      # Without this, SPM walks GRDB's full tag graph on every run (~7.6 min).
+      - name: Cache SwiftPM
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: ~/Library/Caches/org.swift.swiftpm
+          key: spm-${{ runner.os }}-${{ hashFiles('Package.resolved') }}
+          restore-keys: spm-${{ runner.os }}-
+
+      # Before CodeQL starts, so it does not watch the package downloads.
+      - name: Resolve SPM dependencies
+        run: swift package resolve
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@e46ed2cbd01164d986452f91f178727624ae40d7 # v4.35.3
+        with:
+          languages: swift
+          build-mode: manual
+          dependency-caching: true
+
+      # Not autobuild: it picks a project inside the GRDB checkout.
+      - name: Build Pippin
+        run: swift build --product pippin
+
+      - name: Perform CodeQL Analysis
+        id: analyze
+        uses: github/codeql-action/analyze@e46ed2cbd01164d986452f91f178727624ae40d7 # v4.35.3
+        with:
+          category: /language:swift
+
+      # CodeQL only reads Swift files that it saw compiled, and passes when it saw none of ours.
+      - name: Check that every Pippin file was read
+        env:
+          DATABASES: ${{ steps.analyze.outputs.db-locations }}
+        run: |
+          set -euo pipefail
+          database=$(jq -er .swift <<<"$DATABASES")
+          unzip -Z1 "$database/src.zip" | sed "s|^/*${GITHUB_WORKSPACE#/}/||" | sort >"$RUNNER_TEMP/read"
+          git ls-files 'pippin/*.swift' 'pippin-entry/*.swift' | sort >"$RUNNER_TEMP/ours"
+          test -s "$RUNNER_TEMP/ours"
+          missing=$(comm -13 "$RUNNER_TEMP/read" "$RUNNER_TEMP/ours")
+          if [ -n "$missing" ]; then
+            printf 'CodeQL did not read these files:\n%s\n' "$missing" >&2
+            exit 1
+          fi
+          echo "CodeQL read all $(wc -l <"$RUNNER_TEMP/ours" | tr -d ' ') Pippin files."

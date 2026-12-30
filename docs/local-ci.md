@@ -9,7 +9,7 @@ CI runs on Forgejo. Every push to `main` and every PR runs four workflows from `
 | `release.yaml` | On tag push: the test suite, then a Forgejo release with notes only. It builds no download; those come from `make candidate` (see [skills/release](skills/release/SKILL.md)). |
 | `gitleaks.yml` | Secret scan over full history, on the `ubuntu-latest` runner. |
 
-GitHub (`.github/workflows/`) holds only the mirror-side scans: `codeql.yml` and `unicode-scan.yml`. Build and test do not run there. The Swift job of `codeql.yml` is cancelled when GitHub has no Mac free within 15 minutes, and that commit is then not scanned. Before a release, check that it passed on the release commit, and start it again if it did not: `gh workflow run codeql.yml -R mattwag05/pippin --ref main`.
+GitHub (`.github/workflows/`) holds only the mirror-side scans; build and test do not run there. `codeql.yml` scans the Python scripts and the workflows on every push, and `unicode-scan.yml` looks for hidden characters. `codeql-swift.yml` scans the Swift code once a week and by hand before each release ([skills/release](skills/release/SKILL.md), step 6), so a push does not start it. GitHub cancels it when no Mac is free within 15 minutes; the weekly scan then tries again the next day, until Thursday.
 
 CI on a public repo uses a pull-based VM runner, not a listening self-hosted runner: a forked PR cannot reach the hardware. The headless guest has no interactive TCC grants, so `PIPPIN_HEADLESS_CI=1` makes the live Apple-app pagination sweep an explicit XCTest skip. A green CI run does not verify those app integrations: run `make e2e` on a TCC-granted Mac when changing a live app command.
 

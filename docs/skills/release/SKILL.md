@@ -112,7 +112,17 @@ Stop and tell the maintainer what passed. The push, the tag and the release each
 git push origin main
 ```
 
-Wait for Forgejo CI to pass on this commit, then tag it and check the candidate once more:
+Wait for Forgejo CI to pass on this commit. Then scan its Swift code on GitHub, because a push does not. First wait until `gh api repos/mattwag05/pippin/commits/main --jq .sha` prints this commit, then:
+
+```bash
+gh workflow run codeql-swift.yml -R mattwag05/pippin --ref main
+gh run list -R mattwag05/pippin --workflow codeql-swift.yml --commit "$(git rev-parse HEAD)"
+gh api 'repos/mattwag05/pippin/code-scanning/alerts?state=open&per_page=100' --jq '.[] | select(.rule.id | startswith("swift/")) | [.number, .rule.id] | @tsv'
+```
+
+The run must end in `success` (about 25 minutes), and the last command, run after it, must print nothing. If GitHub cancels the scan because no Mac was free, start it again with `gh run rerun --failed <run id>`. A finding that needs a fix means a new commit and a new candidate, so for a larger release also scan `main` before step 1.
+
+Then tag the commit and check the candidate once more:
 
 ```bash
 git tag -a vX.Y.Z -m "vX.Y.Z"
