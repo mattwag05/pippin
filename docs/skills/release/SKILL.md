@@ -53,10 +53,10 @@ Pippin supports these agent harnesses first-class. `check-version-sync.py` enfor
 | Antigravity | `plugin/plugin.json`, `plugin/mcp_config.json` | `agy plugin validate ./plugin` passes. |
 | OpenClaw | `plugin/plugin.json`, `plugin/mcp.json`, `plugin/skills/` | If published on ClawHub, `clawhub package validate` then publish the new version. |
 | OpenCode | docs only (MCP snippet in docs/plugin.md) | The snippet still matches `plugin/scripts/pippin-mcp.sh`. |
-| Pi | `plugin/package.json` | If published to npm, publish the new version (Matthew approves). |
+| Pi | `plugin/package.json` | If published to npm, publish the new version (the maintainer approves). |
 | T3 Code | none (uses the driven agent's plugin) | Nothing to do unless docs/plugin.md's claim changed. |
 
-Public listings (directories, registries, npm) are never submitted or updated without Matt's explicit approval; this step only prepares them.
+Public listings (directories, registries, npm) are never submitted or updated without the maintainer's explicit approval; this step only prepares them.
 
 ### 4. Commit, and keep the commit local
 
@@ -79,7 +79,7 @@ C=dist/X.Y.Z-<commit>     # the folder it prints
 
 It refuses uncommitted changes, a binary without a Developer ID signature, and a folder that already exists. The folder holds the binary, the tarball, the `.mcpb`, both plugin archives, `server.json`, a zip for notarization, `BUILD-INFO.txt` (commit, checksum, toolchain) and `SHA256SUMS`.
 
-Notarize that binary (pippin-zhv0). Notarizing changes no bytes, so every checksum stays valid. It uploads the binary to Apple, so get Matt's go first:
+Notarize that binary (pippin-zhv0). Notarizing changes no bytes, so every checksum stays valid. It uploads the binary to Apple, so get the maintainer's go first:
 
 ```bash
 xcrun notarytool submit "$C/notarize-X.Y.Z.zip" --keychain-profile pippin-notary --wait
@@ -94,7 +94,7 @@ Every release is confirmed stable before it goes out, on the files in the candid
 
 1. **Outside testers** get the folder and its `SHA256SUMS`, not a rebuild. Run from there, the binary has no permissions of its own; `PIPPIN_NO_DISCLAIM=1` uses the terminal's (Calendar, Reminders, Notes, Mail).
 2. **Remote access.** On a Mac whose remote service is in use, never test with `pippin remote setup` or `pippin remote disable`: there is one LaunchAgent label, so setup replaces the live service, and disable removes it with every agent token. Write a separate LaunchAgent with its own label, port and log, and set `PIPPIN_REMOTE_GRANTS` and `PIPPIN_REMOTE_AGENTS` to temporary files.
-3. **Installed, against the real apps.** Agents use the installed path at once, so get Matt's go. Keep the old binary, then copy the candidate's (`make install` would sign a different one):
+3. **Installed, against the real apps.** Agents use the installed path at once, so get the maintainer's go. Keep the old binary, then copy the candidate's (`make install` would sign a different one):
 
 ```bash
 cp -p ~/.local/bin/pippin ~/.local/share/pippin-rollback/pippin-before-X.Y.Z
@@ -106,7 +106,7 @@ make e2e
 
 ### 6. Push, tag and publish the tested files
 
-Stop and tell Matt what passed. The push, the tag and the release each need his explicit approval.
+Stop and tell the maintainer what passed. The push, the tag and the release each need their explicit approval.
 
 ```bash
 git push origin main
@@ -150,7 +150,7 @@ Then lint: `brew style mattwag05/tap/pippin` (must be clean, apart from the know
 
 ### 8. Commit and push the tap
 
-Create the local tap commit without waiting. Obtain Matt's explicit approval before pushing it.
+Create the local tap commit without waiting. Obtain the maintainer's explicit approval before pushing it.
 
 ```bash
 cd /opt/homebrew/Library/Taps/mattwag05/homebrew-tap
@@ -182,7 +182,7 @@ PIPPIN_EXT="$HOME/Library/Application Support/Claude/Claude Extensions/local.mcp
 "$PIPPIN_EXT" --version 2>/dev/null || echo "extension not installed"
 ```
 
-- If the release changed the bundle and the printed version is older, ask Matt to install the new `pippin-X.Y.Z.mcpb` in Claude Desktop (double-click the .mcpb from the candidate folder); it needs his hand.
+- If the release changed the bundle and the printed version is older, ask the maintainer to install the new `pippin-X.Y.Z.mcpb` in Claude Desktop (double-click the .mcpb from the candidate folder); it needs a person's hand.
 - If the Pippin plugin (`plugin/`) already provides the server, recommend removing the extension instead: installed together they duplicate every tool.
 - The extension binary is its own path and needs its own Full Disk Access grant (grants are keyed per binary path, see pippin-dbz9). Without a grant the extension copy cannot read chat.db even when `~/.local/bin/pippin` can.
 

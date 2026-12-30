@@ -202,7 +202,7 @@ Restart Claude Desktop.
 
 Each release ships `pippin-<version>.mcpb`, a Claude Desktop extension that bundles the Pippin binary. Download it from the release page and double-click it, or open Settings > Extensions and drop it in. There is no config file to edit.
 
-- macOS asks for Mail, Calendar, Reminders, Contacts and other permissions the first time a tool needs them. The grant belongs to the bundled binary, so it is separate from any Homebrew install.
+- Claude Desktop cannot show macOS's permission prompts for Pippin. A call to an app that has no permission yet fails with `access_denied`, and `next_step.human_action` gives the one command to run in Terminal, with the path of the bundled binary. That binary holds its own grants, separate from any other install.
 - The extension runs `pippin mcp-server` with all tools. It has no `--apps` filter; to expose fewer tools, use the config above instead.
 - Updating means installing the newer `.mcpb`. A Homebrew install is updated with `brew upgrade`; run `pippin permissions` again afterwards.
 - Build it yourself with `make mcpb`. The output is `.build/local-mcpb/pippin-<version>.mcpb`.

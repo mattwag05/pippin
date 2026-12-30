@@ -383,7 +383,7 @@ The SQLite caches open through `openCacheQueue` ([CacheDB.swift](../pippin/Cache
 | [RemoteHandler](../pippin/Remote/RemoteHandler.swift) | The request path: OAuth (PKCE S256, Client ID Metadata Documents, audience-bound tokens, rotating refresh tokens) and the MCP dispatch. |
 | [MacApprover](../pippin/Remote/MacApprover.swift) | The sign-in dialog: the person at the Mac types the code the browser page shows. Client-supplied text reaches AppleScript only as an argv item. |
 | [RemoteGrantStore](../pippin/Remote/RemoteGrantStore.swift) | Approved clients in `~/.config/pippin/remote-grants.json` (mode 0600). Only SHA-256 hashes of tokens are stored. Agent tokens live beside it in `remote-agents.json`, hashes only, 90-day expiry by default. |
-| [RemoteSetup](../pippin/Remote/RemoteSetup.swift) | `pippin remote setup/status/...`: LaunchAgent, Tailscale Serve wiring, refuses a port that is busy or already published to the public internet, tears down a pre-3.0 Funnel. |
+| [RemoteSetup](../pippin/Remote/RemoteSetup.swift) | `pippin remote`: LaunchAgent, Tailscale Serve wiring, refuses a port that is busy or already published to the public internet, tears down a pre-3.0 Funnel. |
 
 Remote callers get the read-only tools by default; `--allow-writes` opts in for OAuth clients, and `--allow-write` per agent for agent tokens. The safety gate and the approval dialog apply either way. The setup walk-through and the full protection model are in [remote-access.md](remote-access.md).
 
