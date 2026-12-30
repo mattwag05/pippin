@@ -9,6 +9,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-12-29
+
 ### Breaking
 
 - [breaking] Calendar events return every alarm in `alerts` as one typed object each, instead of English strings. Agents that read `alerts` as plain strings must now read the objects. `type` is `relative`, `absolute` or `location`, with `offsetSeconds` (signed seconds from the start; negative is before, zero at the start, positive after), `date` for an absolute alarm, `proximity` (`enter` or `leave`) for a location alarm, and a `display` string. The old strings could not be round-tripped, and only relative alarms before the start survived: alarms at the start, after the start, at an absolute date and at a location were lost. `display` now reads `at event time` for zero and names every unit (`1 hour 30 minutes before`, not `1 hour before`). Closes pippin-0atj.
@@ -1360,7 +1362,8 @@ Initial beta release. Single arm64 binary, human-readable text output, guided se
      so this is a stable end state, not a backlog item. Don't "fix" it by
      inventing links: check `git tag -l` for both endpoints first. -->
 
-[Unreleased]: https://github.com/mattwag05/pippin/compare/v2.3.1...HEAD
+[Unreleased]: https://github.com/mattwag05/pippin/compare/v3.0.0...HEAD
+[3.0.0]: https://github.com/mattwag05/pippin/compare/v2.3.1...v3.0.0
 [2.3.1]: https://github.com/mattwag05/pippin/compare/v2.3.0...v2.3.1
 [2.3.0]: https://github.com/mattwag05/pippin/compare/v2.2.2...v2.3.0
 [2.2.2]: https://github.com/mattwag05/pippin/compare/v2.2.1...v2.2.2

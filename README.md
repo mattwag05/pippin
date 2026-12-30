@@ -44,13 +44,7 @@ Then ask your agent "what's on my calendar tomorrow?".
 
 `--apps` offers only the tool groups you name. That matters for small models and small contexts: the tool list of one app costs roughly 600 to 2,800 tokens per turn, all 81 tools roughly 11,300.
 
-## What's new in 2.3
-
-- **Repeating events.** `pippin calendar create --repeat "weekly on mon,wed until 2027-06-30"`, and `calendar smart-create` understands "every Monday".
-- **New lists and folders** with `pippin reminders lists create` and `pippin notes folders create`.
-- **Replies stay in the thread** and go out from the account that received the original.
-
-### Coming in 3.0.0
+## What's new in 3.0
 
 Several of these break older callers. The full list, with before and after, is in the [CHANGELOG](CHANGELOG.md).
 
