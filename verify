@@ -3,7 +3,7 @@
 # 0 all passed, 1 any failed, 2 none failed but a check was skipped (a tool or setup is missing).
 # Takes about 4 minutes from a cold build. Live Apple-app checks are separate: make e2e.
 cd "$(dirname "$0")" || exit 1
-fails=0; skips=0; logs=$(mktemp -d "${TMPDIR:-/tmp}/pippin-verify.XXXXXX"); log=
+head=$(git rev-parse -q --verify HEAD 2>/dev/null); fails=0; skips=0; logs=$(mktemp -d "${TMPDIR:-/tmp}/pippin-verify.XXXXXX"); log=
 
 check() {
   name=$1; shift; log=$logs/$(echo "$name" | tr ' ' '-').log
@@ -21,4 +21,7 @@ need gitleaks "secret scan" && check "secret scan" gitleaks git --no-banner --re
 echo "verify: $fails failed, $skips skipped. Full logs: $logs"
 [ "$fails" -gt 0 ] && exit 1
 [ "$skips" -gt 0 ] && exit 2
+# Tell the pre-push hook that this exact commit passed, unless files or HEAD moved.
+[ -n "$head" ] && [ -z "$(git status --porcelain)" ] && [ "$head" = "$(git rev-parse HEAD)" ] &&
+  echo "$head" >"$(git rev-parse --absolute-git-dir)/verify-passed"
 exit 0

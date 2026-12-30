@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Runs the machine's global pre-push hook when one is configured. Setting
+# core.hooksPath to .githooks hides every global hook, so a gate that lives there
+# (such as "refuse a push whose ./verify fails") is silently off without this.
+# Self-test: scripts/test-pre-commit.sh
+set -eu
+
+global="$(git config --global --type=path core.hooksPath 2>/dev/null || true)"
+# Absolute paths only: a relative one could name this folder and loop.
+case "$global" in /*) ;; *) exit 0 ;; esac
+[ -x "$global/pre-push" ] || exit 0
+exec "$global/pre-push" "$@"
