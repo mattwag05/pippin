@@ -31,14 +31,25 @@ import tempfile
 import unicodedata
 from pathlib import Path
 
+# The last range has a class of its own. CodeQL reads every character above
+# U+FFFF as U+FFFD, so two such ranges in one class look like an overlap to it.
 HIDDEN = re.compile(
     "["
-    "\u00ad\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f"
-    "\u200b-\u200f\u202a-\u202e\u2060-\u206f"
-    "\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff9-\ufffb"
-    "\ue000-\uf8ff"
-    "\U000e0000-\U000e0fff\U000f0000-\U0010ffff"
+    "\u00ad"  # soft hyphen
+    "\u061c"  # Arabic letter mark
+    "\u115f\u1160\u3164\uffa0"  # Hangul fillers
+    "\u17b4\u17b5"  # Khmer inherent vowels
+    "\u180b-\u180f"  # Mongolian variation selectors and vowel separator
+    "\u200b-\u200f"  # zero-width characters and direction marks
+    "\u202a-\u202e"  # direction embeddings and overrides
+    "\u2060-\u206f"  # word joiner, invisible operators, direction isolates
+    "\ue000-\uf8ff"  # private use
+    "\ufe00-\ufe0f"  # variation selectors
+    "\ufeff"  # byte order mark
+    "\ufff9-\ufffb"  # interlinear annotation
+    "\U000e0000-\U000e0fff"  # tags and supplementary variation selectors
     "]"
+    "|[\U000f0000-\U0010ffff]"  # private use, planes 15 and 16
 )
 EMOJI_STYLE = "\ufe0e\ufe0f"
 JOINERS = "\u200c\u200d"
@@ -121,6 +132,22 @@ def self_test() -> int:
     ]
     bad = [name for name, text, wanted in cases if bool(findings(text)) != wanted]
 
+    # The exact set, written as numbers so a slip in HIDDEN cannot repeat here.
+    # Both sides of each edge first, then every code point there is.
+    ranges = [
+        (0x00AD, 0x00AD), (0x061C, 0x061C), (0x115F, 0x1160), (0x17B4, 0x17B5), (0x180B, 0x180F),
+        (0x200B, 0x200F), (0x202A, 0x202E), (0x2060, 0x206F), (0x3164, 0x3164), (0xE000, 0xF8FF),
+        (0xFE00, 0xFE0F), (0xFEFF, 0xFEFF), (0xFFA0, 0xFFA0), (0xFFF9, 0xFFFB),
+        (0xE0000, 0xE0FFF), (0xF0000, 0x10FFFF),
+    ]
+    for first, last in ranges:
+        for code, wanted in ((first - 1, False), (first, True), (last, True), (last + 1, False)):
+            if code <= sys.maxunicode and bool(findings(chr(code))) != wanted:
+                bad.append(f"edge U+{code:04X}: wanted {'hidden' if wanted else 'visible'}")
+    every = "".join(map(chr, range(sys.maxunicode + 1)))
+    if [ord(ch) for ch in HIDDEN.findall(every)] != [c for a, b in ranges for c in range(a, b + 1)]:
+        bad.append("the hidden set is not exactly the listed ranges")
+
     # The scan itself, on a real repo: a planted character, a clean file, a
     # binary file, an untracked file and a file with an extension of its own.
     with tempfile.TemporaryDirectory() as tmp:
@@ -141,7 +168,7 @@ def self_test() -> int:
     for name in bad:
         print(f"self-test FAIL {name}", file=sys.stderr)
     if not bad:
-        print(f"invisible-unicode self-test: {len(cases) + 3} cases ok")
+        print(f"invisible-unicode self-test: {len(cases) + len(ranges) + 4} cases ok")
     return 1 if bad else 0
 
 

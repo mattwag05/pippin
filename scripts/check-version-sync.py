@@ -35,6 +35,7 @@ import json
 import re
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 PLACEHOLDER = "0.0.0"
@@ -77,14 +78,35 @@ def frontmatter_version(path):
 
 
 def metadata_version(path):
-    """Version under a `metadata:` block (the open Agent Skills layout)."""
+    """Version under a `metadata:` block (the open Agent Skills layout).
+
+    Walks the lines once. One regex for the whole block could split each
+    indented line in several ways and took exponential time on blank ones.
+    """
     text = path.read_text()
     if not text.startswith("---"):
         return None
     end = text.find("\n---", 3)
     block = text[3:end] if end != -1 else ""
-    m = re.search(r"^metadata:\s*\n(?:[ \t]+.*\n)*?[ \t]+version:\s*['\"]?([^'\"\s]+)", block + "\n", re.M)
-    return m.group(1) if m else None
+    value = re.compile(r"\s*['\"]?([^'\"\s]+)")
+    state = "outside"  # then "opened" by `metadata:`, then "inside" its indented lines
+    start = 0
+    for line in block.split("\n"):
+        key = line.lstrip(" \t")
+        if line.startswith("metadata:"):
+            state = "outside" if line[len("metadata:"):].strip() else "opened"
+        elif state == "opened" and not line.strip():
+            pass  # blank lines may follow `metadata:`
+        elif state != "outside" and key != line:
+            state = "inside"
+            if key.startswith("version:"):
+                m = value.match(block, start + len(line) - len(key) + len("version:"))
+                if m:
+                    return m.group(1)
+        else:
+            state = "outside"
+        start += len(line) + 1
+    return None
 
 
 def check_plugin(root, v):
@@ -268,9 +290,43 @@ def self_test():
             if len(errs) != want:
                 bad += 1
                 print(f"self-test FAIL plugin {kwargs}: wanted {want} errors, got {errs}")
+
+    # Frontmatter text -> the version metadata_version() reads from it.
+    metadata_cases = [
+        ('---\nname: s\nmetadata:\n  version: "2.1.1"\n---\n', "2.1.1"),
+        ("---\nmetadata:\n  version: '2.1.1'\n---\n", "2.1.1"),
+        ("---\nmetadata:\n\tversion: 2.1.1\n---\n", "2.1.1"),
+        ("---\r\nmetadata:\r\n  version: 2.1.1\r\n---\r\n", "2.1.1"),
+        ("---\nmetadata: \n  \n\n  tags: a, b\n  \n  nested:\n    x: 1\n  version: 2.1.1\n---\n", "2.1.1"),
+        ("---\nmetadata:\n  version:\n    2.1.1\n---\n", "2.1.1"),
+        ("---\nmetadata:\n  tags: a\nlicense: x\nmetadata:\n  version: 2.1.1\n---\n", "2.1.1"),
+        ("---\nmetadata:\n  tags: a\nother:\n  version: 2.1.1\n---\n", None),
+        ("---\nmetadata:\nversion: 2.1.1\n---\n", None),
+        ("---\nmetadata:\n  version: \"\"\n---\n", None),
+        ("---\nmetadata:\n  my-version: 2.1.1\n---\n", None),
+        ("---\nname: s\n---\nmetadata:\n  version: 2.1.1\n", None),
+        ("---\nmetadata:\n  version: 2.1.1\n", None),  # no end marker
+        ("metadata:\n  version: 2.1.1\n", None),  # no frontmatter
+    ]
+    # Whitespace that made the old regex take exponential time. The short case
+    # took it seconds, so a relapse fails here instead of hanging on the long one.
+    blank_cases = [("---\nmetadata:\n" + "\t\t\n" * n + "x\n---\n", None) for n in (26, 50_000)]
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "SKILL.md"
+        for text, want in metadata_cases + blank_cases:
+            f.write_bytes(text.encode())
+            began = time.monotonic()
+            got = metadata_version(f)
+            took = time.monotonic() - began
+            if got != want or took > 1:
+                bad += 1
+                print(f"self-test FAIL metadata {text[:60]!r}: wanted {want}, got {got} in {took:.1f}s")
+                if took > 1:
+                    break
     if bad:
         sys.exit(1)
-    print(f"check-version-sync self-test: {len(cases) + len(plugin_cases)} cases ok")
+    total = len(cases) + len(plugin_cases) + len(metadata_cases) + len(blank_cases)
+    print(f"check-version-sync self-test: {total} cases ok")
 
 
 def main(argv):
