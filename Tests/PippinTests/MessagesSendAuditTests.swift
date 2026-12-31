@@ -57,10 +57,10 @@ final class MessagesSendAuditTests: XCTestCase {
     /// Runs an autonomous send with the gate open and `sender` standing in for Messages.
     private func send(
         body: String = "hi",
-        sender: (String, String) throws -> MessagesSender.SendResult
+        sender: (TextRecipient, String) throws -> MessagesSender.SendResult
     ) throws -> (payload: MessagesSendResult, warnings: [String]) {
         try MessagesCommand.performSend(
-            to: Self.recipient, body: body, mode: .autonomous, gate: { _ in }, sender: sender
+            to: Self.recipient, body: body, mode: .autonomous, gate: { _ in }, resolve: { TextRecipient(chat: nil, handle: $0, name: $0) }, sender: sender
         )
     }
 
@@ -89,7 +89,7 @@ final class MessagesSendAuditTests: XCTestCase {
     func testSuccessfulSendWritesAttemptBeforeSendingThenSuccess() throws {
         var seenBeforeSend: [String] = []
         let result = try send { to, body in
-            XCTAssertEqual(to, Self.recipient)
+            XCTAssertEqual(to.id, Self.recipient)
             XCTAssertEqual(body, "hi")
             seenBeforeSend = (try? self.outcomes()) ?? []
             return Self.delivered

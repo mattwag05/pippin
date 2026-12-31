@@ -28,10 +28,8 @@ final class ApprovalTests: XCTestCase {
         ("mail_forward", .object(["messageId": .string("a||b||1"), "to": .array([.string("a@example.com")]), "confirm": .bool(true)])),
         ("mail_apply_rules", .object(["confirm": .bool(true)])),
         ("mail_move", .object(["messageId": .string("a||b||1"), "to": .string("[Gmail]/Trash")])),
-        ("contacts_create", .object(["first": .string("Ann"), "email": .string("ann@example.com")])),
-        ("contacts_edit", .object(["identifier": .string("C1"), "addPhone": .array([.string("+15550100")])])),
+        ("messages_send", .object(["to": .string("+15550100"), "body": .string("b"), "confirm": .bool(true)])),
         ("notes_edit", .object(["id": .string("N1"), "body": .string("x"), "force": .bool(true)])),
-        ("memos_export", .object(["id": .string("M1"), "output": .string("/tmp")])),
         ("messages_exclude_remove", .object(["thread": .string("any;-;+15550100")])),
         ("calendar_delete", .object(["id": .string("E1"), "confirm": .bool(true)])),
         ("reminders_delete", .object(["id": .string("R1"), "confirm": .bool(true)])),
@@ -75,7 +73,6 @@ final class ApprovalTests: XCTestCase {
         let needed = MCPToolRegistry.tools.filter { ProtectedAction.isAlwaysProtected($0.name) }.map(\.name)
         XCTAssertEqual(Set(needed).subtracting(covered), [])
         for tool in MCPToolRegistry.tools where tool.name.hasSuffix("_delete") || SafetyPolicy.sendTools.contains(tool.name) {
-            if tool.name == "messages_send" { continue } // writes a draft line only; it still needs a confirm token
             XCTAssertTrue(ProtectedAction.isAlwaysProtected(tool.name), tool.name)
         }
     }
@@ -115,7 +112,7 @@ final class ApprovalTests: XCTestCase {
         for argv in [
             ["mail", "send", "--to=a@example.com", "--confirm"], ["mail", "move", "a||b||1", "--to", "Trash"],
             ["mail", "move", "a||b||1", "--to=[Gmail]/Spam"], ["mail", "apply-rules", "--live"], ["notes", "edit", "--force", "--", "N1"],
-            ["reminders", "delete", "R1", "--force"], ["contacts", "edit", "C1", "--phone=+15550100"], ["messages", "exclude", "remove", "x"],
+            ["reminders", "delete", "R1", "--force"], ["messages", "send", "--to=+15550100", "--body=b", "--confirm"], ["messages", "send", "--to=+15550100", "--body=b"], ["messages", "exclude", "remove", "x"],
         ] {
             XCTAssertThrowsError(try MCPCommandPolicy.check(argv), argv.joined(separator: " ")) {
                 XCTAssertEqual(agentErrorCode(for: $0), "direct_call_required")
@@ -150,7 +147,7 @@ final class ApprovalTests: XCTestCase {
         XCTAssertEqual(acted(runner).count, 1)
     }
 
-    // Rejects mail forms that omit a recipient or offer a reusable grant.
+    // Rejects mail forms that omit a recipient.
     func testMailCardRecipients() async throws {
         for (name, args) in Self.protectedCalls.prefix(3) {
             let gate = SafetyGate(policyPath: sandbox.policyPath, stateDir: sandbox.stateDir, whoIsHidden: { _ in "Sam Rivera" })
@@ -345,6 +342,10 @@ final class ApprovalTests: XCTestCase {
             ("reminders_complete", .object(["id": .string("R1")])),
             ("notes_create", .object(["title": .string("List")])),
             ("notes_edit", .object(["id": .string("N1"), "body": .string("x")])),
+            ("contacts_create", .object(["first": .string("Ann"), "email": .string("ann@example.com")])),
+            ("contacts_edit", .object(["identifier": .string("C1"), "addPhone": .array([.string("+15550100")])])),
+            ("memos_export", .object(["id": .string("M1"), "output": .string("/tmp")])),
+            ("messages_send", .object(["to": .string("+15550100"), "body": .string("b"), "confirm": .bool(false)])),
             ("mail_send", merging(send, ["confirm": .bool(false)])),
             ("notes_delete", .object(["id": .string("N1"), "confirm": .bool(true), "dryRun": .bool(true)])),
         ]

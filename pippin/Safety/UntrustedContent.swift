@@ -71,6 +71,7 @@ enum UntrustedContent {
         "messages_search": under("data.matches[]", message),
         "messages_show": under("data.conversation", conversation) + under("data.messages[]", message),
         // Anyone in a group can name it.
+        "messages_send": ["data.recipient_name"],
         "messages_exclude_add": ["data.conversations[].name", "data.not_covered[].name"], "messages_exclude_remove": ["data.conversations[].name"],
         "memos_list": under("data[]", memo), "memos_info": under("data", memo),
         "memos_transcribe": under("data[]", memo), "memos_summarize": ["data"],
@@ -96,7 +97,6 @@ enum UntrustedContent {
         "notes_folders": "The user's folder names and counts.",
         "notes_folders_create": "An action result echoing the caller's arguments.",
         "notes_create": "An action result echoing the caller's arguments.",
-        "messages_send": "A draft receipt of what the caller itself passed.",
         "messages_exclude_list": "The user's own exclude list.",
         "memos_export": "File paths pippin wrote.",
         "memos_capture_to_reminders": "Ids of what was created.",
@@ -107,6 +107,8 @@ enum UntrustedContent {
         "job_list": "Job records with no output in them.",
         "job_wait": "A job record with no output in it.",
         "policy_show": "pippin's own policy table.",
+        "approvals_show": "pippin's own switches.",
+        "approvals_change": "pippin's own words.",
         "action_log": "Arguments the client itself sent, redacted.",
         "undo": "An action result.",
     ]

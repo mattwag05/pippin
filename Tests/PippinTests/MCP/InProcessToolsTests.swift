@@ -26,7 +26,7 @@ final class InProcessToolsTests: XCTestCase {
 
     func testRegistryToolCount() {
         XCTAssertEqual(
-            MCPToolRegistry.tools.count, 82,
+            MCPToolRegistry.tools.count, 84,
             "update this count when adding/removing MCP tools (and docs/mcp-server.md)"
         )
     }

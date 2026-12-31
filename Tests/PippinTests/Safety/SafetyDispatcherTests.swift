@@ -62,10 +62,10 @@ final class SafetyDispatcherTests: XCTestCase {
         XCTAssertTrue(runner.actingCalls[0].contains("--confirm") && runner.actingCalls[0].contains("--subject=Dinner"))
     }
 
-    func testADraftedMessageIsHeldForAToken() async throws {
+    func testATextIsHeldForTheOwner() async throws {
         let runner = FakeRunner()
         let reply = try await call("messages_send", ["to": "+15551234567", "body": "hi"], gate: sandbox.gate(), runner: runner)
-        XCTAssertEqual(reply.code, "confirmation_required")
+        XCTAssertEqual(reply.code, "approval_unavailable")
         XCTAssertEqual(runner.actingCalls, [])
     }
 

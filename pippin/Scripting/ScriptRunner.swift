@@ -115,7 +115,7 @@ public enum ScriptRunner {
         return underMCP ? min(requested, mcpCommandBudgetSeconds) : requested
     }
 
-    /// Run a JXA script via `osascript -l JavaScript`, exactly once, within
+    /// Run a script via `osascript`, JXA unless `language` says otherwise, exactly once, within
     /// `timeoutSeconds`. With `idempotent: true` (a read, or a write that is
     /// safe to repeat) and a non-nil `appName`, an app that is not running is
     /// launched first (typically `open -gja`), inside the same deadline. That
@@ -132,6 +132,7 @@ public enum ScriptRunner {
     /// self-heals on first call. (pippin-qjf)
     public static func run(
         _ script: String,
+        language: String = "JavaScript",
         timeoutSeconds: Int,
         appName: String? = nil,
         idempotent: Bool = false,
@@ -162,17 +163,17 @@ public enum ScriptRunner {
             // plain .timeout, while keeping the "timeout" agent code.
             throw ScriptRunnerError.launchAborted(seconds: Int(total.rounded()))
         }
-        return try runOsascript(script: script, timeout: remaining)
+        return try runOsascript(script: script, language: language, timeout: remaining)
     }
 
-    private static func runOsascript(script: String, timeout: TimeInterval) throws -> String {
+    private static func runOsascript(script: String, language: String, timeout: TimeInterval) throws -> String {
         let outcome: Subprocess.Outcome
         do {
             outcome = try Subprocess.run(
                 executable: URL(fileURLWithPath: "/usr/bin/osascript"),
                 // The script goes in on stdin, not `-e`: it can hold mail or
                 // note text, and argv is readable by any local user via `ps`.
-                arguments: ["-l", "JavaScript"],
+                arguments: ["-l", language],
                 input: Data(script.utf8),
                 timeout: timeout
             )

@@ -1,0 +1,10 @@
+{
+  "$schema" : "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties" : false,
+  "description" : "Show what Pippin does for you without asking the user each time.",
+  "properties" : {
+
+  },
+  "title" : "approvals_show: arguments",
+  "type" : "object"
+}

@@ -225,7 +225,7 @@ final class BatchCommandTests: XCTestCase {
         ], underMCP: true)
         XCTAssertEqual(
             results.map(\.code),
-            ["draft_required", "autonomous_not_allowed", "autonomous_not_allowed", "draft_required"]
+            ["direct_call_required", "autonomous_not_allowed", "autonomous_not_allowed", "direct_call_required"]
         )
     }
 
@@ -269,7 +269,7 @@ final class BatchCommandTests: XCTestCase {
             (["mail", "index"], .notExposed("mail index")),
             (["batch", "--entries", "[]"], .nested("batch")),
             (["job", "run", "--", "doctor"], .nested("job run")),
-            (["messages", "send", "--to", "x", "--body", "y"], .sendWithoutDraft),
+            (["messages", "send", "--to", "x", "--body", "y"], .directCallRequired(command: "messages send", tool: "messages_send")),
             (["messages", "send", "--draft", "--autonomous", "--to", "x", "--body", "y"], .autonomousSend),
         ] {
             XCTAssertThrowsError(try build(argv)) { XCTAssertEqual($0 as? MCPCommandPolicy.Violation, expected) }

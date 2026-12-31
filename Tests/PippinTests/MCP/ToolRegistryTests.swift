@@ -257,6 +257,7 @@ final class ToolRegistryTests: XCTestCase {
             "status": StatusCommand.self,
             "doctor": DoctorCommand.self,
             "setup": SetupCommand.self,
+            "approvals": ApprovalsCommand.self,
             "policy": PolicyCommand.self,
             "log": LogCommand.self,
             "undo": UndoCommand.self,
@@ -460,7 +461,7 @@ final class ToolRegistryTests: XCTestCase {
         }
     }
 
-    func testMessagesSendAlwaysDraftAndRequiresToAndBody() throws {
+    func testMessagesSendPreviewsUnlessConfirmed() throws {
         let tool = try XCTUnwrap(MCPToolRegistry.tool(named: "messages_send"))
         let argv = try tool.buildArgs(.object([
             "to": .string("+15551234567"),
@@ -468,7 +469,9 @@ final class ToolRegistryTests: XCTestCase {
         ]))
         XCTAssertEqual(argv[0], "messages")
         XCTAssertEqual(argv[1], "send")
-        XCTAssertTrue(argv.contains("--draft"), "MCP tool must always pass --draft")
+        XCTAssertTrue(argv.contains("--dry-run") && !argv.contains("--confirm"), "without confirm it only previews")
+        let sending = try tool.buildArgs(.object(["to": .string("+15551234567"), "body": .string("hi there"), "confirm": .bool(true)]))
+        XCTAssertTrue(sending.contains("--confirm") && !sending.contains("--dry-run"))
         XCTAssertFalse(argv.contains("--autonomous"), "MCP tool must never pass --autonomous")
         XCTAssertTrue(argv.contains("--to=+15551234567"))
         XCTAssertTrue(argv.contains("--body=hi there"))

@@ -5,6 +5,8 @@ struct BatchReview: Error {
     var request: ActionApprovalRequest?
     var fingerprint: String = ""
     var routine = false
+    /// The switch that would end the question, if there is one.
+    var always: AlwaysAllow.Action?
 }
 
 actor BatchCalls {
@@ -107,8 +109,9 @@ extension SafetyGate {
             guard var current = plan, current.reviews.count == calls.count else { throw SafetyError.approvalStateInvalid }
             if !current.approved {
                 let protected = current.reviews.compactMap(\.request)
-                let separate = current.reviews.filter { !$0.routine }.compactMap(\.request).filter { item in
-                    item.tool.hasSuffix("_delete") || ["mail_send", "mail_reply", "mail_forward", "mail_apply_rules", "mail_move", "notes_edit", "contacts_edit", "memos_export", "messages_exclude_remove", "calendar_edit"].contains(item.tool)
+                let separate = current.reviews.filter { review in
+                    guard !review.routine, let item = review.request else { return false }
+                    return item.tool.hasSuffix("_delete") || ["mail_send", "mail_reply", "mail_forward", "mail_apply_rules", "mail_move", "messages_send", "notes_edit", "messages_exclude_remove", "calendar_edit"].contains(item.tool)
                 }
                 let remaining = items.dropFirst(completed.count)
                 if !protected.isEmpty || rule.rule == .approve || !completed.isEmpty {
@@ -130,12 +133,17 @@ extension SafetyGate {
                         }
                         return "\(i + 1). " + ApprovalCard.oneLine(parts.joined(separator: " · "), limit: Int.max)
                     }
-                    let single = remaining.count == 1 ? protected.first : nil
-                    let prompts = single.map { [$0] } ?? ([request] + separate)
+                    let single = remaining.count == 1 ? current.reviews.last { $0.request != nil } : nil
+                    let prompts = single.map { [$0] } ?? ([BatchReview(request: request)] + separate)
                     let start = context.answer?.stage ?? 0
                     guard start < prompts.count else { throw SafetyError.approvalStateInvalid }
                     for stage in start ..< prompts.count {
-                        _ = try await desk.ask(prompts[stage], fingerprint: current.id, context: context, stage: stage, list: stage == 0 && single == nil ? list : nil)
+                        let prompt = prompts[stage]
+                        guard let request = prompt.request else { continue }
+                        // One Always allow answers the rest of its kind in this batch too.
+                        if context.answer?.stage != stage, let kind = prompt.always, always.isOn(kind, for: caller) { continue }
+                        let answer = try await desk.ask(request, fingerprint: current.id, context: context, always: prompt.always, stage: stage, list: stage == 0 && single == nil ? list : nil)
+                        if answer.always, let kind = prompt.always { try always.set(kind, on: true, for: caller, now: now()) }
                     }
                 }
                 try countBatch(caller: caller, policy: policy, tool: batch)

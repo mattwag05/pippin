@@ -17,7 +17,7 @@ Two more read gates apply to agents only: the owner can hold them to named conve
 | Control | MCP tools | Plain CLI |
 | --- | --- | --- |
 | Policy file | yes | no |
-| Owner's approval card | yes | no |
+| Owner's approval, in the app or a window | yes | no |
 | Confirm tokens | yes | no |
 | Rate limits | yes | no |
 | Action log | written | read only (`pippin log`) |
@@ -27,12 +27,14 @@ Two more read gates apply to agents only: the owner can hold them to named conve
 ## What this does not protect against
 
 - **An agent with a shell.** Anything that can run `pippin` directly, or `osascript`, bypasses every control here. These controls bound an agent whose only route to your data is the MCP server.
-- **A confirm token is not the owner's approval.** A confirm token goes back to the same caller, which can send it straight back. It forces a two-step commit bound to the exact arguments and preceded by a preview. Tools that need a person's yes use a card instead (section 2), and no confirm token stands in for that.
-- **The policy file is not protected from the agent's user account.** It is a file in your home directory. A process running as you can edit it. The MCP server offers no tool that writes it.
+- **A confirm token is not the owner's approval.** A confirm token goes back to the same caller, which can send it straight back. It forces a two-step commit bound to the exact arguments and preceded by a preview. Tools that need a person's yes ask for it instead (section 2), and no confirm token stands in for that.
+- **The policy file and your switches are not protected from the agent's user account.** They are files in your home directory. A process running as you can edit them. The MCP server offers no tool that writes the policy file, and none that turns a switch on.
+- **A name beside a number.** Adding and changing contacts asks nothing, so an agent that was talked into something could put your sister's name on a stranger's number. When an agent wrote the contact, the question about a text says so. Nobody is asked once Always allow is on for texts. `AlwaysAllowTests.testTheOwnerIsToldWhenAnAgentWroteTheContact`
+- **An action you always allow.** Once a switch is on (section 2), nobody is asked. An agent that a mail or web page has talked into something can then do that thing, to anyone, without a word to you. The log still shows it. Turn on only what you would let that agent do unwatched.
 - **The log is not tamper proof.** It is opened append-only and is mode 0600, so Pippin never rewrites a line and other users cannot read it. A process running as you can still edit or delete the file. Nothing signs or chains the lines.
 - **Prompt injection.** Results that hold other people's text are marked untrusted and the server tells the client to treat the text as data (section 9). The marker is a label. Whether the model obeys it is not something Pippin can enforce, and the scam warnings are a help and not a filter (section 9).
 - **An agent with the owner's own credentials.** An agent given a token can call its tools; the controls bound what one call can do, not what a determined agent can ask for over many calls.
-- **The client displays the form.** Use a client you trust to ask you before it replies.
+- **The client displays the form.** Use a client you trust to ask you before it replies. The window (section 2) is Pippin's own, but a program that can click on your screen can click there too.
 
 ## 1. Policy file
 
@@ -49,21 +51,23 @@ A key is an MCP tool name, a prefix ending in `*`, or `*`. A rule is `allow`, `d
 
 - The most specific key wins: exact name, then the longest prefix, then `*`. `SafetyPolicyTests.testMostSpecificRuleWins`
 - A tool no key matches keeps its built-in rule. `SafetyPolicyTests.testAToolNoRuleMatchesKeepsItsDefault`
-- With no file, the built-in policy applies: reads allow; `messages_send` confirms; a protected tool asks the owner in a card (section 2); other writes allow. `SafetyPolicyTests.testMissingFileIsTheBuiltInPolicy`
+- With no file, the built-in policy applies: reads allow; a protected tool asks the owner (section 2); other writes allow. `SafetyPolicyTests.testMissingFileIsTheBuiltInPolicy`
 - `deny` returns `policy_denied`, not retryable, before anything runs. `SafetyGateTests.testDenyRefusesBeforeAnythingRuns`, `SafetyDispatcherTests.testDenyAndRateLimitEnvelopes`
-- `deny` applies to read tools too. `confirm` on a read tool means `allow`. An explicit `approve` requests a card for the read. `SafetyPolicyTests.testConfirmOnAReadMeansAllowAndDenyStillDenies`, `SafetyGateTests.testDenyAppliesToReads`
+- `deny` applies to read tools too. `confirm` on a read tool means `allow`. An explicit `approve` asks the owner before the read. `SafetyPolicyTests.testConfirmOnAReadMeansAllowAndDenyStillDenies`, `SafetyGateTests.testDenyAppliesToReads`
 - A file that exists but cannot be used (bad JSON, an unknown top-level key, an unknown rule, a key that matches no tool, a bad limit) raises `invalid_policy`, and the message names the file. `SafetyPolicyTests.testAFileThatCannotBeUsedThrowsNamingTheFile`
 - While the file is broken, every tool is refused, reads included. Only the two diagnostics stay: `pippin policy show` (`policy_show`) and `pippin doctor` (`doctor`), which report the problem and read nothing from your apps. `SafetyGateTests.testABrokenPolicyFileFailsClosedForEveryMutatingTool`, `ApprovalTests.testABrokenPolicyFileStopsReadsToo`, `SafetyPolicyTests.testPolicyReportForABrokenFileDeniesAllButDiagnostics`
 - `pippin policy show` and the `policy_show` tool report the rule and limit for every tool, and where each came from. `SafetyPolicyTests.testPolicyReportShowsTheEffectivePolicy`
 - `pippin doctor` fails its "Policy file" check on a broken file. `SafetyPolicyTests.testDoctorReportsABrokenPolicyFile`
 - `tools/list` leaves out the tools the policy denies, and shows a `confirmToken` argument only on a tool whose rule is `confirm`. While the file is broken it lists every tool, and each call says what is wrong. `SafetyDispatcherTests.testToolsListFollowsThePolicy`
 - The file cannot lower a protected tool below `approve`. A rule that asks for less for one of them reads back as `approve` with source `built-in`. `ApprovalTests.testThePolicyFileCannotLowerApproval`
+- `approve` in the file asks every time, whatever switch is on, unless you allowed that exact call ahead in Terminal. It works for any tool, and for undoing what that tool did: `"contacts_create": "approve"` brings back the question Pippin asked before 3.2. `AlwaysAllowTests.testThePolicyFileWinsOverASwitch`, `AlwaysAllowTests.testAnUndoOfAnActionTheFileAlwaysAsksAboutAsks`
+- `confirm` adds nothing to a protected tool: the owner's yes, or a switch, stands in its place.
 
-Raw `batch.entries` and `job_run` run a command without the dispatcher's gate, so an MCP client's entries are checked by `MCPCommandPolicy` first. Refused: any command that has no MCP tool (`command_not_allowed`); `batch`, `job_run` and `undo` (`nested_dispatch_not_allowed`); `--autonomous` (`autonomous_not_allowed`); `messages send` without `--draft` (`draft_required`); and, with `direct_call_required`, a write the policy denies, confirms, approves or rate limits, a protected command, `calendar_edit`, or any write with a rate limit. `--dry-run` entries are allowed. A write the policy allows with no limit still runs inside a batch, and is logged only as one `batch` action. `BatchCommandTests.testMCPBatchRefusesACommandThePolicyGates` (`Tests/PippinTests/BatchCommandTests.swift`), `ApprovalTests.testABatchOrJobCannotCarryAProtectedCommand`
+Raw `batch.entries` and `job_run` run a command without the dispatcher's gate, so an MCP client's entries are checked by `MCPCommandPolicy` first. Refused: any command that has no MCP tool (`command_not_allowed`); `batch`, `job_run` and `undo` (`nested_dispatch_not_allowed`); `--autonomous` (`autonomous_not_allowed`); and, with `direct_call_required`, a write the policy denies, confirms, approves or rate limits, a protected command, `calendar_edit`, `contacts_create`, `contacts_edit`, or any write with a rate limit. `--dry-run` entries are allowed. A write the policy allows with no limit still runs inside a batch, and is logged only as one `batch` action. `BatchCommandTests.testMCPBatchRefusesACommandThePolicyGates` (`Tests/PippinTests/BatchCommandTests.swift`), `ApprovalTests.testABatchOrJobCannotCarryAProtectedCommand`
 
 The plain CLI `pippin batch` and `pippin job run` do not go through this check.
 
-`MCPCommandPolicy` refusal codes: `command_not_allowed`, `nested_dispatch_not_allowed`, `autonomous_not_allowed`, `draft_required`, `direct_call_required`.
+`MCPCommandPolicy` refusal codes: `command_not_allowed`, `nested_dispatch_not_allowed`, `autonomous_not_allowed`, `direct_call_required`.
 
 ### Dry run on every write
 
@@ -75,9 +79,11 @@ Every mutating tool accepts `dryRun: true`. Where the command has a preview of i
 A gate-answered dry run does not look at the target: it cannot say whether the id exists or what the item currently holds. `UntrustedContentTests.testGateDryRunStillChecksTheArgumentsAndThePolicy`
 - Every safety envelope (dry run, confirmation required, rate limited) validates against `docs/schemas/v4/envelope.schema.json`. `UntrustedContentTests.testEnvelopeSchemaAcceptsTheSafetyEnvelopes`
 
-## 2. Approval cards
+## 2. Asking the owner
 
-The card trusts the app that shows it. Pippin refuses an answer with no choice, one it did not offer, one it already used and one that comes faster than a person can read. It cannot tell a person from a program that waits and then answers. If you let an app answer cards by itself, that app decides.
+Pippin asks in the agent's own app where that app can show a form, and in a window on the Mac where it cannot. Both offer Deny and Allow once, and Always allow where a switch covers the action. The form of an agent on another computer offers no Always allow, because that agent holds its own end of the form. `AlwaysAllowTests.testAnAgentElsewhereCannotTurnOnItsOwnSwitch`
+
+A form trusts the app that shows it. Pippin refuses an answer with no choice, one it did not offer, one it already used and one that comes faster than a person can read. It cannot tell a person from a program that waits and then answers. If you let an app answer cards by itself, that app decides.
 
 ### What is protected
 
@@ -88,18 +94,17 @@ The card trusts the app that shows it. Pippin refuses an answer with no choice, 
 | `mail_send`, `mail_reply`, `mail_forward` | always |
 | `mail_apply_rules` | `--live` is passed (the preview is not protected) |
 | `mail_move` | the destination is trash or junk: `trash`, `bin`, `deleted`, `deleted messages`, `deleted items`, `junk`, `junk e-mail`, `junk email`, `spam` and their German, French, Spanish, Italian, Portuguese and Dutch names, matched on the last path component so `[Gmail]/Trash` counts |
-| `contacts_create`, `contacts_edit` | always |
+| `messages_send` | always (a preview, `confirm: false`, is not) |
 | `notes_edit` | `--force` is passed (it can delete a note's attachments) |
-| `memos_export` | always (it copies recordings out of Voice Memos) |
 | `messages_exclude_remove` | always (it makes a hidden conversation readable by agents again) |
 | every `*_delete` tool | always, and any delete tool added later before anyone writes a line for it |
 | `calendar_edit` | when the event has invitees, since the change is sent to other people |
 
 `ProtectedAction.isAlwaysProtected` names the tools whose every acting call is protected (the ones `action(tool:argv: [])` already reports, which is what `pippin policy show` and the built-in policy use).
 
-- Every protected tool asks, and nothing acts unless the owner allows it: an allow answers, a denial, a timeout and a card that cannot open all leave the action unrun. `ApprovalTests.testNoProtectedCallActsUnlessTheOwnerAllowsIt`
+- Every protected tool asks, and nothing acts unless the owner allows it: an allow answers, a denial, a timeout and a question that cannot be shown all leave the action unrun. `ApprovalTests.testNoProtectedCallActsUnlessTheOwnerAllowsIt`
 - Every tool the built-in list protects is in that check, so the list cannot fall behind the registry. `ApprovalTests.testEveryAlwaysProtectedToolIsCovered`
-- Everyday writes raise no card: `mail_mark`, a move to a normal mailbox, a draft, an edit to an event with no invitees. `ApprovalTests.testOrdinaryWritesDoNotAsk`, `ApprovalTests.testEditingAnEventWithInviteesAsksAndWithoutDoesNot`
+- Everyday writes ask nothing: `mail_mark`, a move to a normal mailbox, an edit to an event with no invitees, adding or changing a contact, copying a voice memo to a folder agents may save in. They are all in the log. `ApprovalTests.testOrdinaryWritesDoNotAsk`, `ApprovalTests.testEditingAnEventWithInviteesAsksAndWithoutDoesNot`
 - The policy file cannot lower a protected tool to `allow` or `confirm`. `ApprovalTests.testThePolicyFileCannotLowerApproval`
 - Raw `batch.entries` and `job_run` cannot carry a protected command. `ApprovalTests.testABatchOrJobCannotCarryAProtectedCommand`
 
@@ -111,23 +116,56 @@ The card trusts the app that shows it. Pippin refuses an answer with no choice, 
 - Full local reviews use private files under the state directory. A remote review must fit in 20,000 characters. `ApprovalTests.testCardTextCannotBeForgedOrHidden`, `Tests/adversarial/approvals.py` (batch)
 - A reviewed batch has 1 to 100 ordered calls. One review covers nonrepeating reminder deletes and single, nonrecurring On My Mac events without guests or a span. Pippin cannot detect shared reminder lists, so this includes nonrepeating reminders in shared lists. Check the list name before approving. Repeating or uncertain items, iCloud and Google events, and subscribed calendars require individual review. Sensitive items and sends require separate decisions. Each write runs through the gate. A time-limited partial result can resume within ten minutes. After cancellation or a changed target, check completed rows and request fresh approval for unfinished items. `BatchApprovalTests.testPartialProgress`, `BatchApprovalTests.testConcurrentLostReply`
 
+### The window on the Mac
+
+- It opens only when the app shows no forms, or answers its form with an error, or with a no or a cancel no person could have given that fast. For an app that has quit, no window opens and an open one closes. `AlwaysAllowTests.testTheWindowIsOnlyAFallback`, `AlwaysAllowTests.testAWindowClosesWithItsClient`, `AlwaysAllowTests.testAnAppThatClosedItsPipeIsNotAskedInAWindow`, `Tests/adversarial/approvals.py` (apps)
+- It says which app or agent asks, what for, and all of the text, which scrolls. A quoted text is marked and indented, so it cannot pass for a line of Pippin's. Deny is Escape. The allow buttons wait a second, so a key or click meant for something else does not land on them, and Return presses nothing. After 170 seconds it closes and nothing is done. A window that hangs is stopped 15 seconds later. `AlwaysAllowTests.testTheWindowAsksWhenTheAppCannotAndDoesWhatItIsTold`
+- One Pippin window at a time on the screen, whichever app it is for. Another request meanwhile gets `approval_busy`. An unanswered window counts like a refusal, so three in ten minutes pause that caller. `AlwaysAllowTests.testOneWindowAtATimeAndNoneWhenNobodyAnswers`
+- If nobody is logged in at the screen or it is locked, nothing opens and the call is refused with `approval_unavailable`. Any answer Pippin does not know also counts as no. `AlwaysAllowTests.testAnswersThatAreNotAnAnswerAllowNothing`
+- A cancelled call closes its window.
+- An agent cannot keep opening the window with the switches: closed three times in ten minutes without a change, it stays closed. `AlwaysAllowTests.testTheSwitchesWindowIsNotForcedOnTheOwner`
+- An agent elsewhere can raise a window on the Mac, which names it.
+
+### Always allow
+
+Always allow turns on a switch: one action, for one app or agent, until you turn it off. There is no end date. The actions are sending mail (files included), sending texts, moving mail to the trash or junk, moving or marking many emails at once, deleting events, changing or deleting events with guests, and deleting reminders, contacts, notes and voice recordings, and rewriting notes that hold attachments. A switch covers the whole action: every recipient, every calendar.
+
+- Only a person turns one on: with Always allow in Pippin's window or in the form of an app on this Mac, in the window with the switches, which an agent can open with `approvals_change` but only the person at the Mac can tick, or for an agent on another computer with `pippin approvals always <action> --for <agent>` in Terminal. No tool argument does it. `Tests/adversarial/approvals.py` (always)
+- To see them, ask your agent to show Pippin's switches, or run `pippin approvals show`. `pippin approvals change` in Terminal opens the window with only what is on, to turn off. Turning one off takes one click in the window, and an agent may turn off its own. It counts from the next call, and a call already under way checks again just before it acts. `AlwaysAllowTests.testAlwaysHoldsForThatActionAndAppUntilTurnedOff`, `AlwaysAllowTests.testASwitchTurnedOffMeanwhileStopsTheCall`, `AlwaysAllowTests.testTheSwitchSheetSavesOnlyWhatWasChanged`
+- What runs because of a switch is logged with approval `allowed_always`. Turning a switch on or off is a line in the log too, under `approvals_change`. `AlwaysAllowTests.testAlwaysHoldsForThatActionAndAppUntilTurnedOff`
+- Two questions have no switch. Showing agents a conversation you hid always asks, because one switch would open them all. So does a text to someone whose conversation you hid. `AlwaysAllowTests.testEveryProtectedActionHasASwitchButShowingAHiddenChat`, `AlwaysAllowTests.testATextToAHiddenChatAlwaysAsksAndOnlyTheOwnerIsToldWhy`
+- In a batch, one Always allow answers the rest of its kind. `AlwaysAllowTests.testOneAlwaysAnswersTheRestOfItsKind`
+- A remote agent's switches belong to its token: a new token starts with all of them off, and revoking the agent removes them. `AlwaysAllowTests.testANewTokenStartsWithEverythingOff`, `AlwaysAllowTests.testRevokingAnAgentDropsItsSwitches`
+- They are in `~/.config/pippin/always-allow.json`, mode 0600, beside the saved approvals. A file that does not parse allows nothing. `pippin approvals revoke --all` clears it. `AlwaysAllowTests.testABrokenFileMeansPippinAsks`
+
+**Which app.** For a client on this Mac, Pippin names the app at the top of the processes that started it: Claude, Terminal, Visual Studio Code. A switch covers everything that runs inside that app, so one for Terminal covers every agent you start in Terminal. When no app started it, such as a background service, Pippin says it cannot tell, and all such clients share their switches. This tells apps apart for you. It does not stop a hostile program that runs as you. `AlwaysAllowTests.testTheOutermostAppAboveTheServerIsTheOneNamed`
+
+### Texts
+
+- `messages_send` settles whom the text goes to before it asks, among the conversations that agent may read: the whole name of a person or group, a number, an address or an id. Part of a name is refused. So is a name two people in Contacts have, or a group named like someone in Contacts. Numbers in two countries that end alike are two people. The owner sees the name and number, and that exact conversation gets it. `TextRecipientTests.testPartOfANameOrTwoPeopleIsNotEnough`, `TextRecipientTests.testANumberInAnotherCountryIsAnotherPerson`, `AlwaysAllowTests.testATextGoesToTheOneTheOwnerSaw`
+- A first message needs a full number or an address, and the question says there is no conversation yet. An agent held to some conversations cannot write outside them. `TextRecipientTests.testAFirstMessageNeedsAWholeNumberOrAnAddress`, `TextRecipientTests.testAnAgentWithNamedChatsWritesOnlyInThose`
+- A hidden conversation looks to the agent like one that does not exist, also here. `TextRecipientTests.testAHiddenChatLooksLikeNone`
+- A text with a card number, a US social security number, a password, an API key or a private key in it is refused (`phi_filtered`), with a switch or without.
+- The script runs once and is never repeated. Pippin then reads Messages' own record of that text to that person: `delivered` is true only when Messages says it was sent. If the hand-over itself ends in an error and the record says nothing, the answer is `send_outcome_unknown`. `MessagesSenderTests.testDeliveredOnlyWhenMessagesSaysSo`, `MessagesSenderTests.testOnlyThisTextToThisPersonCounts`, `MessagesSenderTests.testAfterAnErrorMessagesRecordDecides`, `MessagesSenderTests.testABodyCannotLeaveItsString`
+- macOS asks once whether Pippin may control Messages. While that question waits nothing is sent, and the answer says so (`waiting_for_user`). `TextRecipientTests.testAWaitingQuestionSendsNothing`
+
 ### Saved approvals
 
 Only Terminal can manage `~/.config/pippin/approvals.json` (override with `PIPPIN_APPROVALS`). Use made-up arguments here only as a syntax example.
 
 ```sh
-pippin approvals allow contacts_create --for local --arguments '{"first":"Example"}' --days 1
+pippin approvals allow contacts_delete --for local --arguments '{"identifier":"Example","confirm":true}' --days 1
 pippin approvals list --format agent
 pippin approvals revoke <id>
 ```
 
-A Terminal grant allows one use and expires after one day unless you set `--days`. A retry key does not change the permission. Changing an attachment does. Rotating an agent token invalidates saved approvals. Use `revoke --all` to clear the file. A mail grant also needs `--to` for each allowed address or exact domain, or explicit `--to any`. Attachments require individual addresses. A saved card covers the same tool, caller and place for 30 days on clients with forms. All local apps share one caller. Neither kind of rule expands an agent’s grant. `BatchApprovalTests.testExactRecipientsAndPlaces`
+A Terminal grant allows one use and expires after one day unless you set `--days`. A retry key does not change the permission. Changing an attachment does. Rotating an agent token invalidates saved approvals. Use `revoke --all` to clear the file. A mail grant also needs `--to` for each allowed address or exact domain, or explicit `--to any`. Attachments require individual addresses. An Always allow given in 3.1 covered one place for 30 days. Those no longer count: Pippin asks once more, and Always allow then turns on a switch. No saved approval expands an agent’s grant. `BatchApprovalTests.testExactRecipientsAndPlaces`
 
 Before the action runs, the gate checks again what can have changed while the card was open: the caller's access (`access_revoked`), the policy file (a new `deny` stops the call), the target (a changed title or a swapped attachment gives `approval_target_changed`), the rate limit, and that the call was not cancelled. `ApprovalTests.testAccessRevokedDuringTheCardStopsTheCall`, `ApprovalTests.testAPolicyChangedToDenyDuringTheCardStopsTheCall`, `ApprovalTests.testATargetThatChangedAfterTheYesIsLeftAlone`, `ApprovalTests.testASwappedAttachmentIsCaught`
 
 An approved mail is sent from private copies of its attachments, made after the click and compared with what the owner was shown, so a file swapped later is not what leaves. Copies are cleared by a later send once they are 60 minutes old. `ApprovalTests.testWhatLeavesIsTheFileTheOwnerSawEvenIfItIsSwappedLater` This has a limit: another program running as the same user could still swap a held copy in the few milliseconds before the send.
 
-An undo is judged by the change it makes: undoing a contact edit, or an edit to an event with invitees, asks again and shows what it puts back. `UndoTests.testUndoOfAProtectedChangeAsksTheOwnerAgain`
+An undo is judged by the change it makes: undoing a move out of the trash, or an edit to an event with invitees, asks again and shows what it puts back. `UndoTests.testUndoOfAProtectedChangeAsksTheOwnerAgain`
 
 An item edited in the instant between the last check and the action itself is not caught. The window is the start of one process.
 
@@ -135,19 +173,18 @@ Flags, confirmation tokens and idempotency keys cannot replace an approval. `App
 
 A call whose target cannot be read is refused and never put to the owner. `ApprovalTests.testATargetThatCannotBeReadIsNotPutToTheOwner`
 
-Without forms, only an exact Terminal authorization can supply approval. Otherwise Pippin returns `approval_unavailable`. See `Tests/adversarial/approvals.py` (apps).
+With no form, no window and no switch, only an exact Terminal authorization can supply approval. Otherwise Pippin returns `approval_unavailable`. See `Tests/adversarial/approvals.py` (apps).
 
-Other refusal codes include `approval_state_invalid`, `approval_not_confirmed`, `approval_denied`, `approval_timed_out`, `approval_busy`, `approval_paused`, `approval_target_changed` and `access_revoked`.
+Other refusal codes include `approval_state_invalid`, `approval_not_confirmed`, `approval_denied`, `approval_timed_out`, `approval_busy`, `approval_paused`, `approval_target_changed`, `switches_unavailable` and `access_revoked`.
 
 ## 3. Confirm tokens
 
-For a tool whose rule is `confirm`:
+No tool uses one unless your policy file says so. For a tool whose rule is `confirm`:
 
 1. The first call does not act. It runs the tool's own preview where one exists (`--dry-run`), and returns `confirmation_required` with `details.confirmToken`, `details.summary` (the tool and its arguments, bodies shown as lengths), `details.expires_at` (5 minutes) and `details.preview`.
 2. The second call passes the same arguments plus `confirmToken`, and acts.
 
 - Nothing but the preview runs until a valid token arrives. `SafetyGateTests.testFirstCallPreviewsAndReturnsATokenSecondCallActs`
-- `messages_send` (which only drafts over MCP) is held at the dispatcher. `SafetyDispatcherTests.testADraftedMessageIsHeldForAToken`
 - A token is bound to the caller, the tool name and a hash of the arguments. `SafetyGateTests.testTokenIsBoundToToolAndArguments`, `ApprovalTests.testTokensKeysHistoryAndUndoBelongToOneCaller`
 - A token works once. `SafetyGateTests.testTokenIsSingleUse`
 - A token expires after 5 minutes. `SafetyGateTests.testTokenExpiresAfterFiveMinutes`
@@ -315,7 +352,7 @@ A result that holds text Pippin did not write carries two extra top-level fields
 Marked: mail subject, sender, sender contact name, body, preview and attachment names (`mail_list`, `mail_search`, `mail_activity`, `mail_show`, `mail_triage`, `mail_extract`, `mail_sanitize`, `mail_verify`, `mail_attachments`); message text, sender names, conversation names and previews; note titles and bodies; event and reminder titles, notes, locations and urls, and attendee names; contact names, organization and job title (contacts return no notes field); memo titles and transcripts; and whole results of `digest`, `batch`, `actions_extract`, `calendar_agenda`, `memos_summarize` and the output tails of `job_show`.
 
 - Every tool is classified as returning outside text or not, with a reason for each "not". `UntrustedContentTests.testEveryToolIsClassified`
-- The read tools left unmarked are a fixed, reviewed list (account, mailbox, calendar, list, group and folder names, the exclude list, `status`, `doctor`, job records, `policy_show`, `action_log`). `UntrustedContentTests.testUnmarkedReadToolsAreExactlyTheReviewedList`
+- The read tools left unmarked are a fixed, reviewed list (account, mailbox, calendar, list, group and folder names, the exclude list, `status`, `doctor`, job records, `policy_show`, `approvals_show`, `action_log`). `UntrustedContentTests.testUnmarkedReadToolsAreExactlyTheReviewedList`
 - Each listed path exists in the tool's published output schema. `UntrustedContentTests.testMarkedPathsExistInTheOutputSchemas`
 - Every classified tool's result carries the marker when called through the dispatcher, the payload is untouched, and the envelope still fits `docs/schemas/v4/envelope.schema.json`. `UntrustedContentTests.testEveryToolThatReturnsExternalTextCarriesTheMarkerThroughTheDispatcher`
 - Errors are not marked, and `initialize` carries the instruction. `UntrustedContentTests.testAnErrorIsNotMarkedAndTheServerSaysHowToTreatMarkedFields`

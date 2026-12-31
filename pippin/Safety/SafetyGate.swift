@@ -68,7 +68,7 @@ struct IdempotencyStore {
 /// owner's approval, confirm tokens, rate limits, the action log, undo records and idempotency keys.
 /// `MCPDispatcher` calls `run` for any tool whose effect is not `.readOnly`.
 final class SafetyGate: @unchecked Sendable {
-    static let shared = SafetyGate()
+    static let shared = SafetyGate(window: ApprovalWindow.live)
     static let tokenLifetime: TimeInterval = 300
     static let reservedArguments = ["confirmToken", "idempotencyKey"]
 
@@ -78,9 +78,12 @@ final class SafetyGate: @unchecked Sendable {
     let now: @Sendable () -> Date
     let desk: ApprovalDesk
     let standing: StandingApprovals
+    /// What the owner said to stop asking about.
+    let always: AlwaysAllow
     /// Where approved attachments wait for Mail to pick them up.
     private let outgoing: String
     private let whoIsHidden: @Sendable (String) -> String
+    private let isHidden: @Sendable (String) -> Bool
 
     // Confirm tokens live only here, so a server restart forgets them all.
     private let lock = NSLock()
@@ -90,17 +93,20 @@ final class SafetyGate: @unchecked Sendable {
     init(
         policyPath: String = SafetyPaths.policyPath(), stateDir: String = SafetyPaths.stateDir(),
         whoIsHidden: @escaping @Sendable (String) -> String = { MessagesCommand.whoIsHidden($0) },
-        approve: (@Sendable (ActionApprovalRequest) async -> ActionDecision)? = nil,
+        isHidden: @escaping @Sendable (String) -> Bool = { MessagesCommand.isHidden($0) },
+        approve: (@Sendable (ActionApprovalRequest) async -> ActionDecision)? = nil, window: ApprovalWindow.Ask? = nil,
         standing: StandingApprovals = StandingApprovals(), outgoing: String = AgentFileAccess.ownFolder + "/outgoing",
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.whoIsHidden = whoIsHidden
+        self.isHidden = isHidden
         self.policyPath = policyPath
         self.stateDir = stateDir
         self.now = now
         self.outgoing = outgoing
         self.standing = standing
-        desk = ApprovalDesk(directory: stateDir + "/approvals", mock: approve, now: now)
+        always = AlwaysAllow(beside: standing.path, log: ActionLog(path: stateDir + "/actions.jsonl"))
+        desk = ApprovalDesk(directory: stateDir + "/approvals", mock: approve, window: window, now: now)
     }
 
     var log: ActionLog { ActionLog(path: stateDir + "/actions.jsonl") }
@@ -412,9 +418,14 @@ final class SafetyGate: @unchecked Sendable {
             let (does, with) = (undoing?.tool ?? tool.name, undoing?.inverse ?? argv)
             // Nothing of an app the person switched off is read or shown, not even to undo a change in it.
             try AgentScope.requireApp(String(does.prefix { $0 != "_" }), scope: caller.scope, caller: caller.id)
+            // The owner's own policy file asks about this one every time, whatever switch is on.
+            let asksAnyway = [tool, undoing.flatMap { undo in tools.first { $0.name == undo.tool } }].compactMap { $0 }.contains {
+                let rule = policy.rule(for: $0)
+                return rule.rule == .approve && !SafetyPolicy.ownSources.contains(rule.source)
+            }
             let lookup = undoing?.lookup ?? ProtectedAction.lookup(tool: tool.name, args: .object(dict))
             var target: JSONValue?
-            if let lookup, rule.rule == .approve || ProtectedAction.action(tool: does, argv: with) != nil || does == "calendar_edit" {
+            if let lookup, rule.rule == .approve || asksAnyway || ProtectedAction.action(tool: does, argv: with) != nil || does == "calendar_edit" {
                 let read = try await runArgv(lookup)
                 // Nobody can judge a call whose target cannot be shown.
                 if read.isError {
@@ -431,7 +442,7 @@ final class SafetyGate: @unchecked Sendable {
             }
             let protected = ProtectedAction.action(tool: does, argv: with)
                 ?? (ProtectedAction.reachesOthers(tool: does, target: target) ? "change an event other people are invited to" : nil)
-                ?? (rule.rule == .approve ? "use \(tool.name)" : nil)
+                ?? (rule.rule == .approve || asksAnyway ? "use \(does)" : nil)
 
             if let protected {
                 line.rule = SafetyPolicy.Rule.approve.rawValue
@@ -452,35 +463,46 @@ final class SafetyGate: @unchecked Sendable {
                     throw AgentAccessError.attachNotAllowed(path: old, reason: "it is a copy Pippin made for an earlier mail")
                 }
                 let seenFiles = ProtectedAction.fileHashes(files)
+                // An agent is not told that the chat is hidden, so only the owner reads this.
+                var writesToHidden = false
+                if does == "messages_send", let handle = shown?["recipient"]?.stringValue, shown?["new_conversation"]?.boolValue != false {
+                    writesToHidden = await detachBlocking { [isHidden] in isHidden(handle) }
+                }
                 let request = ProtectedAction.request(
                     caller: caller, tool: tool.name, action: undoing == nil ? protected : "undo an earlier action: \(protected)",
                     args: argsNow, preview: shown, target: shownTarget,
-                    restores: (undoing?.inverse ?? []).filter { $0.hasPrefix("--") && $0 != "--" && $0 != "--format" }
+                    restores: (undoing?.inverse ?? []).filter { $0.hasPrefix("--") && $0 != "--" && $0 != "--format" },
+                    warnings: (writesToHidden ? ["You hid your conversation with this number or address from agents. This one does not know that"] : [])
+                        + (does == "messages_send" ? ProtectedAction.contactWarning(shown, log: log) : [])
                 )
                 let seen = ProtectedAction.fingerprint(args: argsNow, preview: shown, target: target)
                 // The approval covers this caller, these arguments and this state of the target.
-                let place = StandingApprovals.place(tool: tool.name, args: argsNow, target: target)
-                let forms = context.forms || context.pipe != nil
                 func allowed() -> StandingApprovals.Rule? {
                     standing.match(caller: caller.id, tool: tool.name, args: argsNow, key: StandingApprovals.permission(tool.name, args: argsNow, hashes: seenFiles),
-                                   place: place, preview: shown, forms: forms, now: now(), generation: caller.generation)
+                                   preview: shown, now: now(), generation: caller.generation)
                 }
-                let existing = context.answer == nil ? allowed() : nil
+                // A switch ends the question, except where the owner's own policy file asks for it.
+                let kind = writesToHidden || asksAnyway ? nil : AlwaysAllow.Action.covering(tool: does, target: target)
+                func switchedOn() -> Bool { kind.map { always.isOn($0, for: caller) } ?? false }
+                let silent = context.answer == nil && switchedOn()
+                let existing = context.answer == nil && !silent ? allowed() : nil
                 if preparing {
                     let guests = target?["attendees"]
                     let localEvent = tool.name == "calendar_delete" && target?["isLocal"]?.boolValue == true &&
                         (guests == nil || guests?.arrayValue?.isEmpty == true) && argsNow["span"] == nil
                     let routine = (tool.name == "reminders_delete" || localEvent) &&
                         target?["isRecurring"]?.boolValue == false && target?["recurrence"] == nil
-                    throw BatchReview(request: existing == nil ? request : nil, fingerprint: seen, routine: routine)
+                    throw BatchReview(request: silent || existing != nil ? nil : request, fingerprint: seen, routine: routine, always: kind)
                 }
                 if let reviewedTarget, seen != reviewedTarget { throw SafetyError.approvalTargetChanged(tool: tool.name) }
-                if batchID != nil, existing == nil, context.answer == nil { throw SafetyError.accessRevoked }
+                if batchID != nil, !silent, existing == nil, context.answer == nil { throw SafetyError.accessRevoked }
                 var save = false
-                if let existing {
-                    line.approval = existing.source == "card" ? "allowed_always" : "allowed_ahead"
+                if silent {
+                    line.approval = "allowed_always"
+                } else if existing != nil {
+                    line.approval = "allowed_ahead"
                 } else {
-                    let answer = try await desk.ask(request, fingerprint: seen, context: context, offersAlways: place?.isEmpty == false)
+                    let answer = try await desk.ask(request, fingerprint: seen, context: context, always: kind)
                     save = answer.always
                     line.approval = "approved"
                 }
@@ -494,16 +516,19 @@ final class SafetyGate: @unchecked Sendable {
                     throw SafetyError.approvalTargetChanged(tool: tool.name)
                 }
                 if let existing, allowed()?.id != existing.id { throw SafetyError.accessRevoked }
-                if save, let place, !place.isEmpty {
-                    let row = StandingApprovals.Rule(caller: caller.id, tool: tool.name, place: place == "*" ? nil : place,
-                                                     source: "card", createdAt: now(), expiresAt: now() + 30 * 86400, generation: caller.generation)
-                    try standing.update { $0.append(row) }
-                }
+                if silent, !switchedOn() { throw SafetyError.accessRevoked }
+                if save, let kind { try always.set(kind, on: true, for: caller, now: now()) }
                 if !files.isEmpty {
                     let held = try AgentFileAccess.holdForSending(files, in: outgoing)
                     guard ProtectedAction.fileHashes(held) == seenFiles else { throw SafetyError.approvalTargetChanged(tool: tool.name) }
                     var sending = dict
                     sending["attach"] = .array(held.map(JSONValue.string))
+                    argv = try tool.buildArgs(.object(sending))
+                }
+                // Sent to the one the owner saw, not to whoever the name fits by then.
+                if tool.name == "messages_send", let recipient = shown?["recipient"]?.stringValue {
+                    var sending = dict
+                    sending["to"] = .string(recipient)
                     argv = try tool.buildArgs(.object(sending))
                 }
                 if let existing { try standing.claim(existing, now: now()) }

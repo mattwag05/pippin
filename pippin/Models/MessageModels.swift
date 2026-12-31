@@ -305,6 +305,10 @@ public struct MessagesVisibleResult: Codable, Sendable, Equatable {
 
 public struct MessagesSendResult: Codable, Sendable {
     public let recipient: String
+    /// The person or group, as this Mac's owner knows them. Absent for a draft.
+    public let recipientName: String?
+    /// True when there is no conversation with this number or address yet.
+    public let newConversation: Bool?
     public let delivered: Bool
     public let mode: String
     public let detail: String?
@@ -312,12 +316,16 @@ public struct MessagesSendResult: Codable, Sendable {
 
     public init(
         recipient: String,
+        recipientName: String? = nil,
+        newConversation: Bool? = nil,
         delivered: Bool,
         mode: String,
         detail: String? = nil,
         bodyHash: String
     ) {
         self.recipient = recipient
+        self.recipientName = recipientName
+        self.newConversation = newConversation
         self.delivered = delivered
         self.mode = mode
         self.detail = detail
@@ -326,6 +334,8 @@ public struct MessagesSendResult: Codable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case recipient
+        case recipientName = "recipient_name"
+        case newConversation = "new_conversation"
         case delivered
         case mode
         case detail

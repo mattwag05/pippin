@@ -100,7 +100,7 @@ public struct McpServerCommand: AsyncParsableCommand {
         let chosen = http == nil ? Self.chosenApps() : nil
         let named = try appFilter()
         let apps = chosen.map { named?.intersection($0) ?? $0 } ?? named
-        var caller = CallerIdentity.local
+        var caller = CallerIdentity.local(startedBy: LocalApp.current)
         caller.scope = chosen.map { AgentScope(apps: $0.sorted()) }
         if listTools {
             try printToolListing(apps: apps)
@@ -176,9 +176,21 @@ public struct McpServerCommand: AsyncParsableCommand {
             }
         }
         await pipe.close()
+        // A client may close stdin and still read the last answers. Once it no longer
+        // reads either, nobody is there for the owner to answer.
+        let watch = Task {
+            while !Self.nobodyReads() { try await Task.sleep(for: .milliseconds(500)) }
+            await SafetyGate.shared.desk.clientGone()
+        }
         await calls.finish()
+        watch.cancel()
 
         MCPStdioWriter.log("pippin mcp-server: stdin closed, exiting")
+    }
+
+    private static func nobodyReads(_ output: Int32 = STDOUT_FILENO) -> Bool {
+        var end = pollfd(fd: output, events: Int16(POLLOUT), revents: 0)
+        return poll(&end, 1, 0) > 0 && end.revents & Int16(POLLHUP | POLLERR | POLLNVAL) != 0
     }
 
     private func serveHTTP(port: UInt16, publicURL: String, pippinPath: String, apps: Set<String>?) async throws {

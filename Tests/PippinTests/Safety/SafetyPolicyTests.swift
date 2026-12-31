@@ -28,9 +28,8 @@ final class SafetyPolicyTests: XCTestCase {
         let policy = try SafetyPolicy.load(path: sandbox.policyPath)
         XCTAssertEqual(policy, SafetyPolicy())
         for tool in MCPToolRegistry.tools {
-            let approved = ["mail_send", "mail_reply", "mail_forward", "contacts_create", "contacts_edit", "memos_export", "messages_exclude_remove"]
-            let expected: SafetyPolicy.Rule = approved.contains(tool.name) || tool.name.hasSuffix("_delete") ? .approve
-                : tool.name == "messages_send" ? .confirm : .allow
+            let approved = ["mail_send", "mail_reply", "mail_forward", "messages_send", "messages_exclude_remove"]
+            let expected: SafetyPolicy.Rule = approved.contains(tool.name) || tool.name.hasSuffix("_delete") ? .approve : .allow
             XCTAssertEqual(policy.rule(for: tool).rule, expected, tool.name)
             XCTAssertEqual(policy.rule(for: tool).source, "default", tool.name)
         }
@@ -47,8 +46,8 @@ final class SafetyPolicyTests: XCTestCase {
     // MARK: - Specificity
 
     func testMostSpecificRuleWins() throws {
-        let policy = try load(#"{"rules": {"*": "allow", "messages_*": "deny", "messages_exclude_*": "confirm", "messages_send": "confirm", "mail_move": "deny"}}"#)
-        XCTAssertEqual(try rule(policy, "messages_send"), .confirm, "exact beats prefix")
+        let policy = try load(#"{"rules": {"*": "allow", "messages_*": "deny", "messages_exclude_*": "confirm", "messages_exclude_list": "allow", "messages_send": "approve", "mail_move": "deny"}}"#)
+        XCTAssertEqual(try rule(policy, "messages_send"), .approve, "exact beats prefix")
         XCTAssertEqual(try rule(policy, "messages_exclude_add"), .confirm, "longer prefix beats shorter")
         XCTAssertEqual(try rule(policy, "messages_list"), .deny, "prefix beats *")
         XCTAssertEqual(try rule(policy, "mail_move"), .deny)

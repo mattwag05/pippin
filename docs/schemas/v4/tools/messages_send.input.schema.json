@@ -1,11 +1,15 @@
 {
   "$schema" : "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties" : false,
-  "description" : "Draft a text message. It is never sent.",
+  "description" : "Send a text message. Requires approval. confirm false only previews it.",
   "properties" : {
     "body" : {
       "description" : "Message body.",
       "type" : "string"
+    },
+    "confirm" : {
+      "description" : "false returns a preview and sends nothing.",
+      "type" : "boolean"
     },
     "confirmToken" : {
       "description" : "From a confirmation_required error.",
@@ -20,7 +24,7 @@
       "type" : "string"
     },
     "to" : {
-      "description" : "Recipient handle or chat GUID.",
+      "description" : "The person's or group's whole name, a phone number or email address, or a conversation id.",
       "type" : "string"
     }
   },

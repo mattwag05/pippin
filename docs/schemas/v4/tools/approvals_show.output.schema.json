@@ -1,0 +1,31 @@
+{
+  "$schema" : "https://json-schema.org/draft/2020-12/schema",
+  "items" : {
+    "properties" : {
+      "action" : {
+        "type" : "string"
+      },
+      "agent" : {
+        "type" : "string"
+      },
+      "on" : {
+        "type" : "boolean"
+      },
+      "since" : {
+        "type" : "string"
+      },
+      "what" : {
+        "type" : "string"
+      }
+    },
+    "required" : [
+      "action",
+      "agent",
+      "on",
+      "what"
+    ],
+    "type" : "object"
+  },
+  "title" : "approvals_show: data",
+  "type" : "array"
+}

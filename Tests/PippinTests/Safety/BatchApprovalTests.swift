@@ -181,10 +181,10 @@ final class BatchApprovalTests: XCTestCase {
         XCTAssertNotEqual(key, permission())
         let store = StandingApprovals(path: box.root + "/approvals.json")
         let date = Date()
-        let row = StandingApprovals.Rule(caller: "agent:fixture", tool: "contacts_create", source: "terminal", createdAt: date, expiresAt: date + 600, argumentsHash: key, generation: "first")
+        let row = StandingApprovals.Rule(caller: "agent:fixture", tool: "contacts_delete", source: "terminal", createdAt: date, expiresAt: date + 600, argumentsHash: key, generation: "first")
         try store.update { $0.append(row) }
         func match(_ generation: String) -> StandingApprovals.Rule? {
-            store.match(caller: row.caller, tool: row.tool, args: .object([:]), key: key, place: nil, preview: nil, forms: false, now: date, generation: generation)
+            store.match(caller: row.caller, tool: row.tool, args: .object([:]), key: key, preview: nil, now: date, generation: generation)
         }
         XCTAssertNil(match("second"))
         let grant = try XCTUnwrap(match("first"))
@@ -196,15 +196,6 @@ final class BatchApprovalTests: XCTestCase {
     }
 
     func testReviewScope() throws {
-        for (name, field) in [("calendar_delete", "calendarId"), ("reminders_delete", "listId"), ("notes_delete", "folderId")] {
-            func place(_ id: String?) -> String? {
-                var target: [String: JSONValue] = ["calendarTitle": .string("Home"), "listTitle": .string("Home"), "folder": .string("Home")]
-                target[field] = id.map(JSONValue.string)
-                return StandingApprovals.place(tool: name, args: .object([:]), target: .object(target))
-            }
-            XCTAssertNil(place(nil))
-            XCTAssertNotEqual(place("1"), place("2"))
-        }
         XCTAssertNil(try safetyTool("batch").inputSchema["oneOf"])
         var throttle = CallerThrottle(json: #"{"a":2,"b":"bad"}"#)
         XCTAssertNotNil(throttle.begin("agent:a", tool: "batch", now: Date(), cost: 3))
@@ -218,6 +209,7 @@ final class BatchApprovalTests: XCTestCase {
         let sandbox = SafetySandbox()
         defer { sandbox.remove() }
         let runner = FakeRunner()
+        try sandbox.writePolicy(#"{"rules": {"contacts_create": "approve"}}"#)
         let gate = SafetyGate(policyPath: sandbox.policyPath, stateDir: sandbox.stateDir, whoIsHidden: { _ in "Sam Rivera" }, now: { sandbox.clock.now })
         let args = JSONValue.object(["calls": .array((1 ... 100).map { i in
             .object(["tool": .string("contacts_create"), "arguments": .object(["first": .string("Fixture-\(i)")])])
@@ -312,37 +304,6 @@ final class BatchApprovalTests: XCTestCase {
         XCTAssertNotEqual(runner.actingCalls.first, runner.actingCalls.last)
     }
 
-    // Rejects a saved card substituting for Terminal approval when forms are missing.
-    func testSavedCardNeedsForms() async throws {
-        let sandbox = SafetySandbox()
-        defer { sandbox.remove() }
-        let store = StandingApprovals(path: sandbox.root + "/rules.json")
-        let tool = try safetyTool("contacts_create")
-        let gate = SafetyGate(policyPath: sandbox.policyPath, stateDir: sandbox.stateDir, whoIsHidden: { _ in "Sam Rivera" }, standing: store, now: { sandbox.clock.now })
-        let runner = FakeRunner()
-        let args = JSONValue.object(["first": .string("Fixture")])
-        let key = ApprovalContext.key(tool.name, args)
-        var context = ApprovalContext(key: key, forms: true)
-        do {
-            _ = try await gate.run(tool: tool, arguments: args, tools: MCPToolRegistry.tools, context: context, runArgv: runner.run)
-            XCTFail("Expected a card")
-        } catch let card as InputRequired {
-            sandbox.clock.advance(2)
-            context.answer = try await gate.desk.consume(card.result["requestState"]?.stringValue,
-                                                         .object(["action": .string("accept"), "content": .object(["decision": .string("allow_always")])]),
-                                                         caller: "local", tool: tool.name, key: key)
-        }
-        _ = try await gate.run(tool: tool, arguments: args, tools: MCPToolRegistry.tools, context: context, runArgv: runner.run)
-        XCTAssertEqual(try store.list().count, 1)
-        let blocked = await gate.attempt(tool.name, args, runner: runner)
-        XCTAssertEqual(blocked.code, "approval_unavailable")
-        XCTAssertEqual(runner.actingCalls.count, 1)
-        context.answer = nil
-        _ = try await gate.run(tool: tool, arguments: args, tools: MCPToolRegistry.tools, context: context, runArgv: runner.run)
-        XCTAssertEqual(sandbox.logLines().last?.approval, "allowed_always")
-        XCTAssertEqual(runner.actingCalls.count, 2)
-    }
-
     // Rejects broad unattended permission and checks revocation without restarting the gate.
     func testTerminalExactAction() async throws {
         CLIIntegrationTests.setUp()
@@ -353,27 +314,27 @@ final class BatchApprovalTests: XCTestCase {
         let env = ["HOME": sandbox.root, "CFFIXED_USER_HOME": sandbox.root, "PATH": "/usr/bin:/bin",
                    "PIPPIN_APPROVALS": rules, "PIPPIN_POLICY": sandbox.policyPath, "PIPPIN_CONFIG": sandbox.root + "/config.json",
                    "PIPPIN_REMOTE_AGENTS": sandbox.root + "/agents.json", "PIPPIN_STATE_DIR": sandbox.stateDir]
-        let allow = ["approvals", "allow", "contacts_create", "--for", "local"]
+        let allow = ["approvals", "allow", "contacts_delete", "--for", "local"]
         XCTAssertNotEqual(CLIIntegrationTests.runProcess(path, args: allow, env: env).exitCode, 0)
-        let exact = allow + ["--arguments", #"{"first":"Synthetic"}"#]
+        let exact = allow + ["--arguments", #"{"identifier":"Synthetic","confirm":true}"#]
         XCTAssertNotEqual(CLIIntegrationTests.runProcess(path, args: exact, env: env.merging(["PIPPIN_MCP": "1"]) { $1 }).exitCode, 0)
         let approved = CLIIntegrationTests.runProcess(path, args: exact, env: env)
         XCTAssertEqual(approved.exitCode, 0, approved.stderr)
         let gate = SafetyGate(policyPath: sandbox.policyPath, stateDir: sandbox.stateDir, whoIsHidden: { _ in "Sam Rivera" }, standing: StandingApprovals(path: rules))
         let runner = FakeRunner()
-        let allowed = JSONValue.object(["first": .string("Synthetic")])
-        let wrong = await gate.attempt("contacts_create", .object(["first": .string("Changed")]), runner: runner)
+        let allowed = JSONValue.object(["identifier": .string("Synthetic"), "confirm": .bool(true)])
+        let wrong = await gate.attempt("contacts_delete", .object(["identifier": .string("Changed"), "confirm": .bool(true)]), runner: runner)
         XCTAssertEqual(wrong.code, "approval_unavailable")
-        let keyed = JSONValue.object(["first": .string("Synthetic"), "idempotencyKey": .string("retry")])
-        let ok = await gate.attempt("contacts_create", keyed, runner: runner)
+        let keyed = JSONValue.object(["identifier": .string("Synthetic"), "confirm": .bool(true), "idempotencyKey": .string("retry")])
+        let ok = await gate.attempt("contacts_delete", keyed, runner: runner)
         XCTAssertNil(ok.code)
         XCTAssertEqual(sandbox.logLines().last?.approval, "allowed_ahead")
-        let again = await gate.attempt("contacts_create", allowed, runner: runner)
+        let again = await gate.attempt("contacts_delete", allowed, runner: runner)
         XCTAssertEqual(again.code, "approval_unavailable")
-        let replay = await gate.attempt("contacts_create", keyed, runner: runner)
+        let replay = await gate.attempt("contacts_delete", keyed, runner: runner)
         XCTAssertNil(replay.code)
         XCTAssertEqual(CLIIntegrationTests.runProcess(path, args: ["approvals", "revoke", "--all"], env: env).exitCode, 0)
-        let revoked = await gate.attempt("contacts_create", allowed, runner: runner)
+        let revoked = await gate.attempt("contacts_delete", allowed, runner: runner)
         XCTAssertEqual(revoked.code, "approval_unavailable")
         XCTAssertEqual(runner.actingCalls.count, 1)
     }
@@ -398,14 +359,9 @@ final class BatchApprovalTests: XCTestCase {
         defer { sandbox.remove() }
         let store = StandingApprovals(path: sandbox.root + "/rules.json")
         let date = sandbox.clock.now
-        for name in ["calendar_delete", "reminders_delete", "notes_delete"] {
-            try store.update { $0.append(.init(caller: "local", tool: name, place: "Home", source: "card", createdAt: date, expiresAt: date + 30 * 86400)) }
-            func match(_ place: String, _ now: Date) -> Bool {
-                store.match(caller: "local", tool: name, args: .object([:]), key: "", place: place, preview: nil, forms: true, now: now) != nil
-            }
-            XCTAssertTrue(match("Home", date))
-            XCTAssertFalse(match("Work", date))
-            XCTAssertFalse(match("Home", date + 30 * 86400))
-        }
+        // An Always allow from 3.1 counts no more: the switches window would not show it.
+        try store.update { $0.append(.init(caller: "local", tool: "contacts_delete", source: "card", createdAt: date, expiresAt: date + 30 * 86400)) }
+        XCTAssertEqual(try store.list(), [])
+        XCTAssertNil(store.match(caller: "local", tool: "contacts_delete", args: .object([:]), key: "", preview: nil, now: date))
     }
 }

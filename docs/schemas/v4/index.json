@@ -1393,6 +1393,9 @@
         "body" : [
           "--body"
         ],
+        "confirm" : [
+          "--confirm"
+        ],
         "to" : [
           "--to"
         ]
@@ -1780,6 +1783,29 @@
       "input_schema" : "tools/policy_show.input.schema.json",
       "name" : "policy_show",
       "output_schema" : "tools/policy_show.output.schema.json"
+    },
+    {
+      "arguments" : {
+
+      },
+      "cli" : "pippin approvals show",
+      "effect" : "read",
+      "input_schema" : "tools/approvals_show.input.schema.json",
+      "name" : "approvals_show",
+      "output_schema" : "tools/approvals_show.output.schema.json"
+    },
+    {
+      "arguments" : {
+        "turnOff" : [
+          "--turn-off"
+        ]
+      },
+      "cli" : "pippin approvals change",
+      "effect" : "write",
+      "input_schema" : "tools/approvals_change.input.schema.json",
+      "name" : "approvals_change",
+      "output_schema" : "tools/approvals_change.output.schema.json",
+      "verify_with" : "approvals_show"
     },
     {
       "arguments" : {

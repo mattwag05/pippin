@@ -101,7 +101,7 @@ struct SafetySandbox {
     /// A new gate over the same files: what a restarted server would be.
     /// Nobody is at the Mac unless `owner` says so, and no test shows a dialog.
     func gate(owner: FakeOwner = FakeOwner(.unavailable("no one here")), wait _: TimeInterval = 5) -> SafetyGate {
-        SafetyGate(policyPath: policyPath, stateDir: stateDir, whoIsHidden: { _ in "Sam Rivera" }, approve: owner.approve, outgoing: root + "/outgoing", now: { [clock] in clock.now })
+        SafetyGate(policyPath: policyPath, stateDir: stateDir, whoIsHidden: { _ in "Sam Rivera" }, isHidden: { _ in false }, approve: owner.approve, standing: StandingApprovals(path: root + "/approvals.json"), outgoing: root + "/outgoing", now: { [clock] in clock.now })
     }
 
     func logText() -> String {

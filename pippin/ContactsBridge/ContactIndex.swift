@@ -15,9 +15,14 @@ import Foundation
 public struct ContactIndex: Sendable {
     private(set) var byPhone: [String: String] = [:]
     private(set) var byEmail: [String: String] = [:]
+    /// Phone numbers as Contacts has them, digits and a leading +. `byPhone` also
+    /// matches on the last ten digits, which is good enough to read by, not to send by.
+    private(set) var written: [String: String] = [:]
     /// Names more than one contact has, as `ChatName.folded` writes them.
     private(set) var shared: Set<String> = []
     private var seen: Set<String> = []
+    /// False when there was no time to read all of Contacts.
+    var isComplete = true
 
     public init() {}
 
@@ -25,8 +30,9 @@ public struct ContactIndex: Sendable {
     /// normalized keys) — direct population, no re-normalization. Used by
     /// `ContactIndexCache` on a history-token hit.
     /// `resuming` a scan needs the names it saw, to notice a second one.
-    init(byPhone: [String: String], byEmail: [String: String], shared: Set<String> = [], resuming: Bool = false) {
+    init(byPhone: [String: String], byEmail: [String: String], written: [String: String] = [:], shared: Set<String> = [], resuming: Bool = false) {
         self.byPhone = byPhone
+        self.written = written
         self.byEmail = byEmail
         self.shared = shared
         if resuming { seen = Set((Array(byPhone.values) + Array(byEmail.values)).map(ChatName.folded)) }
@@ -35,6 +41,21 @@ public struct ContactIndex: Sendable {
     /// Whether two contacts have this name, so that it says nothing of which one.
     func isShared(_ name: String) -> Bool {
         shared.contains(ChatName.folded(name))
+    }
+
+    /// Whether a contact has this whole name.
+    func hasName(_ name: String) -> Bool {
+        let wanted = ChatName.folded(name)
+        return byPhone.values.contains { ChatName.folded($0) == wanted } || byEmail.values.contains { ChatName.folded($0) == wanted }
+    }
+
+    /// The name to put beside a number a text would go to. The last ten digits
+    /// alone could be someone else's in another country.
+    func sendingName(for handle: String) -> String? {
+        if handle.contains("@") { return displayName(for: handle) }
+        let names = written.filter { Self.sameHandle($0.key, handle) }.sorted { $0.key < $1.key }.map(\.value)
+        // The one that reading shows, where several contacts have the number.
+        return names.first { $0 == displayName(for: handle) } ?? names.first
     }
 
     /// `true` when nothing was indexed — callers can skip resolution entirely.
@@ -47,12 +68,17 @@ public struct ContactIndex: Sendable {
     public mutating func add(name: String, phones: [String], emails: [String]) {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return }
-        if !phones.isEmpty || !emails.isEmpty, !seen.insert(ChatName.folded(name)).inserted { shared.insert(ChatName.folded(name)) }
+        // Two cards with a number or address in common are one person.
+        let same = phones.contains { Self.phoneKeys($0).contains { byPhone[$0].map(ChatName.folded) == ChatName.folded(name) } }
+            || emails.contains { byEmail[Self.normalizeEmail($0)].map(ChatName.folded) == ChatName.folded(name) }
+        if !phones.isEmpty || !emails.isEmpty, !seen.insert(ChatName.folded(name)).inserted, !same { shared.insert(ChatName.folded(name)) }
         for email in emails {
             let key = Self.normalizeEmail(email)
             if !key.isEmpty, byEmail[key] == nil { byEmail[key] = name }
         }
         for phone in phones {
+            let number = phone.filter { $0.isNumber || $0 == "+" }
+            if !number.isEmpty, written[number] == nil { written[number] = name }
             for key in Self.phoneKeys(phone) where byPhone[key] == nil {
                 byPhone[key] = name
             }
@@ -85,6 +111,20 @@ public struct ContactIndex: Sendable {
                 .trimmingCharacters(in: .whitespaces)
         }
         return email
+    }
+
+    /// Whether two numbers or addresses are the same one, for sending. Unlike
+    /// `phoneKeys`, two numbers that only end alike are not: +33 6 12 34 56 78
+    /// and +1 361 234 5678 are two people.
+    static func sameHandle(_ a: String, _ b: String) -> Bool {
+        if a.contains("@") || b.contains("@") { return normalizeEmail(a) == normalizeEmail(b) }
+        let (x, y) = (a.filter(\.isNumber), b.filter(\.isNumber))
+        let (xIsWhole, yIsWhole) = (a.contains("+"), b.contains("+"))
+        if x == y { return !x.isEmpty && (xIsWhole == yIsWhole || x.count != 10) }
+        // One of them may be written without its country code.
+        let (long, short, shortIsWhole) = x.count > y.count ? (x, y, yIsWhole) : (y, x, xIsWhole)
+        guard short.count == 10, !shortIsWhole, long.count <= 13, long.hasSuffix(short) else { return false }
+        return long.count > 11 || long.hasPrefix("1") || long.hasPrefix("7")
     }
 
     /// Digit-only keys for a phone number: the full digit string plus, when it has
@@ -158,9 +198,11 @@ public extension ContactsBridge {
                 )
             }
         } catch {
+            index.isComplete = false
             return index // possibly partial — return live results, never cache
         }
         persist(index, timedOut: timedOut, scanned: scanned, token: token, to: cache)
+        index.isComplete = !timedOut
         return index
     }
 

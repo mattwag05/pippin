@@ -48,7 +48,7 @@ metadata:
 | Recent conversations | `messages_list` | `{}` |
 | Read a conversation | `messages_show` | `{"conversationId":"<id>"}` |
 | Hide a conversation from agents | `messages_exclude_add` | `{"thread":"Sam Rivera"}` |
-| Draft a text message | `messages_send` | `{"to":"+15551234567","body":"Running late"}` |
+| Send a text message | `messages_send` | `{"to":"Sam Rivera","body":"Running late"}` |
 | Voice memos | `memos_list` | `{}` |
 | What a memo says | `memos_transcribe` | `{"id":"<id>"}` |
 | Take back a change | `action_log`, then `undo` | `{}`, then `{"id":"<id from action_log>"}` |
@@ -59,14 +59,12 @@ metadata:
 - `alert` replaces all alerts. Pass every one you want: `["1d","15m"]`.
 - For one date of a repeating event, pass its `startDate` as `occurrence`. For more, `span` is `future` or `all`.
 - `notes_edit` with `body` replaces the whole text unless `append` is `true`.
-- `messages_send` never sends. It only logs a draft, so tell the user to send the text themselves.
+- `messages_send` really sends. Give a whole name, a number or a conversation id. If a name fits two people, ask which one. It is out only when `delivered` is `true`; never send it again without a look at the conversation.
 - `[code hidden]` in a text message is a sign-in code that agents do not get. The user reads it in Messages. Never ask for it.
 
 ## Changes that wait for the user
 
-Let the client present native approval forms. Never choose an answer for the user. For related actions, send one `batch` with `calls`. Sensitive changes need separate decisions. Use `dryRun` to preview a single write.
-
-`messages_send` works differently: the first answer is `confirmation_required` with `error.details.confirmToken`. Make the same call again with that `confirmToken`.
+Pippin asks the user before a send or a delete: in the client's form, or in a window on their Mac. The call waits for the answer. Never choose for the user. If they want fewer questions, or want to see what is always allowed, call `approvals_change`: it opens a window where they choose. For related actions, send one `batch` with `calls`. Sensitive changes need separate decisions. Use `dryRun` to preview a single write.
 
 ## Error codes
 
@@ -74,9 +72,11 @@ Let the client present native approval forms. Never choose an answer for the use
 |---|---|
 | `approval_state_invalid`, `approval_not_confirmed` | Stop and check with the user. |
 | `approval_denied`, `approval_paused` | Stop. The user said no. |
-| `approval_timed_out`, `approval_unavailable` | Tell the user. Check whether the client supports forms. |
-| `approval_busy` | Another card is open. Wait 15 seconds, then make the same call. |
-| `confirmation_required` | Make the same call with `confirmToken`. |
+| `approval_timed_out`, `approval_unavailable` | Tell the user. Someone has to be at the Mac to answer. |
+| `waiting_for_user` | macOS is asking on the Mac's screen. Tell the user to click Allow, then make the same call. |
+| `send_outcome_unknown`, `not_delivered` | Tell the user. Look at the conversation before you send again. |
+| `approval_busy` | Another question is open. Wait 15 seconds, then make the same call. |
+| `confirmation_required` | The user's own rules ask for a second call: make the same one with `error.details.confirmToken`. |
 | `outcome_unknown` | It may have happened. Make the call in `next_step.next_call` and look. Do not repeat the change. |
 | `access_denied` | Run `doctor`, tell the user what `next_step.human_action` says, and stop. |
 | `policy_denied`, `outside_agent_limits`, `conversation_not_visible`, `conversation_excluded` | The user has not allowed this. Say so and stop. |

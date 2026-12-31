@@ -80,7 +80,7 @@ Not listed here: `audio` and `browser` (registered only with `PIPPIN_EXPERIMENTA
 | `pippin messages list` | List recent conversations (most recent first). |
 | `pippin messages search` | Search message bodies by substring. |
 | `pippin messages show` | Show the messages in one conversation. |
-| `pippin messages send` | Send a message. Defaults to --draft; autonomous delivery requires triple gate. |
+| `pippin messages send` | Send a text message with --confirm. Without it, only a draft is logged. |
 | `pippin messages exclude list` | Show the current exclude list. |
 | `pippin messages exclude add` | Hide a conversation from every read. |
 | `pippin messages exclude remove` | Take a conversation off the exclude list. |
@@ -120,9 +120,12 @@ Not listed here: `audio` and `browser` (registered only with `PIPPIN_EXPERIMENTA
 | `pippin job logs` | Print a job's stdout/stderr; --stream to tail until terminal. |
 | `pippin job gc` | Prune terminal jobs older than --older-than (default: 7d). |
 | `pippin do` | Plan and execute Pippin tool calls for a natural-language intent. |
+| `pippin approvals show` | Show what Pippin does without asking you. |
+| `pippin approvals change` | Open a window on this Mac with what Pippin does without asking. From Terminal, it turns switches off. |
+| `pippin approvals always` | Always allow one agent on another computer an action, from Terminal. |
 | `pippin approvals allow` | Allow an exact action from Terminal. |
 | `pippin approvals list` | List saved approvals. |
-| `pippin approvals revoke` | Revoke a saved approval or all approvals. |
+| `pippin approvals revoke` | Revoke one saved approval, or with --all every approval and switch. |
 | `pippin policy show` | Show the effective rule (allow, confirm, approve, deny) and rate limit for every MCP tool. Read-only. |
 | `pippin log` | List actions the MCP server ran or refused, newest first. |
 | `pippin undo` | Reverse a logged action by its id (from `pippin log`), where it can be reversed. |

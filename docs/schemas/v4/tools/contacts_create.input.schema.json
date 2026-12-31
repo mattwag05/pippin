@@ -1,7 +1,7 @@
 {
   "$schema" : "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties" : false,
-  "description" : "Create a contact; give at least a name or an email. Requires approval.",
+  "description" : "Create a contact; give at least a name or an email.",
   "properties" : {
     "confirmToken" : {
       "description" : "From a confirmation_required error.",

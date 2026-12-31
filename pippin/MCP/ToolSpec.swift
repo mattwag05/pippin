@@ -13,7 +13,7 @@ struct MCPCommandRoot: ParsableCommand {
             MailCommand.self, MemosCommand.self, CalendarCommand.self, ContactsCommand.self,
             RemindersCommand.self, NotesCommand.self, MessagesCommand.self, ActionsCommand.self,
             DigestCommand.self, DoctorCommand.self, StatusCommand.self, SetupCommand.self, BatchCommand.self,
-            JobCommand.self, PolicyCommand.self, LogCommand.self, UndoCommand.self,
+            JobCommand.self, ApprovalsCommand.self, PolicyCommand.self, LogCommand.self, UndoCommand.self,
         ]
     )
 }

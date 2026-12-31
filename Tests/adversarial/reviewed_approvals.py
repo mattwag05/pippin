@@ -224,7 +224,7 @@ def discovery(app, version):
         app.write({"method": "notifications/initialized"})
     tools = app.result(app.send("tools/list", params))["result"]["tools"]
     inventory = {tool["name"]: tool for tool in tools}
-    require(len(inventory) == 82 and "batch" in inventory and inventory["job_run"]["annotations"]["destructiveHint"]
+    require(len(inventory) == 84 and "batch" in inventory and inventory["job_run"]["annotations"]["destructiveHint"]
             and all(t["inputSchema"]["type"] == "object" and
                     not {"oneOf", "anyOf", "allOf"}.intersection(t["inputSchema"]) for t in tools),
             "complete portable inventory " + version)
@@ -250,7 +250,7 @@ def long_list(app):
             "complete review stays in private directory")
     listed = path.read_text()
     require(all(target in listed for target in targets), "full list preserves every long target")
-    result = app.answer(card, "batch", args, action="cancel", wait=0)
+    result = app.answer(card, "batch", args, action="cancel")
     require(result.code == "approval_timed_out" and not path.exists() and not hidden()
             and any(row.get("error_code") == result.code and not row.get("args") for row in log_lines()),
             "cancelled review logged and removed without writes")

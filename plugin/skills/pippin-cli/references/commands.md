@@ -125,7 +125,7 @@ pippin contacts delete <id> --force
 pippin messages list --since-hours 48
 pippin messages search "lunch"
 pippin messages show <id>
-pippin messages send --to "+15551234567" --body "Running late"   # a draft: logged, not delivered
+pippin messages send --to "Sam Rivera" --body "Running late" --confirm   # without --confirm: a draft, not sent
 pippin messages exclude list                          # conversations hidden from every read
 ```
 

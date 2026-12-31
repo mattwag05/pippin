@@ -253,16 +253,17 @@ final class UndoTests: XCTestCase {
     }
 
     func testUndoOfAProtectedChangeAsksTheOwnerAgain() async throws {
-        let item = FakeItem(["id": .string("CONTACT-1"), "fullName": .string("Ada Lovelace"), "givenName": .string("Ada")], flags: Self.contactFlags)
-        let runner = item.runner
-        let entry = try await act("contacts_edit", .object(["identifier": .string("CONTACT-1"), "first": .string("Augusta")]), runner: runner)
+        let runner = mailRunner(details: [
+            "messageId": "A||Trash||7", "from": "Trash", "to": "INBOX", "toResolved": "INBOX", "rfcMessageId": "m7@example.com",
+        ])
+        let entry = try await act("mail_move", .object(["messageId": .string("A||Trash||7"), "to": .string("INBOX")]), runner: runner)
         let before = runner.actingCalls.count
         let owner = FakeOwner(.denied)
         let refused = await sandbox.gate(owner: owner).attempt("undo", .object(["id": .string(entry.id)]), runner: runner)
         XCTAssertEqual(refused.code, "approval_denied")
         XCTAssertEqual(runner.actingCalls.count, before)
-        XCTAssertEqual(owner.requests.first?.action, "undo an earlier action: change a contact")
-        XCTAssertTrue(owner.requests.first?.facts.contains(.init(label: "Puts back", value: "--first=Ada")) == true, "\(owner.requests)")
+        XCTAssertEqual(owner.requests.first?.action, "undo an earlier action: move an email to the trash or junk")
+        XCTAssertTrue(owner.requests.first?.facts.contains(.init(label: "Puts back", value: "--to=Trash")) == true, "\(owner.requests)")
     }
 
     func testUndoContactsEditRestoresEveryAddressWithItsLabel() async throws {

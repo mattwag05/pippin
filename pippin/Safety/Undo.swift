@@ -241,7 +241,7 @@ enum Undo {
 
     /// Why a tool with no plan cannot be undone.
     static func irreversibleReason(_ toolName: String) -> String {
-        if SafetyPolicy.sendTools.contains(toolName) { return "a sent or drafted message cannot be recalled" }
+        if SafetyPolicy.sendTools.contains(toolName) { return "a sent message cannot be recalled" }
         if toolName.hasSuffix("_delete") { return "pippin cannot restore a deleted item" }
         if toolName.hasSuffix("create") { return "undo of a create is not implemented; delete the new item instead" }
         if toolName == "undo" { return "an undo cannot itself be undone" }

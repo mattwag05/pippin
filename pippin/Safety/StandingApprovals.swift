@@ -35,7 +35,8 @@ struct StandingApprovals: Sendable {
                   (rule.source == "card" && rule.expiresAt != nil && rule.expiresAt! <= rule.createdAt + 30 * 86400)
             else { throw CocoaError(.fileReadCorruptFile) }
         }
-        return rules
+        // What an Always allow of 3.1 saved, for one place and 30 days. Switches took its place.
+        return rules.filter { $0.source != "card" }
     }
 
     func update(_ change: (inout [Rule]) -> Void) throws {
@@ -69,22 +70,6 @@ struct StandingApprovals: Sendable {
         (ApprovalContext.key(tool, args) + hashes.joined()).sha256Hex
     }
 
-    static func place(tool: String, args: JSONValue, target: JSONValue?) -> String? {
-        switch tool {
-        case "calendar_delete":
-            guard (target?["attendees"]?.arrayValue ?? []).isEmpty else { return nil }
-            return target?["calendarId"]?.stringValue
-        case "reminders_delete": return target?["listId"]?.stringValue
-        case "notes_delete": return target?["folderId"]?.stringValue
-        case "mail_move":
-            guard let id = args["messageId"]?.stringValue, id.contains("||"),
-                  let to = args["to"]?.stringValue, ProtectedAction.discards(to) else { return nil }
-            return id.components(separatedBy: "||").first
-        case "contacts_create", "contacts_edit", "contacts_delete", "memos_delete": return "*"
-        default: return nil
-        }
-    }
-
     static func address(_ value: String) -> String? {
         let pattern = #"^(?:[^<>,;@\r\n]+<([A-Za-z0-9._%+\-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})>|([A-Za-z0-9._%+\-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}))\z"#
         guard value.range(of: pattern, options: .regularExpression) != nil else { return nil }
@@ -115,13 +100,9 @@ struct StandingApprovals: Sendable {
         return found
     }
 
-    func match(caller: String, tool: String, args: JSONValue, key: String, place: String?, preview: JSONValue?, forms: Bool, now: Date, generation: String? = nil) -> Rule? {
+    func match(caller: String, tool: String, args: JSONValue, key: String, preview: JSONValue?, now: Date, generation: String? = nil) -> Rule? {
         (try? list())?.first { rule in
             guard !caller.hasPrefix("agent:") || (generation != nil && generation == rule.generation), rule.caller == caller, rule.tool == tool, rule.createdAt <= now, rule.expiresAt.map({ now < $0 }) ?? true else { return false }
-            if rule.source == "card" {
-                guard forms, let place, !place.isEmpty else { return false }
-                return place == "*" ? rule.place == nil : rule.place == place
-            }
             guard rule.expiresAt != nil, rule.argumentsHash == key else { return false }
             return !Self.mail.contains(tool) || Self.recipients(args, preview: preview, allowed: rule.to ?? [], reply: tool == "mail_reply")
         }

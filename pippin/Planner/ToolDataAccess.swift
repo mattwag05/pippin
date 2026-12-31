@@ -39,6 +39,9 @@ enum ToolDataAccess {
         "job_list": Set(PersonalDataKind.allCases),
         "job_wait": Set(PersonalDataKind.allCases),
         "policy_show": [],
+        // Names of actions and apps, nothing from them.
+        "approvals_show": [],
+        "approvals_change": [],
         // The log names targets and recipients across every app; undo acts on any of them.
         "action_log": Set(PersonalDataKind.allCases),
         "undo": Set(PersonalDataKind.allCases),

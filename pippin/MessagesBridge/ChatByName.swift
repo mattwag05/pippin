@@ -18,7 +18,7 @@ public struct NamedChat: Sendable, Equatable {
     /// address) are one conversation to whoever asks for it by name.
     fileprivate var who: String { isGroup ? id : ChatName.folded(name) + "|" + (handle ?? "") }
 
-    fileprivate var described: String {
+    var described: String {
         isGroup ? "the group \(name)" : handle.map { "\(name) (\($0))" } ?? name
     }
 }
@@ -119,8 +119,9 @@ extension MessagesDatabase {
         }
     }
 
-    /// Ids of the one-to-one chats with a phone number, however it was typed.
-    func chats(withNumber typed: String, excluded: Set<String>, onlyExcluded: Bool, visible: Set<String>?) throws -> [String] {
+    /// Ids of the one-to-one chats with a phone number, however it was typed. `sending`
+    /// does not take a number that only ends alike.
+    func chats(withNumber typed: String, sending: Bool = false, excluded: Set<String>, onlyExcluded: Bool, visible: Set<String>?) throws -> [String] {
         // No phone number is longer. Two of them typed as one must not match the second.
         guard typed.filter(\.isNumber).count <= 15 else { return [] }
         let wanted = Set(ContactIndex.phoneKeys(typed))
@@ -131,7 +132,7 @@ extension MessagesDatabase {
                     guard ChatName.isPhone(identifier), Self.isExcluded(guid: row["guid"] ?? "", identifier: identifier, by: excluded) == onlyExcluded,
                           visible.map({ Self.isExcluded(guid: row["guid"] ?? "", identifier: identifier, by: $0) }) ?? true
                     else { return false }
-                    return !wanted.isDisjoint(with: ContactIndex.phoneKeys(identifier))
+                    return sending ? ContactIndex.sameHandle(typed, identifier) : !wanted.isDisjoint(with: ContactIndex.phoneKeys(identifier))
                 }
                 .compactMap { $0["guid"] }
         }

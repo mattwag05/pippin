@@ -63,7 +63,7 @@ struct MCPTool {
             inputSchema: readOnly ? inputSchema : SafetyGate.withReservedArguments(advertised, token: asksForToken, key: takesKey),
             annotations: .init(title: title, readOnlyHint: readOnly, destructiveHint: name == "job_run" || name.hasSuffix("_delete") || name.hasSuffix("_edit") ||
                 ["mail_move", "mail_apply_rules", "batch", "undo", "messages_exclude_remove"].contains(name),
-                openWorldHint: ["mail_send", "mail_reply", "mail_forward"].contains(name))
+                openWorldHint: SafetyPolicy.sendTools.contains(name))
         )
     }
 }
@@ -608,7 +608,7 @@ enum MCPToolRegistry {
             .arg("group", "--group", "Only this contact group, by name."),
         ]),
         MCPToolSpec("contacts_groups", .readOnly, "List contact groups. Read-only."),
-        MCPToolSpec("contacts_create", .mutating(verifyWith: "contacts_list"), "Create a contact; give at least a name or an email. \(asksOwner)", properties: [
+        MCPToolSpec("contacts_create", .mutating(verifyWith: "contacts_list"), "Create a contact; give at least a name or an email.", properties: [
             .arg("first", "--first", "First name."),
             .arg("last", "--last", "Last name."),
             .arg("email", "--email"),
@@ -616,7 +616,7 @@ enum MCPToolRegistry {
             .arg("organization", "--organization", "Organization."),
             .arg("jobTitle", "--job-title"),
         ]),
-        MCPToolSpec("contacts_edit", .mutating(verifyWith: "contacts_list"), "Edit a contact; only the fields you pass change. phone and email replace the whole list: use addPhone, removePhone, addEmail or removeEmail to change one. \(asksOwner)", properties: [
+        MCPToolSpec("contacts_edit", .mutating(verifyWith: "contacts_list"), "Edit a contact; only the fields you pass change. phone and email replace the whole list: use addPhone, removePhone, addEmail or removeEmail to change one.", properties: [
             .arg("identifier", .positional, "Contact id."),
             .arg("first", "--first", "New first name."),
             .arg("last", "--last", "New last name."),
@@ -694,9 +694,10 @@ enum MCPToolRegistry {
             .arg("conversationId", .positional, "Conversation id from messages_list, or the person's or group's name."),
             .arg("limit", "--limit", as: .integer),
         ]),
-        MCPToolSpec("messages_send", .mutating(verifyWith: "messages_list"), "Draft a text message. It is never sent.", trail: ["--draft"], properties: [
-            .arg("to", "--to", "Recipient handle or chat GUID."),
+        MCPToolSpec("messages_send", .mutating(verifyWith: "messages_list"), "Send a text message. \(asksOwner) confirm false only previews it.", properties: [
+            .arg("to", "--to", "The person's or group's whole name, a phone number or email address, or a conversation id."),
             .arg("body", "--body"),
+            .confirmSend,
         ]),
         MCPToolSpec("messages_exclude_list", .readOnly, "List the conversations hidden from agents."),
         MCPToolSpec("messages_exclude_add", .mutating(verifyWith: "messages_exclude_list"), "Hide a conversation from agents.", properties: [
@@ -715,7 +716,7 @@ enum MCPToolRegistry {
         MCPToolSpec("memos_info", .readOnly, "Show one voice memo in full.", properties: [
             .arg("id", .positional, "Memo UUID from memos_list output."),
         ]),
-        MCPToolSpec("memos_export", .mutating(verifyWith: nil), "Copy voice memos to a folder, with transcripts if asked. \(asksOwner)", properties: [
+        MCPToolSpec("memos_export", .mutating(verifyWith: nil), "Copy voice memos to a folder, with transcripts if asked.", properties: [
             .idOrAll("Memo UUID (omit with all=true)."),
             .arg("all", "--all"),
             .arg("output", "--output"),
@@ -847,6 +848,10 @@ enum MCPToolRegistry {
         // MARK: Safety (policy, action log, undo)
 
         MCPToolSpec("policy_show", .readOnly, "Show each tool's safety rule and rate limit. Only the user can change them."),
+        MCPToolSpec("approvals_show", .readOnly, "Show what Pippin does for you without asking the user each time."),
+        MCPToolSpec("approvals_change", .mutating(verifyWith: "approvals_show"), "When the user wants to see or change what Pippin asks about, open a window on their Mac. Only they can allow more. turnOff asks again from now on.", properties: [
+            .arg("turnOff", "--turn-off", "Ask about this action again."),
+        ]),
         MCPToolSpec("action_log", .readOnly, "List the changes this server made or refused, newest first, and whether each can be undone.", properties: [
             .arg("pageSize", "--page-size", "Rows per page when paginating.", as: .integer),
             .arg("page", "--page", "Page number, from 1.", as: .integer),

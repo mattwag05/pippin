@@ -20,16 +20,24 @@ struct ActionApprovalRequest: Sendable, Equatable {
 /// The owner's answer to an approval request.
 enum ActionDecision: Sendable, Equatable {
     case approved
+    /// Approved, and not to be asked about again.
+    case approvedAlways
     case denied
-    /// Nobody answered before the form gave up.
+    /// Nobody answered in time.
     case timedOut
-    /// The form could not be shown, so nobody was asked.
+    /// The question could not be shown, so nobody was asked.
     case unavailable(String)
+    /// Another Pippin window is on the screen.
+    case busy
 }
 
 struct InputRequired: Error {
     let result: JSONValue
 }
+
+/// An app that says it shows forms answered for the person: with an error, or
+/// before anyone could have read the form. The question then goes to the window.
+struct FormNotShown: Error {}
 
 struct ApprovalContext: Sendable {
     let key: String
@@ -54,7 +62,7 @@ actor FormPipe {
 
     func receive(_ response: JSONValue) {
         guard let id = response["id"]?.stringValue, pending[id] == .null else { return }
-        pending[id] = response["error"] == nil ? response["result"] ?? .object([:]) : .object([:])
+        pending[id] = response["error"].map { .object(["error": $0]) } ?? response["result"] ?? .object([:])
     }
 
     func close() { closed = true }
@@ -69,6 +77,9 @@ actor FormPipe {
             if let reply = pending[id], reply != .null { return reply }
             try await Task.sleep(for: .milliseconds(30))
         }
+        // An app that has gone cannot answer, and nobody is waiting for the result.
+        if let reply = pending[id], reply != .null { return reply }
+        if closed { throw MCPServerRuntimeError.cancelled }
         return .object(["action": .string("cancel")])
     }
 }
@@ -99,11 +110,25 @@ actor ApprovalDesk {
     private let now: @Sendable () -> Date
     private let directory: String
     private let mock: (@Sendable (ActionApprovalRequest) async -> ActionDecision)?
+    /// Asks on this Mac's screen, for a client that cannot show the question.
+    private let window: ApprovalWindow.Ask?
+    private var showing: Task<ActionDecision, Never>?
+    private var clientIsGone = false
 
-    init(directory: String, mock: (@Sendable (ActionApprovalRequest) async -> ActionDecision)?, now: @escaping @Sendable () -> Date) {
+    init(
+        directory: String, mock: (@Sendable (ActionApprovalRequest) async -> ActionDecision)?, window: ApprovalWindow.Ask? = nil,
+        now: @escaping @Sendable () -> Date
+    ) {
         self.directory = directory
         self.mock = mock
+        self.window = window
         self.now = now
+    }
+
+    /// Closes an open window and opens no other: whoever called is no longer there.
+    func clientGone() {
+        clientIsGone = true
+        showing?.cancel()
     }
 
     private func expire(_ state: String) {
@@ -130,6 +155,7 @@ actor ApprovalDesk {
         guard card.authorized() else { throw SafetyError.accessRevoked }
         let action = response?["action"]?.stringValue
         let choice = response?["content"]?["decision"]?.stringValue
+        if window != nil, response?["error"] != nil || (age < 1 && ["cancel", "decline"].contains(action)) { throw FormNotShown() }
         if action == "cancel" { throw SafetyError.approvalTimedOut(tool: tool) }
         if action == "decline" || (action == "accept" && choice == "deny") {
             refused(caller, key)
@@ -146,19 +172,18 @@ actor ApprovalDesk {
         refusals[caller, default: []].append(now())
     }
 
-    func ask(_ request: ActionApprovalRequest, fingerprint: String, context: ApprovalContext, offersAlways: Bool = false, stage: Int = 0, list: [String]? = nil) async throws -> Answer {
+    /// Always allow is offered in the window, and in the form of an app on this
+    /// Mac. An agent on another computer holds its own end of the form, so there
+    /// it could turn on its own switch.
+    func ask(_ request: ActionApprovalRequest, fingerprint: String, context: ApprovalContext, always: AlwaysAllow.Action? = nil, stage: Int = 0, list: [String]? = nil) async throws -> Answer {
         let caller = request.caller.id
         let tool = request.tool
         if let answer = context.answer, answer.stage == stage {
             guard answer.fingerprint == fingerprint else { throw SafetyError.approvalTargetChanged(tool: tool) }
             return answer
         }
-        guard mock != nil || context.forms || context.pipe != nil else {
-            if tool == "batch" || caller.hasPrefix("oauth:") || MCPToolRegistry.tool(named: tool)?.effect == .readOnly {
-                throw SafetyError.approvalUnavailable(tool: tool, reason: "Use a client that supports approval forms.")
-            }
-            let name = caller.hasPrefix("agent:") ? String(caller.dropFirst(6)) : caller
-            throw SafetyError.approvalUnavailable(tool: tool, reason: "Use a client with forms or review the exact action in Terminal with pippin approvals allow \(tool) --for \(name) --arguments <JSON>.")
+        guard mock != nil || window != nil || context.forms || context.pipe != nil else {
+            throw SafetyError.approvalUnavailable(tool: tool, reason: "Use a client that supports approval forms.")
         }
         let date = now()
         denied = denied.filter { date.timeIntervalSince($0.value) < 60 }
@@ -173,18 +198,42 @@ actor ApprovalDesk {
                 discard(id)
             }
         }
-        if let mock {
-            switch await mock(request) {
-            case .approved: return Answer(fingerprint: fingerprint, always: false)
+        func settle(_ decision: ActionDecision) throws -> Answer {
+            switch decision {
+            case .approved: return Answer(fingerprint: fingerprint, always: false, stage: stage)
+            case .approvedAlways: return Answer(fingerprint: fingerprint, always: always != nil, stage: stage)
             case .denied: refused(caller, context.key); throw SafetyError.approvalDenied(tool: tool)
             case .timedOut: throw SafetyError.approvalTimedOut(tool: tool)
             case let .unavailable(reason): throw SafetyError.approvalUnavailable(tool: tool, reason: reason)
+            case .busy: throw SafetyError.approvalBusy(retryAfter: 15)
             }
         }
+        func askOnScreen(_ window: @escaping ApprovalWindow.Ask) async throws -> Answer {
+            guard !clientIsGone else { throw MCPServerRuntimeError.cancelled }
+            guard showing == nil else { throw SafetyError.approvalBusy(retryAfter: 15) }
+            let question = ApprovalWindow.question(request, always: always, list: list)
+            let asking = Task { await window(question) }
+            showing = asking
+            let decision = await withTaskCancellationHandler { await asking.value } onCancel: { asking.cancel() }
+            showing = nil
+            guard !Task.isCancelled, !clientIsGone else { throw MCPServerRuntimeError.cancelled }
+            guard context.authorized() else { throw SafetyError.accessRevoked }
+            switch decision {
+            // Nobody is there, so windows must not keep opening on the screen.
+            case .timedOut: refusals[caller, default: []].append(now())
+            case let .unavailable(reason):
+                throw SafetyError.approvalUnavailable(tool: tool, reason: "Pippin could not ask on this Mac's screen: \(reason). Try again when the user is at the Mac, or they can allow it ahead with pippin approvals allow")
+            default: break
+            }
+            return try settle(decision)
+        }
+        if let mock { return try await settle(mock(request)) }
+        if let window, !context.forms, context.pipe == nil { return try await askOnScreen(window) }
         let state = Data((0 ..< 32).map { _ in UInt8.random(in: 0 ... 255) }).base64EncodedString()
             .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "=", with: "")
-        let (form, path) = try ApprovalCard.form(request, directory: directory, always: offersAlways, list: list)
-        cards[state] = Card(tool: tool, caller: caller, key: context.key, authorized: context.authorized, issued: now(), fingerprint: fingerprint, offersAlways: offersAlways, path: path, stage: stage)
+        let offered = caller == CallerIdentity.local.id ? always : nil
+        let (form, path) = try ApprovalCard.form(request, directory: directory, always: offered, list: list)
+        cards[state] = Card(tool: tool, caller: caller, key: context.key, authorized: context.authorized, issued: now(), fingerprint: fingerprint, offersAlways: offered != nil, path: path, stage: stage)
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(300))
             await self?.expire(state)
@@ -192,7 +241,12 @@ actor ApprovalDesk {
         if let pipe = context.pipe {
             defer { discard(state) }
             let reply = try await pipe.ask(form)
-            return try consume(state, reply, caller: caller, tool: tool, key: context.key)
+            do {
+                return try consume(state, reply, caller: caller, tool: tool, key: context.key)
+            } catch let error as FormNotShown {
+                guard let window else { throw error }
+                return try await askOnScreen(window)
+            }
         }
         throw InputRequired(result: .object([
             "resultType": .string("input_required"), "requestState": .string(state),

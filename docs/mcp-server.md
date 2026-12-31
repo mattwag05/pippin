@@ -6,7 +6,7 @@ It speaks MCP 2026-07-28 (stateless, with `server/discover` and per-request `_me
 
 ## What you get
 
-82 tools, at curated parity with the CLI:
+84 tools, at curated parity with the CLI:
 
 | Area | Tools |
 |---|---|
@@ -48,7 +48,7 @@ For wiring a client end to end, see [agent-integration.md](agent-integration.md)
 ### What an agent does not see
 
 `tools/list` leaves out the tools the policy file denies, and shows a `confirmToken` argument only on
-a tool whose rule is `confirm` (`messages_send` by default). Test:
+a tool whose rule is `confirm` (none, unless the file says so). Test:
 `SafetyDispatcherTests.testToolsListFollowsThePolicy`.
 
 The `messages_*` tools read every conversation for a client on this Mac, except the ones the owner hid
@@ -66,8 +66,7 @@ shows each answer a client can get. In short:
 
 | Kind of write | What happens |
 | --- | --- |
-| Protected writes | The client asks with a native form unless a matching saved approval applies. See [approval cards](safety-model.md#2-approval-cards). |
-| `messages_send` | Only ever a draft. The first call returns a `confirmToken`; repeat the call with it. |
+| Protected writes: sends (mail and texts), deletes, changes to events with guests | The owner is asked: in the client's own form, or in a window on the Mac when the client shows none. They choose Deny, Allow once or Always allow. See [asking the owner](safety-model.md#2-asking-the-owner). |
 | Any other write | Runs, and is logged. Most edits can be reversed with `undo`. |
 | Any write with `dryRun: true` | Only a preview. No card, no token. |
 
@@ -111,9 +110,9 @@ Pass `{"calls":[{"tool":"contacts_create","arguments":{"first":"Example"}}]}` to
 
 Under MCP a batch entry (and a `job_run` argv) cannot run a command that has no MCP tool
 (`command_not_allowed`), another `batch`, `job_run` or `undo` (`nested_dispatch_not_allowed`),
-`--autonomous` (`autonomous_not_allowed`), `messages send` without `--draft` (`draft_required`),
-or a write the safety policy denies, confirms, approves or rate limits, a protected action, or
-`calendar_edit` (`direct_call_required`). A `--dry-run` entry is allowed. Call the gated tool
+`--autonomous` (`autonomous_not_allowed`),
+or a write the safety policy denies, confirms, approves or rate limits, a protected action,
+`calendar_edit`, `contacts_create` or `contacts_edit` (`direct_call_required`). A `--dry-run` entry is allowed. Call the gated tool
 itself instead.
 
 `batch` runs several commands side by side in one call, for example mail, calendar and reminders for a briefing. On stdio it is the only way to do that, because calls run in turn.

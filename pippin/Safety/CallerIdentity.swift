@@ -5,7 +5,7 @@ import Foundation
 /// limits, log lines, undo records and jobs all belong to one caller.
 ///
 /// Every client on the stdio transport is `local`: the pipe carries no
-/// credential, so two local clients cannot be told apart.
+/// credential. `app` says which app started this server, where macOS shows that.
 struct CallerIdentity: Sendable, Hashable {
     /// `local`, `agent:<name>` or `oauth:<grant id>`.
     let id: String
@@ -14,8 +14,23 @@ struct CallerIdentity: Sendable, Hashable {
     /// What it may reach; nil for a caller the owner has not limited.
     var scope: AgentScope?
     var generation: String?
+    /// The app on this Mac that started the server, for a `local` caller.
+    var app: LocalApp?
 
     static let local = CallerIdentity(id: "local", displayName: "An app on this Mac")
+
+    /// Whoever started this server over a pipe.
+    static func local(startedBy app: LocalApp?) -> CallerIdentity {
+        guard let app else { return .local }
+        return CallerIdentity(id: local.id, displayName: app.name, app: app)
+    }
+
+    /// Inside a sentence: "Always allow Claude to ...".
+    var shortName: String {
+        if let app { return app.name }
+        if id == Self.local.id { return "this app" }
+        return id.hasPrefix("agent:") ? String(id.dropFirst(6)) : displayName
+    }
 
     static func agent(_ name: String, scope: AgentScope = AgentScope()) -> CallerIdentity {
         CallerIdentity(id: "agent:\(name)", displayName: "The agent \"\(name)\", over your private network", scope: scope)
@@ -25,6 +40,8 @@ struct CallerIdentity: Sendable, Hashable {
     var childEnvironment: [String: String] {
         var environment = [Self.environmentKey: id]
         environment[AgentScope.environmentKey] = scope?.environmentValue
+        // Always set, so a value this process was started with never passes for the caller's.
+        environment[LocalApp.environmentKey] = app?.environmentValue ?? ""
         return environment
     }
 
@@ -42,6 +59,17 @@ struct CallerIdentity: Sendable, Hashable {
         if let id = environment[environmentKey], !id.isEmpty { return id }
         // A server started by an older parent sets only PIPPIN_MCP.
         return environment["PIPPIN_MCP"] == "1" ? local.id : nil
+    }
+
+    /// The caller this process works for, with what its switches go by.
+    static func current(_ environment: [String: String] = ProcessInfo.processInfo.environment, tokens: AgentTokenStore = AgentTokenStore()) -> CallerIdentity? {
+        guard let id = currentId(environment) else { return nil }
+        if id == local.id { return local(startedBy: LocalApp(environmentValue: environment[LocalApp.environmentKey])) }
+        guard id.hasPrefix("agent:") else { return CallerIdentity(id: id, displayName: "A client signed in remotely") }
+        let name = String(id.dropFirst(6))
+        var caller = agent(name)
+        caller.generation = try? tokens.generation(name)
+        return caller
     }
 
     /// Whether `caller` may see or act on a record that `owner` made. Records

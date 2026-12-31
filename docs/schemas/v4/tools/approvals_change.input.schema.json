@@ -1,0 +1,38 @@
+{
+  "$schema" : "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties" : false,
+  "description" : "When the user wants to see or change what Pippin asks about, open a window on their Mac. Only they can allow more. turnOff asks again from now on.",
+  "properties" : {
+    "confirmToken" : {
+      "description" : "From a confirmation_required error.",
+      "type" : "string"
+    },
+    "dryRun" : {
+      "description" : "Preview only: nothing changes.",
+      "type" : "boolean"
+    },
+    "idempotencyKey" : {
+      "description" : "Repeats within 24 hours return the first result.",
+      "type" : "string"
+    },
+    "turnOff" : {
+      "description" : "Ask about this action again.",
+      "enum" : [
+        "send_mail",
+        "trash_mail",
+        "run_mail_rules",
+        "send_texts",
+        "delete_events",
+        "change_events_with_guests",
+        "delete_reminders",
+        "delete_contacts",
+        "delete_notes",
+        "overwrite_notes",
+        "delete_memos"
+      ],
+      "type" : "string"
+    }
+  },
+  "title" : "approvals_change: arguments",
+  "type" : "object"
+}

@@ -83,6 +83,8 @@ final class SchemaGoldenTests: XCTestCase {
         "job_run": object(Job.self),
         "job_wait": object(Job.self),
         "policy_show": object(PolicyReport.self),
+        "approvals_show": rows(SwitchState.self),
+        "approvals_change": object(SwitchChange.self),
         "job_show": {
             try Filler.samples(Job.self) { try encoded(JobView(job: $0, stdoutTail: "text", stderrTail: "text")) }
         },

@@ -356,7 +356,8 @@ enum MCPStdioWriter {
         let line = try encoder.encode(response) + Data([0x0A])
         lock.lock()
         defer { lock.unlock() }
-        FileHandle.standardOutput.write(line)
+        // Throws where `write(_:)` would end the process: the client may have gone.
+        try FileHandle.standardOutput.write(contentsOf: line)
     }
 
     /// Log a diagnostic message to stderr.
@@ -597,6 +598,8 @@ enum MCPDispatcher {
                 context.answer = try await safety.desk.consume(params?["requestState"]?.stringValue,
                                                                params?["inputResponses"]?["approval"], caller: caller.id, tool: toolName, key: context.key)
                 guard context.forms else { throw SafetyError.approvalStateInvalid }
+            } catch is FormNotShown {
+                context.forms = false
             } catch {
                 safety.auditApprovalFailure(caller: caller, tool: toolName, error: error)
                 return errorResult(id: id, error, startedAt: Date())

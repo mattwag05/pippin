@@ -50,7 +50,7 @@ final class UntrustedContentTests: XCTestCase {
         let unmarked = MCPToolRegistry.tools.filter { $0.effect == .readOnly && UntrustedContent.fields[$0.name] == nil }.map(\.name)
         XCTAssertEqual(Set(unmarked), [
             "mail_accounts", "mail_mailboxes", "contacts_groups", "notes_folders",
-            "messages_exclude_list", "status", "doctor", "job_list", "job_wait", "policy_show", "action_log",
+            "messages_exclude_list", "status", "doctor", "job_list", "job_wait", "policy_show", "approvals_show", "action_log",
         ])
     }
 

@@ -221,8 +221,12 @@ final class AgentTokenStore: @unchecked Sendable {
 
     private func removeApprovals(_ names: [String]) throws {
         let store = StandingApprovals(path: path == Self.defaultPath ? SafetyPaths.approvalsPath() : path + ".approvals")
-        guard FileManager.default.fileExists(atPath: store.path) else { return }
         let ids = Set(names.map { "agent:" + $0 })
+        let switches = AlwaysAllow(beside: store.path)
+        if FileManager.default.fileExists(atPath: switches.path) {
+            try switches.update { rows in rows.removeAll { ids.contains($0.caller) } }
+        }
+        guard FileManager.default.fileExists(atPath: store.path) else { return }
         try store.update { rows in rows.removeAll { ids.contains($0.caller) } }
     }
 

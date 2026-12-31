@@ -74,6 +74,9 @@ struct SafetyPolicy: Equatable {
         return sendTools.contains(tool.name) || isDelete(tool.name) ? .confirm : .allow
     }
 
+    /// The sources of a rule that no line in the file set.
+    static let ownSources: Set = ["default", "built-in"]
+
     static func defaultLimit(for _: String) -> Limit? { nil }
 
     /// The most specific key that matches: exact name, then the longest
@@ -174,6 +177,7 @@ enum SafetyError: LocalizedError, RemediableError {
     case approvalTargetChanged(tool: String)
     case invalidAgentRates
     case accessRevoked
+    case switchesUnavailable(path: String)
     case rateLimited(tool: String, limit: SafetyPolicy.Limit, retryAfter: Int)
     case tooManyAtOnce(limit: Int)
     case auditLogUnavailable(path: String, detail: String)
@@ -206,6 +210,7 @@ enum SafetyError: LocalizedError, RemediableError {
         case .approvalTargetChanged: return "approval_target_changed"
         case .invalidAgentRates: return "invalid_agent_rates"
         case .accessRevoked: return "access_revoked"
+        case .switchesUnavailable: return "switches_unavailable"
         case .rateLimited, .tooManyAtOnce: return "rate_limited"
         case .auditLogUnavailable: return "audit_log_unavailable"
         case .idempotencyKeyConflict: return "idempotency_key_conflict"
@@ -232,6 +237,7 @@ enum SafetyError: LocalizedError, RemediableError {
             return .retry(after: retryAfter)
         case .tooManyAtOnce: return .retry(after: 2)
         case let .approvalUnavailable(_, reason): return .human(reason)
+        case let .switchesUnavailable(path): return .human("Move \(path) aside. Pippin then asks about everything again.")
         case let .auditLogUnavailable(path, _):
             return .human("Make \(path) writable by this user.")
         default:
@@ -286,6 +292,8 @@ enum SafetyError: LocalizedError, RemediableError {
             return "What \(tool) would act on changed after the user allowed it, so nothing was done. Repeat the call to ask them again."
         case .accessRevoked:
             return "This access was revoked or changed while the call was waiting. Nothing was done."
+        case let .switchesUnavailable(path):
+            return "\(path), which holds what the user always allows, could not be read or written. Nothing was done."
         case let .rateLimited(tool, limit, retryAfter):
             return "\(tool) is limited to \(limit.max) calls per \(limit.perSeconds)s. Retry in \(retryAfter)s."
         case let .tooManyAtOnce(limit):

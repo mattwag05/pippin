@@ -7,13 +7,21 @@ public enum MessagesSendError: LocalizedError, Sendable {
     case recipientNotAllowed(String)
     case autonomousNotAuthorized
     case accessDenied
+    /// macOS is asking the person at the Mac, so nothing was sent.
+    case waitingForMac
+    /// Messages tried and says it did not go out.
+    case notDelivered
+    case partOfName(String, String)
+    /// Not all of Contacts was read in time.
+    case contactsUnread
+    case outsideLimits(String)
     /// The attempt line could not be written, so the send was not started.
     case auditLogUnavailable(path: String, detail: String)
 
     public var errorDescription: String? {
         switch self {
         case .timeout:
-            return "The send timed out and may or may not have been delivered. Check the conversation before sending again."
+            return "Messages did not say whether this text went out, so it may or may not have been delivered. Check the conversation before sending again."
         case let .scriptFailed(msg):
             return "Messages send failed: \(msg)"
         case let .phiFiltered(cats):
@@ -23,7 +31,17 @@ public enum MessagesSendError: LocalizedError, Sendable {
         case .autonomousNotAuthorized:
             return "Autonomous send requires PIPPIN_AUTONOMOUS_MESSAGES=1 and --autonomous flag."
         case .accessDenied:
-            return "Messages automation is not authorized. Grant Automation control of Messages and retry."
+            return "Nothing was sent: macOS does not let Pippin control Messages."
+        case .waitingForMac:
+            return "Nothing was sent yet: macOS is asking on this Mac's screen whether Pippin may control Messages."
+        case .notDelivered:
+            return "Messages could not deliver this text. The number may not use iMessage, or this Mac may be offline or signed out of Messages."
+        case let .partOfName(typed, whole):
+            return "\"\(typed)\" is part of a name. To send a text, give the whole name: \"\(whole)\"."
+        case .contactsUnread:
+            return "Nothing was sent: Pippin has not finished reading Contacts, so it cannot tell whether two people have this name."
+        case let .outsideLimits(who):
+            return "Nothing was sent: \(who) is not among the conversations the user shares with this caller."
         case let .auditLogUnavailable(path, detail):
             return "Nothing was sent: the Messages audit log at \(path) could not be written (\(detail))."
         }
@@ -40,6 +58,12 @@ extension MessagesSendError: RemediableError {
         case .recipientNotAllowed: return "recipient_not_allowed"
         case .autonomousNotAuthorized: return "autonomous_not_authorized"
         case .accessDenied: return "access_denied"
+        case .waitingForMac: return "waiting_for_user"
+        case .notDelivered: return "not_delivered"
+        case .partOfName: return "ambiguous_conversation"
+        // Nothing was sent, so this one may be tried again.
+        case .contactsUnread: return "timeout"
+        case .outsideLimits: return "recipient_not_allowed"
         case .auditLogUnavailable: return "audit_log_unavailable"
         }
     }
@@ -54,7 +78,15 @@ extension MessagesSendError: RemediableError {
         case .autonomousNotAuthorized:
             return .human("Set PIPPIN_AUTONOMOUS_MESSAGES=1 in the environment that runs pippin if autonomous sending is intended.")
         case .accessDenied:
-            return .human("Enable Automation control of Messages for pippin in System Settings > Privacy & Security > Automation, or approve the prompt during an autonomous send from an interactive terminal.")
+            return .human("In System Settings, open Privacy & Security, then Automation, and turn on Messages below pippin. Then send again.")
+        case .waitingForMac:
+            return .human("Click Allow on this Mac's screen, then send again.")
+        case .notDelivered:
+            return .human("Open Messages on this Mac and look at the conversation.")
+        case .partOfName: return .call(tool: "messages_list", argv: ["messages", "list"])
+        case .contactsUnread: return .retry(after: 2)
+        case .outsideLimits:
+            return .human("If the user wants this, they name the conversation for this caller on the Mac: `\(MessagesVisibility.opensEveryChat())` opens every one.")
         case let .auditLogUnavailable(path, _):
             return .human("Make \(path) and its folder writable by the user running pippin, then send again. pippin does not send a message it cannot log.")
         }
@@ -68,45 +100,35 @@ extension MessagesSendError: RemediableError {
     }
 }
 
-/// Sends via Messages.app JXA. The only non-test caller is
-/// MessagesCommand.Send; everything else routes through draft mode. The
-/// triple gate (env + allowlist + flag) is enforced at the command layer
-/// before this function is called — this layer only runs the PHI scan
-/// and the script.
+/// Hands a text to the Messages app with AppleScript, then reads Messages' own
+/// record of it. Who may send, and to whom, is settled by the callers.
 public enum MessagesSender {
     public struct SendResult: Sendable, Equatable {
+        /// Messages says it was sent. False means it was handed over and has not said yet.
         public let delivered: Bool
         public let detail: String
     }
 
-    /// Drives `send.messages`. `buddyOrChatId` accepts either a handle
-    /// (e.g. `+15551234567`) for DMs or a chat GUID for group threads.
-    ///
-    /// The caller (``MessagesCommand.Send``) is responsible for PHI filtering
-    /// before calling this function. The triple-gate (env + allowlist + flag)
-    /// is also enforced at the command layer.
-    public static func send(
-        to buddyOrChatId: String,
-        body: String,
-        timeoutSeconds: Int = 15,
-        runner: @Sendable (String, Int) throws -> String = { script, timeout in
-            // No appName: the relaunch-and-retry would re-run a send that may
-            // already have gone out.
-            try ScriptRunner.run(
-                script,
-                timeoutSeconds: timeout,
-                automationBundleID: "com.apple.MobileSMS"
-            )
-        }
-    ) throws -> SendResult {
-        let script = buildScript(recipient: buddyOrChatId, body: body)
+    static let bundleID = "com.apple.MobileSMS"
+
+    typealias Runner = @Sendable (_ script: String, _ timeout: Int) throws -> String
+
+    static let live: Runner = { script, timeout in
+        // No appName: the relaunch-and-retry would re-run a send that may
+        // already have gone out.
+        try ScriptRunner.run(script, language: "AppleScript", timeoutSeconds: timeout, automationBundleID: bundleID)
+    }
+
+    /// Runs the script once. Never retried: a second run could send twice.
+    static func send(to recipient: TextRecipient, body: String, timeoutSeconds: Int = 15, runner: Runner = live) throws -> SendResult {
         do {
-            let out = try runner(script, timeoutSeconds)
-            let trimmed = out.trimmingCharacters(in: .whitespacesAndNewlines)
-            return SendResult(delivered: true, detail: trimmed.isEmpty ? "sent" : trimmed)
+            guard try runner(buildScript(to: recipient, body: body), timeoutSeconds) != unsure else { throw MessagesSendError.timeout }
+            return SendResult(delivered: false, detail: "handed to Messages")
         } catch ScriptRunnerError.automationDenied {
             throw MessagesSendError.accessDenied
         } catch ScriptRunnerError.timeout {
+            throw MessagesSendError.timeout
+        } catch ScriptRunnerError.crashed {
             throw MessagesSendError.timeout
         } catch let ScriptRunnerError.nonZeroExit(msg) {
             throw MessagesSendError.scriptFailed(msg)
@@ -117,28 +139,89 @@ public enum MessagesSender {
         }
     }
 
-    static func buildScript(recipient: String, body: String) -> String {
-        let escapedRecipient = jsEscape(recipient)
-        let escapedBody = jsEscape(body)
-        return """
-        const app = Application('Messages');
-        app.includeStandardAdditions = true;
-        const target = '\(escapedRecipient)';
-        const body = '\(escapedBody)';
-        let buddy;
-        try {
-            buddy = app.buddies.byId(target);
-            buddy.id();
-        } catch (_) {
-            try {
-                buddy = app.chats.byId(target);
-                buddy.id();
-            } catch (e2) {
-                buddy = app.textChats.whose({id: target})[0];
+    /// Sends and waits a moment for Messages to say what became of it.
+    static func sendAndCheck(
+        to recipient: TextRecipient, body: String, database: MessagesDatabase, runner: Runner = live, patience: Double = 8,
+        wait: () -> Void = { Thread.sleep(forTimeInterval: 0.25) }
+    ) throws -> SendResult {
+        let (before, started) = try (database.lastMessage(), Date())
+        // After a timeout Messages' own record can still say what happened.
+        var doubt: MessagesSendError?
+        do { _ = try send(to: recipient, body: body, runner: runner) } catch MessagesSendError.timeout { doubt = .timeout }
+        let deadline = Date().addingTimeInterval(patience)
+        repeat {
+            switch try? database.state(of: body, to: recipient, after: before, since: started) {
+            case .sent: return SendResult(delivered: true, detail: "sent")
+            case .failed: throw MessagesSendError.notDelivered
+            default: wait()
             }
-        }
-        app.send(body, {to: buddy});
-        'ok';
+        } while Date() < deadline
+        if let doubt { throw doubt }
+        return SendResult(delivered: false, detail: "handed to Messages, which has not said yet that it was sent. Check the conversation before sending it again")
+    }
+
+    /// What the script answers when `send` itself failed: the text may be out.
+    static let unsure = "unsure"
+
+    /// Finds the conversation first, so that an error up to there means nothing
+    /// was sent. Then one `send`. A one-to-one conversation Messages does not find
+    /// by its id is written to by its number or address, but only over iMessage,
+    /// which is what the owner was shown; never one that goes by SMS.
+    static func buildScript(to recipient: TextRecipient, body: String) -> String {
+        let bySMS = ["SMS;", "RCS;"].contains { recipient.chat?.hasPrefix($0) == true }
+        return """
+        set theBody to \(quoted(body))
+        set theChat to \(quoted(recipient.chat ?? ""))
+        set theHandle to \(quoted(bySMS ? "" : recipient.handle ?? ""))
+        tell application "Messages"
+            set theTarget to missing value
+            if theChat is not "" then
+                try
+                    get id of chat id theChat
+                    set theTarget to chat id theChat
+                on error theError number theNumber
+                    if theNumber is not -1728 then error theError number theNumber
+                end try
+            end if
+            if theTarget is missing value then
+                if theHandle is "" then error "Messages has no such conversation"
+                try
+                    set theAccount to first account whose service type is iMessage and enabled is true
+                on error number -1719
+                    error "Messages is not signed in to iMessage on this Mac"
+                end try
+                set theTarget to participant theHandle of theAccount
+            end if
+            try
+                send theBody to theTarget
+            on error
+                return "\(unsure)"
+            end try
+        end tell
+        return "ok"
         """
+    }
+
+    /// An AppleScript string. Line breaks and every other character stand as they are.
+    static func quoted(_ text: String) -> String {
+        "\"" + text.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
+    }
+
+    /// macOS asks once whether Pippin may control Messages. Asking before the
+    /// script runs keeps a waiting question from looking like a send that may
+    /// have happened. The question is on this Mac's screen, like Pippin's window.
+    static func askForMessages(
+        patience: Double = 30, refusal: () -> String? = { DialogGuard.refusal() }, open: () -> Void = { ScriptRunner.defaultAppLauncher("Messages") },
+        status: @escaping @Sendable (Bool) -> OSStatus = { AutomationPermission.rawStatus(bundleID: bundleID, askUserIfNeeded: $0) }
+    ) throws {
+        guard refusal() == nil else { return }
+        guard AutomationPermission.decision(for: status(false)) == .deny || status(false) == OSStatus(procNotFound) else { return }
+        open()
+        _ = runConcurrentlyWithBudget(budgetMs: Int(patience * 1000), [{ _ = status(true) }])
+        switch status(false) {
+        case OSStatus(errAEEventWouldRequireUserConsent): throw MessagesSendError.waitingForMac
+        case OSStatus(errAEEventNotPermitted): throw MessagesSendError.accessDenied
+        default: return
+        }
     }
 }

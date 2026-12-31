@@ -14,14 +14,17 @@ final class DialogGuardTests: XCTestCase {
         XCTAssertEqual(DialogGuard.refusal(inTest: false) == nil, !set)
     }
 
-    /// No file but the sign-in approver may start a dialog.
-    func testOnlySignInOpensADialog() throws {
+    /// Only these files may put something on the screen, and each asks here first.
+    func testOnlyTheseOpenADialog() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("pippin")
         let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)?.compactMap { $0 as? URL } ?? []
         let openers = try files.filter { $0.pathExtension == "swift" }
-            .filter { try String(contentsOf: $0, encoding: .utf8).contains("display dialog") }
+            .filter { try String(contentsOf: $0, encoding: .utf8).components(separatedBy: "\n").contains { $0.contains("display dialog") || $0.contains("runModal") || $0.contains("\"approval-window\"]") || $0.contains("\"approval-window\", ") } }
             .map(\.lastPathComponent).sorted()
-        XCTAssertEqual(openers, ["MacApprover.swift"])
+        XCTAssertEqual(openers, ["ApprovalWindow.swift", "MacApprover.swift", "SwitchWindow.swift"])
+        for file in files where openers.contains(file.lastPathComponent) {
+            XCTAssertTrue(try String(contentsOf: file, encoding: .utf8).contains("DialogGuard.refusal()"), file.lastPathComponent)
+        }
     }
 }

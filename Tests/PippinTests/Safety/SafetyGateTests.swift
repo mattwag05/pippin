@@ -20,8 +20,9 @@ final class SafetyGateTests: XCTestCase {
         "to": .array([.string("a@example.com")]), "subject": .string("Lunch"), "body": .string(SafetyGateTests.secretBody),
     ])
 
-    /// `messages_send` only drafts under MCP, so its default rule is still `confirm`.
-    private let draft: JSONValue = .object(["to": .string("+15550100"), "body": .string(SafetyGateTests.secretBody)])
+    /// No tool asks for a token by default, so these tests set the rule.
+    private let draft: JSONValue = .object(["title": .string("Milk"), "notes": .string(SafetyGateTests.secretBody)])
+    private static let tokenRule = #""reminders_create": "confirm""#
 
     private func token(_ result: Result<(text: String, isError: Bool), Error>) throws -> String {
         guard case let .confirmationRequired(_, token, _, _, _)? = result.safetyError else {
@@ -99,49 +100,52 @@ final class SafetyGateTests: XCTestCase {
     }
 
     func testTokenIsSingleUse() async throws {
+        try sandbox.writePolicy("{\"rules\": {\(Self.tokenRule)}}")
         let runner = FakeRunner()
         let gate = sandbox.gate()
-        let args = try await with(draft, ["confirmToken": .string(token(gate.attempt("messages_send", draft, runner: runner)))])
-        let first = await gate.attempt("messages_send", args, runner: runner)
+        let args = try await with(draft, ["confirmToken": .string(token(gate.attempt("reminders_create", draft, runner: runner)))])
+        let first = await gate.attempt("reminders_create", args, runner: runner)
         XCTAssertNil(first.code)
-        let again = await gate.attempt("messages_send", args, runner: runner)
+        let again = await gate.attempt("reminders_create", args, runner: runner)
         XCTAssertEqual(again.code, "confirm_token_reused")
         XCTAssertEqual(runner.actingCalls.count, 1)
     }
 
     func testTokenExpiresAfterFiveMinutes() async throws {
+        try sandbox.writePolicy("{\"rules\": {\(Self.tokenRule)}}")
         let runner = FakeRunner()
         let gate = sandbox.gate()
-        let token = try await token(gate.attempt("messages_send", draft, runner: runner))
+        let token = try await token(gate.attempt("reminders_create", draft, runner: runner))
         sandbox.clock.advance(301)
-        let result = await gate.attempt("messages_send", with(draft, ["confirmToken": .string(token)]), runner: runner)
+        let result = await gate.attempt("reminders_create", with(draft, ["confirmToken": .string(token)]), runner: runner)
         XCTAssertEqual(result.code, "confirm_token_expired")
         XCTAssertEqual(runner.actingCalls, [])
     }
 
     func testTokenIsBoundToToolAndArguments() async throws {
-        try sandbox.writePolicy(#"{"rules": {"mail_mark": "confirm"}}"#)
+        try sandbox.writePolicy("{\"rules\": {\"mail_mark\": \"confirm\", \(Self.tokenRule)}}")
         let runner = FakeRunner()
         let gate = sandbox.gate()
-        let token = try await token(gate.attempt("messages_send", draft, runner: runner))
-        let changed = with(draft, ["to": .string("+15550199"), "confirmToken": .string(token)])
-        let other = await gate.attempt("messages_send", changed, runner: runner)
+        let token = try await token(gate.attempt("reminders_create", draft, runner: runner))
+        let changed = with(draft, ["title": .string("Tea"), "confirmToken": .string(token)])
+        let other = await gate.attempt("reminders_create", changed, runner: runner)
         XCTAssertEqual(other.code, "confirm_token_mismatch")
         let otherTool = await gate.attempt("mail_mark", .object(["messageId": .string("a||b||1"), "read": .bool(true), "confirmToken": .string(token)]), runner: runner)
         XCTAssertEqual(otherTool.code, "confirm_token_mismatch")
         XCTAssertEqual(runner.actingCalls, [])
         // The mismatch did not spend the token: the right arguments still work.
-        let right = await gate.attempt("messages_send", with(draft, ["confirmToken": .string(token)]), runner: runner)
+        let right = await gate.attempt("reminders_create", with(draft, ["confirmToken": .string(token)]), runner: runner)
         XCTAssertNil(right.code)
     }
 
     func testUnknownTokenAndRestartedServerAreRefused() async throws {
+        try sandbox.writePolicy("{\"rules\": {\(Self.tokenRule)}}")
         let runner = FakeRunner()
-        let made = await sandbox.gate().attempt("messages_send", with(draft, ["confirmToken": .string("not-a-token")]), runner: runner)
+        let made = await sandbox.gate().attempt("reminders_create", with(draft, ["confirmToken": .string("not-a-token")]), runner: runner)
         XCTAssertEqual(made.code, "confirm_token_invalid")
-        let token = try await token(sandbox.gate().attempt("messages_send", draft, runner: runner))
+        let token = try await token(sandbox.gate().attempt("reminders_create", draft, runner: runner))
         // A new gate is a restarted server: it has no tokens.
-        let restarted = await sandbox.gate().attempt("messages_send", with(draft, ["confirmToken": .string(token)]), runner: runner)
+        let restarted = await sandbox.gate().attempt("reminders_create", with(draft, ["confirmToken": .string(token)]), runner: runner)
         XCTAssertEqual(restarted.code, "confirm_token_invalid")
         XCTAssertEqual(runner.actingCalls, [])
         XCTAssertFalse(FileManager.default.subpaths(atPath: sandbox.root)?.contains { path in
@@ -282,16 +286,16 @@ final class SafetyGateTests: XCTestCase {
     }
 
     func testEveryRefusalIsLoggedWithItsOutcome() async throws {
-        try sandbox.writePolicy(#"{"rules": {"mail_move": "deny"}, "limits": {"mail_mark": {"max": 0, "per_seconds": 60}}}"#)
+        try sandbox.writePolicy(#"{"rules": {"mail_move": "deny", "reminders_create": "confirm"}, "limits": {"mail_mark": {"max": 0, "per_seconds": 60}}}"#)
         let runner = FakeRunner { argv in
-            argv.contains("reminders") ? (#"{"v":4,"status":"error","duration_ms":1,"error":{"code":"reminder_not_found","message":"x","next_step":{"retryable":false}}}"#, true)
+            argv.contains("complete") ? (#"{"v":4,"status":"error","duration_ms":1,"error":{"code":"reminder_not_found","message":"x","next_step":{"retryable":false}}}"#, true)
                 : (#"{"v":4,"status":"ok","duration_ms":1,"data":{}}"#, false)
         }
         let gate = sandbox.gate()
         _ = await gate.attempt("mail_move", .object(["messageId": .string("a||b||1"), "to": .string("X")]), runner: runner)
         _ = await gate.attempt("mail_mark", .object(["messageId": .string("a||b||1"), "read": .bool(true)]), runner: runner)
-        _ = await gate.attempt("messages_send", draft, runner: runner)
-        _ = await gate.attempt("messages_send", with(draft, ["confirmToken": .string("bogus")]), runner: runner)
+        _ = await gate.attempt("reminders_create", draft, runner: runner)
+        _ = await gate.attempt("reminders_create", with(draft, ["confirmToken": .string("bogus")]), runner: runner)
         _ = await gate.attempt("reminders_complete", .object(["id": .string("ABCDEFGH")]), runner: runner)
         _ = await gate.attempt("mail_mark", .object(["read": .bool(true)]), runner: runner)
         let entries = ActionLog(path: sandbox.logPath).entries().reversed()

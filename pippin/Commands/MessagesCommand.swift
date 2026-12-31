@@ -197,16 +197,19 @@ public struct MessagesCommand: AsyncParsableCommand {
 
     public enum SendMode: String, Sendable {
         case draft
+        case preview
+        /// A person allowed this one, or typed it.
+        case confirmed = "sent"
         case autonomous
     }
 
     public struct Send: AgentCommand {
         public static let configuration = CommandConfiguration(
             commandName: "send",
-            abstract: "Send a message. Defaults to --draft; autonomous delivery requires triple gate."
+            abstract: "Send a text message with --confirm. Without it, only a draft is logged."
         )
 
-        @Option(name: .long, help: "Recipient handle (e.g. +15551234567) or chat GUID.")
+        @Option(name: .long, help: "The person's or group's whole name, a phone number or email address, or a conversation id.")
         public var to: String
 
         @Option(name: .long, help: "Message body.")
@@ -215,7 +218,13 @@ public struct MessagesCommand: AsyncParsableCommand {
         @Flag(name: .long, help: "Do not actually send — just log the draft (default).")
         public var draft: Bool = false
 
-        @Flag(name: .long, help: "Send for real. Requires PIPPIN_AUTONOMOUS_MESSAGES=1 and allowlist.")
+        @Flag(name: .long, help: "Send it.")
+        public var confirm: Bool = false
+
+        @Flag(name: .long, help: "Show who would get it. Sends and logs nothing.")
+        public var dryRun: Bool = false
+
+        @Flag(name: .long, help: "Send without a person, from a script. Requires PIPPIN_AUTONOMOUS_MESSAGES=1 and allowlist.")
         public var autonomous: Bool = false
 
         @OptionGroup public var output: OutputOptions
@@ -223,15 +232,18 @@ public struct MessagesCommand: AsyncParsableCommand {
         public init() {}
 
         public mutating func validate() throws {
-            if draft, autonomous {
-                throw ValidationError("--draft and --autonomous are mutually exclusive.")
+            if [draft, confirm, dryRun, autonomous].filter({ $0 }).count > 1 {
+                throw ValidationError("--draft, --confirm, --dry-run and --autonomous are mutually exclusive.")
             }
         }
 
         public mutating func execute() async throws -> AgentResult {
             let (payload, warnings) = try MessagesCommand.performSend(
-                to: to, body: body, mode: autonomous ? .autonomous : .draft,
-                sender: { try MessagesSender.send(to: $0, body: $1) }
+                to: to, body: body, mode: autonomous ? .autonomous : confirm ? .confirmed : dryRun ? .preview : .draft,
+                sender: { recipient, body in
+                    try MessagesSender.askForMessages()
+                    return try MessagesSender.sendAndCheck(to: recipient, body: body, database: MessagesDatabase(dbPath: MessagesDatabase.defaultDBPath()))
+                }
             )
             return .emit(payload, timedOutHint: "", extraWarnings: warnings)
         }
@@ -259,7 +271,8 @@ public struct MessagesCommand: AsyncParsableCommand {
         body: String,
         mode: SendMode,
         gate: (String) throws -> Void = MessagesCommand.gateAutonomous,
-        sender: (_ to: String, _ body: String) throws -> MessagesSender.SendResult
+        resolve: (String) throws -> TextRecipient = { try MessagesCommand.recipient($0) },
+        sender: (_ to: TextRecipient, _ body: String) throws -> MessagesSender.SendResult
     ) throws -> (payload: MessagesSendResult, warnings: [String]) {
         let bodyHash = body.sha256Hex
 
@@ -288,7 +301,7 @@ public struct MessagesCommand: AsyncParsableCommand {
             throw error
         }
 
-        guard mode == .autonomous else {
+        if mode == .draft {
             try? entry("draft", sent: false)
             return (MessagesSendResult(
                 recipient: to,
@@ -296,6 +309,15 @@ public struct MessagesCommand: AsyncParsableCommand {
                 mode: mode.rawValue,
                 detail: "draft — no delivery attempted",
                 bodyHash: bodyHash
+            ), [])
+        }
+
+        // Settled before the attempt is logged: a name that fits nobody is no attempt.
+        let recipient = try resolve(to)
+        if mode == .preview {
+            return (MessagesSendResult(
+                recipient: recipient.id, recipientName: recipient.name, newConversation: recipient.chat == nil,
+                delivered: false, mode: mode.rawValue, detail: "a preview: nothing was sent", bodyHash: bodyHash
             ), [])
         }
 
@@ -308,7 +330,7 @@ public struct MessagesCommand: AsyncParsableCommand {
         }
         let result: MessagesSender.SendResult
         do {
-            result = try sender(to, body)
+            result = try sender(recipient, body)
         } catch {
             if case MessagesSendError.timeout = error {
                 // May have been delivered: `sent` is left out, not false.
@@ -321,14 +343,17 @@ public struct MessagesCommand: AsyncParsableCommand {
         // The message is out; a failed outcome line cannot undo that, so say so.
         var warnings: [String] = []
         do {
-            try entry("success", sent: result.delivered)
+            // Not said to be sent yet is not the same as not sent.
+            try entry("success", sent: result.delivered ? true : nil)
         } catch {
             warnings.append(
-                "The message was sent, but its outcome could not be written to the audit log at \(MessagesAuditLog.defaultPath()). The log shows only the attempt."
+                "The message was \(result.delivered ? "sent" : "handed to Messages"), but its outcome could not be written to the audit log at \(MessagesAuditLog.defaultPath()). The log shows only the attempt."
             )
         }
         return (MessagesSendResult(
-            recipient: to,
+            recipient: recipient.id,
+            recipientName: recipient.name,
+            newConversation: recipient.chat == nil,
             delivered: result.delivered,
             mode: mode.rawValue,
             detail: result.detail,

@@ -4,7 +4,7 @@
   "display_name": "Pippin for macOS",
   "version": "0.0.0",
   "description": "Mail, Calendar, Reminders, Notes, Contacts, Messages and Voice Memos on macOS for AI agents.",
-  "long_description": "Pippin gives Claude your Apple apps from one local binary. Every call returns one JSON envelope. Changes go through a safety gate: protected calls use native forms or matching saved approvals. Say \"set up Pippin\" and Claude takes you through the permissions, one app at a time.",
+  "long_description": "Pippin gives Claude your Apple apps from one local binary. Every call returns one JSON envelope. Changes go through a safety gate: before a send or a delete, Pippin asks you in Claude or in a window on your Mac. Say \"set up Pippin\" and Claude takes you through the permissions, one app at a time.",
   "author": { "name": "Matthew Wagner" },
   "repository": { "type": "git", "url": "https://github.com/mattwag05/pippin" },
   "homepage": "https://github.com/mattwag05/pippin",

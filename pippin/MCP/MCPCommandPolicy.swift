@@ -10,7 +10,6 @@ enum MCPCommandPolicy {
         case notExposed(String)
         case nested(String)
         case autonomousSend
-        case sendWithoutDraft
         case directCallRequired(command: String, tool: String)
 
         var errorDescription: String? {
@@ -21,8 +20,6 @@ enum MCPCommandPolicy {
                 return "`pippin \(command)` cannot be nested inside batch or job_run."
             case .autonomousSend:
                 return "--autonomous is not available to MCP clients."
-            case .sendWithoutDraft:
-                return "`messages send` needs --draft here: MCP clients can only log a draft."
             case let .directCallRequired(command, tool):
                 return "`pippin \(command)` is gated by the safety policy (confirm, deny or a rate limit), so call the \(tool) tool directly or use batch with calls."
             }
@@ -33,7 +30,6 @@ enum MCPCommandPolicy {
             case .notExposed: return "command_not_allowed"
             case .nested: return "nested_dispatch_not_allowed"
             case .autonomousSend: return "autonomous_not_allowed"
-            case .sendWithoutDraft: return "draft_required"
             case .directCallRequired: return "direct_call_required"
             }
         }
@@ -76,9 +72,6 @@ enum MCPCommandPolicy {
         if options.contains(where: { $0.hasPrefix("--autonomous") }) {
             throw Violation.autonomousSend
         }
-        if tool.name == "messages_send", !options.contains("--draft") {
-            throw Violation.sendWithoutDraft
-        }
         // batch and job_run run a command without the dispatcher's gate, so a
         // command the policy confirms, denies or rate limits cannot go through
         // them: it would skip the token, the count and the log. A file that
@@ -86,7 +79,8 @@ enum MCPCommandPolicy {
         let policy = try SafetyPolicy.load(tools: tools)
         let rule = policy.rule(for: tool).rule
         // An event other people are invited to needs the owner's yes, which only the gate can look up.
-        let needsOwner = ProtectedAction.action(tool: tool.name, argv: argv) != nil || tool.name == "calendar_edit"
+        // A contact an agent writes gets its own line in the log, which a later question about a text goes by.
+        let needsOwner = ProtectedAction.action(tool: tool.name, argv: argv) != nil || ["calendar_edit", "contacts_create", "contacts_edit"].contains(tool.name)
         if rule == .deny || (tool.effect == .readOnly && rule == .approve) || (tool.effect != .readOnly && !options.contains("--dry-run")
             && (rule != .allow || needsOwner || policy.limit(for: tool) != nil)) {
             throw Violation.directCallRequired(command: commandPath(for: tool.name).joined(separator: " "), tool: tool.name)

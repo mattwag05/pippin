@@ -18,7 +18,7 @@ For the promises made to callers, read [contract.md](contract.md). For tool argu
 | [pippin/Formatting/](../pippin/Formatting) | The envelope, error codes, exit codes, field projection. |
 | [pippin/Pagination/](../pippin/Pagination) | Cursor encoding and page helpers. |
 | [pippin/Jobs/](../pippin/Jobs) | Detached jobs. |
-| [pippin/Safety/](../pippin/Safety) | The MCP safety gate: `SafetyGate` (the single chokepoint), `SafetyPolicy` (the policy file), `ProtectedAction`, `ApprovalDesk` and `ApprovalCard` (native forms), `AgentScope` and `AgentAccess` (agent limits), `UntrustedContent`, `MailRisk`, `OutsideText`, `ActionLog`, `Undo`, `CallerIdentity`. See [safety-model.md](safety-model.md). |
+| [pippin/Safety/](../pippin/Safety) | The MCP safety gate: `SafetyGate` (the single chokepoint), `SafetyPolicy` (the policy file), `ProtectedAction`, `ApprovalDesk` and `ApprovalCard` (native forms), `ApprovalWindow` and `SwitchWindow` (windows, each in a process of its own), `AlwaysAllow` (the switches), `LocalApp` (which app started the server), `AgentScope` and `AgentAccess` (agent limits), `UntrustedContent`, `MailRisk`, `OutsideText`, `ActionLog`, `Undo`, `CallerIdentity`. See [safety-model.md](safety-model.md). |
 | [pippin/Scripting/](../pippin/Scripting) | `ScriptRunner` (osascript), JXA string escaping, the Automation pre-check. |
 | [Tests/PippinTests/](../Tests/PippinTests) | The test suite. |
 | [docs/schemas/v4/](schemas/v4) | Generated JSON schemas. |
@@ -78,7 +78,7 @@ MCPInProcessTools.execute            MCPServerRuntime.runChild
 
 ### The registry
 
-[ToolRegistry.swift](../pippin/MCP/ToolRegistry.swift) holds `MCPToolRegistry.tools`, one `MCPTool` per tool (82 at the time of writing; `InProcessToolsTests.testRegistryToolCount` pins the number). Each tool is generated from an `MCPToolSpec` and the ArgumentParser definition of the command it runs ([ToolSpec.swift](../pippin/MCP/ToolSpec.swift)). The CLI is the single source; the spec says only what the CLI cannot:
+[ToolRegistry.swift](../pippin/MCP/ToolRegistry.swift) holds `MCPToolRegistry.tools`, one `MCPTool` per tool (84 at the time of writing; `InProcessToolsTests.testRegistryToolCount` pins the number). Each tool is generated from an `MCPToolSpec` and the ArgumentParser definition of the command it runs ([ToolSpec.swift](../pippin/MCP/ToolSpec.swift)). The CLI is the single source; the spec says only what the CLI cannot:
 
 - The tool `name` (the command path follows from it, see `MCPCommandPolicy.commandPath`), the `effect` and the tool `description`.
 - For each MCP property, the CLI argument it binds to: `"--flag"`, `.positional` (an id, passed in place) or `.trailing` (free text, passed last after `--`). A numeric option also names its JSON type (`as: .integer` or `as: .number`), because ArgumentParser's help dump carries no Swift types.
@@ -143,7 +143,6 @@ Only `entries` and jobs take raw argv. `batch.calls` uses the gate for each item
 - It must start with the command path of a registered tool (`commandPath(for:)`; `pathOverrides` covers tools whose path is not `<group> <rest-with-dashes>`).
 - `batch`, `job run` and `undo` cannot be nested.
 - `--autonomous` is refused.
-- `messages send` needs `--draft`.
 - A write that the policy denies, confirms, approves or rate limits, a protected action and `calendar edit` are refused with `direct_call_required`.
 
 The plain CLI `pippin batch` and `pippin job run` do not go through the policy. `BatchCommand` applies it when it runs under MCP.
@@ -160,7 +159,7 @@ Inside `run`, the order is:
 4. Dry run: run the tool's own preview, or answer from the gate. No token, no rate count.
 5. Idempotency: replay the stored result, or refuse a conflicting key.
 6. Rate limit, checked before a token is issued.
-7. `ApprovalDesk` binds an in-memory form to the caller and exact request. After the answer, recheck access, policy, target and attachment hashes. `BatchCalls` keeps ordered progress and separate decisions for sensitive actions.
+7. Unless a switch in `AlwaysAllow` covers it, `ApprovalDesk` binds an in-memory form, or a window where the client shows no forms, to the caller and exact request. After the answer, recheck access, policy, target and attachment hashes. `BatchCalls` keeps ordered progress and separate decisions for sensitive actions.
 8. Confirm token (only when the rule is `confirm`): issue one and return `confirmation_required`, or redeem the one presented.
 9. Record the call in the rate limiter and the idempotency store, snapshot the prior state for undo, run the child, then write the `outcome` line and the undo record.
 

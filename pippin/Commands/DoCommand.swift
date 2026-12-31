@@ -129,7 +129,8 @@ public struct DoCommand: AgentCommand {
             runTool: { tool, args in
                 let argv: [String]
                 do {
-                    argv = try tool.buildArgs(args)
+                    // Nobody is asked here, so a planned text stays a draft.
+                    argv = try tool.buildArgs(args).map { tool.name == "messages_send" && $0 == "--confirm" ? "--draft" : $0 }
                 } catch {
                     throw DoError.buildArgsFailed(tool: tool.name, underlying: error)
                 }

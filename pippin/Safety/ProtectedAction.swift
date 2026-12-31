@@ -13,15 +13,13 @@ enum ProtectedAction {
         case "mail_send": return "send an email"
         case "mail_reply": return "send an email reply"
         case "mail_forward": return "forward an email"
+        case "messages_send": return "send a text message"
         case "mail_apply_rules":
             return options.contains("--live") ? "move or mark a batch of emails" : nil
         case "mail_move":
             return discards(value(of: "--to", in: argv) ?? "") ? "move an email to the trash or junk" : nil
-        case "contacts_create": return "add a contact"
-        case "contacts_edit": return "change a contact"
         case "notes_edit":
             return options.contains("--force") ? "rewrite a note and permanently delete its attachments" : nil
-        case "memos_export": return "copy voice recordings out of Voice Memos"
         case "messages_exclude_remove": return "let agents read a conversation you had hidden"
         case "calendar_delete": return "delete a calendar event"
         case "reminders_delete": return "delete a reminder"
@@ -112,7 +110,7 @@ enum ProtectedAction {
     /// the tool's own preview and a fresh read of the target.
     static func request(
         caller: CallerIdentity, tool: String, action: String, args: JSONValue, preview: JSONValue?, target: JSONValue?,
-        restores: [String] = []
+        restores: [String] = [], warnings: [String] = []
     ) -> ActionApprovalRequest {
         var facts: [ActionApprovalRequest.Fact] = []
         func add(_ label: String, _ value: String?) {
@@ -146,11 +144,16 @@ enum ProtectedAction {
         if args["from"] == nil { add("From account", details?["fromAccount"]?.stringValue) }
         add("Email from", details?["sender"]?.stringValue)
         add("Files from the original", details?["forwardedAttachments"]?.stringValue)
+        // A name or number says less than who Pippin found for it.
+        if tool == "messages_send" {
+            add("To", preview?["recipient_name"]?.stringValue)
+            if preview?["new_conversation"]?.boolValue == true { add("First message", "You have no conversation with this number or address yet") }
+        }
         if tool == "mail_apply_rules" { facts += ruleFacts(preview) }
 
         if case let .object(dict) = args {
-            let keys = order.filter { dict[$0] != nil }
-                + dict.keys.filter { !order.contains($0) && !hiddenArguments.contains($0) }.sorted()
+            let hidden = tool == "messages_send" && preview?["recipient_name"] != nil ? hiddenArguments.union(["to"]) : hiddenArguments
+            let keys = (order.filter { dict[$0] != nil } + dict.keys.filter { !order.contains($0) }.sorted()).filter { !hidden.contains($0) }
             for key in keys {
                 let values: [String] = switch dict[key] {
                 case let .array(items)?: items.map { $0.stringValue ?? ArgRedactor.canonicalJSON($0) }
@@ -164,6 +167,7 @@ enum ProtectedAction {
             }
         }
         for option in restores { add("Puts back", option) }
+        for warning in warnings { add("Warning", warning) }
         for address in lookalikes(args: args, details: details) {
             add("Warning", "\(address) contains letters from another alphabet that can imitate a normal address")
         }
@@ -177,8 +181,37 @@ enum ProtectedAction {
     static func fingerprint(args: JSONValue, preview: JSONValue?, target: JSONValue?) -> String {
         let files = zip(attached(args), fileHashes(attached(args))).map { "\($0):\($1)" }
         return ArgRedactor.canonicalJSON(.object([
-            "preview": preview ?? .null, "target": target ?? .null, "files": .array(files.map(JSONValue.string)),
+            "preview": settled(preview) ?? .null, "target": target ?? .null, "files": .array(files.map(JSONValue.string)),
         ])).sha256Hex
+    }
+
+    /// A first text to someone makes the conversation, so a second one in the same
+    /// batch finds it there. It still goes to the person the owner saw.
+    private static func settled(_ preview: JSONValue?) -> JSONValue? {
+        guard case var .object(fields)? = preview, fields.removeValue(forKey: "new_conversation") != nil, let recipient = fields["recipient"]?.stringValue
+        else { return preview }
+        guard !recipient.contains(";+;"), let handle = recipient.components(separatedBy: ";").last else { return .object(fields) }
+        // Messages writes the number or address its own way: (555) 010-0001 becomes +15550100001.
+        func plain(_ handle: String) -> String {
+            let digits = handle.filter(\.isNumber)
+            return handle.contains("@") ? ContactIndex.normalizeEmail(handle) : digits.count == 11 && digits.hasPrefix("1") ? String(digits.dropFirst()) : digits
+        }
+        fields["recipient"] = .string(plain(handle))
+        if let name = fields["recipient_name"]?.stringValue {
+            fields["recipient_name"] = .string(name == handle ? "" : name.replacingOccurrences(of: " (\(handle))", with: ""))
+        }
+        return .object(fields)
+    }
+
+    /// The name beside a number comes from Contacts, which agents may write in.
+    static func contactWarning(_ preview: JSONValue?, log: ActionLog) -> [String] {
+        guard let recipient = preview?["recipient"]?.stringValue, !recipient.contains(";+;"), let handle = recipient.components(separatedBy: ";").last else { return [] }
+        let written = log.entries().contains { entry in
+            guard ["contacts_create", "contacts_edit"].contains(entry.tool), entry.outcome == "success" else { return false }
+            return ["phone", "email", "addPhone", "addEmail"].flatMap { key in entry.args?[key]?.arrayValue ?? [entry.args?[key] ?? .null] }
+                .compactMap(\.stringValue).contains { ContactIndex.sameHandle($0, handle) }
+        }
+        return written ? ["An agent wrote this number or address into your Contacts, so check it before you go by the name"] : []
     }
 
     static func attached(_ args: JSONValue) -> [String] {

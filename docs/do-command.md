@@ -34,7 +34,7 @@ The answer holds `dry_run`, `executed`, the steps and `final_answer`. `executed`
 
 `do` does not give the planner the MCP safety gate's powers. Each step runs as a plain CLI subprocess (`pippin <cmd> --format agent`). The plain CLI does not pass through the MCP policy gate: no policy rules, no confirm tokens, no rate limits, no action log, no undo for its steps ([safety-model.md](safety-model.md), "Scope: MCP only").
 
-The CLI's own gates still apply, so a planned write does not silently go through. `mail send` previews without sending unless `--confirm` is passed. `messages send` defaults to `--draft`; autonomous delivery needs the triple gate. Deletes need `--force`. The Messages audit log still records Messages reads and sends. A step that fails stops the plan: later steps were planned on the assumption it worked, and the steps that did run are returned with the failure.
+The CLI's own gates still apply, so a planned write does not silently go through. `mail send` previews without sending unless `--confirm` is passed. A planned text is always a draft: `do` never sends one. Deletes need `--force`. The Messages audit log still records Messages reads and sends. A step that fails stops the plan: later steps were planned on the assumption it worked, and the steps that did run are returned with the failure.
 
 ## Related
 

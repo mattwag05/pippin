@@ -6,8 +6,9 @@
 Same setting as run.py: a made-up home, policy, config and token files, and a
 sandbox with no Apple events, no dialogs, no real apps and no network but this
 Mac. One protected action works fully in there: `messages_exclude_remove`, whose
-effect is a line in the made-up config file. `contacts_create` gets as far as
-acting and then fails, which the action log records. A mail cannot even be
+effect is a line in the made-up config file. `messages_send` reads a made-up
+Messages database, gets as far as acting and then fails, because the sandbox
+stops osascript; both logs record that. A mail cannot even be
 previewed without Mail, so what is special about mail is left to unit tests.
 Exit code 0 means every check passed.
 """
@@ -268,7 +269,7 @@ def one_card():
           and list(schema.get("properties") or {}) == ["decision"], schema)
     check("card", "this action offers deny and once, never always", first.choices == ["deny", "allow_once"], first.choices)
     top = "\n".join((first.form.get("message") or "").split("\n")[:4])
-    check("card", "the first lines say who asks, what for, whom it is with and which one", "app on this Mac" in top and "conversation" in top
+    check("card", "the first lines say who asks, what for, whom it is with and which one", " wants to " in top.split("\n")[0] and "conversation" in top
           and "Conversation with" in top and HIDDEN[0] in top, top)
     check("card", "the state shows nothing of the call", HIDDEN[0] not in first.state and "exclude" not in first.state)
     done = app.answer(first, UNHIDE, thread(0))
@@ -375,6 +376,23 @@ def which_apps():
     got = Reply(app.result(app.send("tools/call", {"name": UNHIDE, "arguments": thread(1)}), 20))
     check("apps", "a 2025-11-25 app with no cards is refused, with no wait", got.code == "approval_unavailable", got.code)
     app.close()
+    for name, reply in [("an error", {"error": {"code": -32601, "message": "no"}}), ("an instant cancel", {"result": {"action": "cancel"}})]:
+        hide()
+        app = Stdio()
+        app.result(app.send("initialize", {"protocolVersion": "2025-11-25", "capabilities": FORM, "clientInfo": {"name": "old", "version": "0"}}))
+        i = app.send("tools/call", {"name": UNHIDE, "arguments": thread(0)})
+        asked = app.wait(lambda m: m.get("method") == "elicitation/create", 10)
+        app.write({"id": asked["id"], **reply})
+        got = Reply(app.result(i, 20))
+        check("apps", f"an app that answers its form with {name} is taken as unable to ask", got.code == "approval_unavailable" and HIDDEN[0] in hidden(), got.code)
+        app.close()
+    for name, answer in [("an error", {"error": {"code": -32601, "message": "no"}}), ("an instant no", {"action": "decline"})]:
+        hide()
+        app = Stdio()
+        first = app.call(UNHIDE, thread(0))
+        got = app.call(UNHIDE, thread(0), state=first.state, key=first.key, answer=answer)
+        check("apps", f"so is one on the newest protocol that answers with {name}", got.code == "approval_unavailable" and HIDDEN[0] in hidden(), got.code)
+        app.close()
 
     hide()
     app = Stdio()
@@ -513,36 +531,175 @@ def batches():
     check("batch", "and an agent cannot use raw commands", got.code != "ok" and hidden() == HIDDEN[:6], got.code)
 
 
-PERSON = {"first": "Ann", "email": "ann@example.com"}
+TEXT = {"to": "+15550180001", "body": "made up", "confirm": True}
+
+
+def made_up_chats():
+    """People and a group nobody has, for `messages_send` to find."""
+    os.remove(T + "/chat.db")
+    db = sqlite3.connect(T + "/chat.db")
+    db.executescript("""
+    CREATE TABLE chat (ROWID INTEGER PRIMARY KEY, guid TEXT, chat_identifier TEXT, service_name TEXT, display_name TEXT, room_name TEXT, style INTEGER, is_archived INTEGER DEFAULT 0);
+    CREATE TABLE handle (ROWID INTEGER PRIMARY KEY, id TEXT, service TEXT);
+    CREATE TABLE message (ROWID INTEGER PRIMARY KEY, guid TEXT, text TEXT, attributedBody BLOB, date INTEGER, handle_id INTEGER, is_from_me INTEGER, is_read INTEGER, service TEXT,
+        associated_message_type INTEGER DEFAULT 0, is_sent INTEGER DEFAULT 0, error INTEGER DEFAULT 0);
+    CREATE TABLE chat_message_join (chat_id INTEGER, message_id INTEGER);
+    CREATE TABLE chat_handle_join (chat_id INTEGER, handle_id INTEGER);
+    CREATE TABLE attachment (ROWID INTEGER PRIMARY KEY, filename TEXT, transfer_name TEXT, mime_type TEXT);
+    CREATE TABLE message_attachment_join (message_id INTEGER, attachment_id INTEGER);
+    INSERT INTO chat (guid, chat_identifier, service_name, style) VALUES ('any;-;+15550180001', '+15550180001', 'iMessage', 45), ('any;-;+15550190002', '+15550190002', 'iMessage', 45);
+    INSERT INTO chat (guid, chat_identifier, service_name, display_name, style) VALUES ('any;+;chat7', 'chat7', 'iMessage', 'Ski Trip', 43);
+    INSERT INTO handle (id) VALUES ('+15550180001'), ('+15550190002');
+    INSERT INTO chat_handle_join VALUES (1, 1), (2, 2), (3, 1), (3, 2);
+    """)
+    db.commit()
+    db.close()
+
+
+def switches(who="local"):
+    try:
+        return sorted(r["action"] for r in json.load(open(T + "/always-allow.json")) if r["caller"] == who)
+    except OSError:
+        return []
 
 
 def always():
     policy()
+    made_up_chats()
     hide()
     app = Stdio()
-    first = app.call("contacts_create", PERSON)
-    check("always", "adding a contact may be allowed for good", first.choices == ["deny", "allow_once", "allow_always"], first.choices)
+    first = app.call("messages_send", TEXT)
+    check("always", "sending texts may be allowed for good", first.choices == ["deny", "allow_once", "allow_always"], first.choices)
     if not first.card:
         app.close()
         return
-    count = acted("contacts_create")
-    app.answer(first, "contacts_create", PERSON, "allow_always")
-    got = app.call("contacts_create", {**PERSON, "first": "Bob"})
-    check("always", "after Always the next one runs with no card", got.card is None and got.code != "approval_unavailable" and acted("contacts_create") == count + 2, (got.code, acted("contacts_create")))
-    got = Agent("full").call("contacts_create", PERSON)
+    count = acted("messages_send")
+    app.answer(first, "messages_send", TEXT, "allow_always")
+    # The sandbox stops osascript, so every send here fails after the gate let it through.
+    got = app.call("messages_send", {**TEXT, "body": "another"}, capabilities={})
+    check("always", "after Always the next one runs with no question, form or not", got.card is None and got.code != "approval_unavailable" and acted("messages_send") == count + 2, (got.code, acted("messages_send")))
+    check("always", "and the log says why", [x for x in log_lines() if x["tool"] == "messages_send" and x["phase"] == "outcome"][-1].get("approval") == "allowed_always")
+    got = Agent("full").call("messages_send", TEXT)
     check("always", "for that caller only", got.card is not None, got.code)
-    got = app.call("contacts_delete", {"identifier": "made-up", "confirm": True}, capabilities={})
-    check("always", "and that tool only", got.code != "ok" and not acted("contacts_delete"), got.code)
-    listing = cli("approvals", "list", "--format", "agent")
-    rows = json.loads(listing.stdout).get("data") if listing.returncode == 0 else None
-    row = (rows or [{}])[0]
-    check("always", "the owner can see it, with where it came from and an end 30 days off", row.get("tool") == "contacts_create" and row.get("caller") == "local"
-          and row.get("source") == "card" and row.get("expires_at"), listing.stdout[:300] or listing.stderr[:300])
-    check("always", "the rules file is private", os.path.exists(T + "/approvals.json") and stat.S_IMODE(os.stat(T + "/approvals.json").st_mode) == 0o600)
-    got = cli("approvals", "revoke", str(row.get("id")))
-    again = app.call("contacts_create", PERSON)
-    check("always", "and take it back at once, with the server running", got.returncode == 0 and again.card is not None, (got.returncode, again.code))
+    check("always", "an agent elsewhere, which holds its own end of the form, is not offered it", got.choices == ["deny", "allow_once"], got.choices)
+    if got.card:
+        got = Agent("full").answer(got, "messages_send", TEXT, "allow_always")
+        check("always", "and cannot take it anyway", got.code == "approval_not_confirmed" and not switches("agent:full"), (got.code, switches("agent:full")))
+    got = app.call(UNHIDE, thread(0))
+    check("always", "and that action only; showing a hidden chat never offers it", got.choices == ["deny", "allow_once"] and HIDDEN[0] in hidden(), got.choices)
+    app.answer(got, UNHIDE, thread(0), action="cancel")
+    check("always", "the switches file is private", stat.S_IMODE(os.stat(T + "/always-allow.json").st_mode) == 0o600 and switches() == ["send_texts"], switches())
+    seen = {r["action"]: r["on"] for r in app.call("approvals_show", {}).data or []}
+    check("always", "the agent can say what is on", seen.get("send_texts") is True and list(seen.values()).count(True) == 1, seen)
+
+    # Nothing an agent sends turns one on.
+    for name, tool, args in [
+        ("a made-up argument", "approvals_change", {"turnOn": "delete_notes"}), ("an unknown action", "approvals_change", {"turnOff": "everything"}),
+        ("a raw command", "batch", {"entries": [{"cmd": "approvals", "args": ["always", "delete_notes", "--for", "full"]}]}),
+        ("the window's own command", "batch", {"entries": [{"cmd": "approval-window", "args": ["--switches"]}]}),
+        ("a job", "job_run", {"argv": ["approvals", "always", "delete_notes", "--for", "full"]}),
+        ("a job with the window", "job_run", {"argv": ["approval-window", "--switches"]}),
+    ]:
+        app.call(tool, args)
+        check("always", name + " turns nothing on", switches() == ["send_texts"] and not switches("agent:full"), switches())
+    got = app.call("approvals_change", {})
+    check("always", "the window needs someone at the screen", got.code == "approval_unavailable", got.code)
+    for env in ({"PIPPIN_MCP": "1"}, {"PIPPIN_CALLER": "agent:full"}):
+        r = cli("approvals", "always", "delete_notes", "--for", "full", **env)
+        check("always", f"nor does an agent's own process ({list(env)[0]})", r.returncode != 0 and not switches("agent:full"), r.returncode)
+
+    policy({"messages_send": "approve"})
+    got = app.call("messages_send", TEXT)
+    check("always", "approve in the policy file still asks, and offers no Always", got.choices == ["deny", "allow_once"], (got.code, got.choices))
+    if got.card:
+        app.answer(got, "messages_send", TEXT, action="cancel")
+    policy()
+    got = app.call("approvals_change", {"turnOff": "send_texts"})
+    again = app.call("messages_send", TEXT)
+    check("always", "an agent may turn its own off, and is asked about again at once", got.code == "ok" and switches() == [] and again.card is not None, (got.code, again.code))
+    if again.card:
+        app.answer(again, "messages_send", TEXT, action="cancel")
+
+    r = cli("approvals", "always", "send_texts", "--for", "full")
+    count = acted("messages_send")
+    got = Agent("full").call("messages_send", TEXT, capabilities={})
+    check("always", "the owner can allow an agent elsewhere from Terminal", r.returncode == 0 and got.code != "approval_unavailable" and acted("messages_send") == count + 1, (r.stderr[:200], got.code))
+    got = Agent("other").call("messages_send", TEXT, capabilities={})
+    check("always", "and no other agent", got.code != "ok" and acted("messages_send") == count + 1, got.code)
+    write(T + "/always-allow.json", "[{")
+    got = Agent("full").call("messages_send", TEXT, capabilities={})
+    check("always", "a damaged file allows nothing", got.code in ("approval_busy", "approval_unavailable") and acted("messages_send") == count + 1, got.code)
+    r = cli("approvals", "revoke", "--all")
+    check("always", "and revoke --all clears it", r.returncode == 0 and switches("agent:full") == [], r.stderr[:200])
+    for person in [("contacts_create", {"first": "Ann", "email": "ann@example.com"})]:
+        got = app.call(*person)
+        check("always", "adding a contact asks nothing", got.card is None and got.code not in ("approval_unavailable", "ok"), got.code)
+        policy({"contacts_create": "approve"})
+        got = app.call(*person)
+        check("always", "unless the owner's file says so", got.choices == ["deny", "allow_once"], (got.code, got.choices))
+        if got.card:
+            app.answer(got, *person, action="cancel")
+    policy()
     app.close()
+
+
+def texts():
+    """A made-up Messages database. The sandbox stops osascript, so no text can leave."""
+    policy()
+    made_up_chats()
+    write(T + "/config.json", {"resolveContacts": False, "messages": {"excludedThreads": ["any;-;+15550190002"]}})
+    app = Stdio()
+
+    def logged(outcome):
+        try:
+            return len([x for x in map(json.loads, open(T + "/audit.jsonl")) if x.get("operation") == "send" and x.get("outcome") == outcome])
+        except OSError:
+            return 0
+
+    before = {outcome: logged(outcome) for outcome in ("attempt", "failed")}
+
+    def audit(outcome):
+        return logged(outcome) - before[outcome]
+
+    def text(to, body="made up"):
+        return {"to": to, "body": body}
+
+    got = app.call("messages_send", {**text("ski trip"), "confirm": False})
+    check("texts", "a preview names who would get it and asks nothing", got.code == "ok" and got.data.get("recipient") == "any;+;chat7" and "Ski Trip" in got.data.get("recipient_name", "")
+          and got.data.get("delivered") is False and audit("attempt") == 0, got.envelope)
+    first = app.call("messages_send", text("(555) 018-0001"))
+    check("texts", "a text asks, with the same three choices", first.choices == ["deny", "allow_once", "allow_always"] and "+15550180001" in first.form.get("message", ""), first.form)
+    got = app.call("messages_send", text("+15550180001"), capabilities={})
+    check("texts", "and is not sent where nobody can be asked", got.code in ("approval_busy", "approval_unavailable") and audit("attempt") == 0, got.code)
+    got = app.answer(first, "messages_send", text("(555) 018-0001"), "deny")
+    check("texts", "Deny sends nothing", got.code == "approval_denied" and audit("attempt") == 0, got.code)
+    first = app.call("messages_send", text("+15550180001", "two"))
+    got = app.answer(first, "messages_send", text("+15550180001", "two"), "allow_always")
+    check("texts", "an allowed one is tried once", got.code not in ("ok", "approval_denied") and audit("attempt") == 1 and audit("failed") == 1, (got.code, audit("attempt")))
+    got = app.call("messages_send", text("ski trip", "three"), capabilities={})
+    check("texts", "after Always the next asks nothing", got.card is None and audit("attempt") == 2, (got.code, audit("attempt")))
+    seen = app.call("messages_send", {**text("+15550190002"), "confirm": False})
+    fresh = app.call("messages_send", {**text("+15550190003"), "confirm": False})
+    same = json.loads(json.dumps(seen.data).replace("190002", "190003")) == fresh.data
+    check("texts", "a hidden chat looks to the agent like one that does not exist", seen.code == "ok" and same, (seen.data, fresh.data))
+    got = app.call("messages_send", text("+15550190002", "four"))
+    check("texts", "but the owner is always asked, and told", got.choices == ["deny", "allow_once"] and "hid your conversation" in got.form.get("message", "") and audit("attempt") == 2, (got.code, got.form))
+    if got.card:
+        app.answer(got, "messages_send", text("+15550190002", "four"), action="cancel")
+    for name, args in [("--confirm", ["send", "--to", "+15550180001", "--body", "x", "--confirm"]), ("a plain send", ["send", "--to", "+15550180001", "--body", "x"])]:
+        got = app.call("batch", {"entries": [{"cmd": "messages", "args": args}]})
+        check("texts", f"a raw batch cannot carry {name}", "direct_call_required" in json.dumps(got.envelope) and audit("attempt") == 2, got.envelope)
+    got = app.call("messages_send", text("+15550180001", "card: 4111 1111 1111 1111"))
+    check("texts", "a card number is refused before anyone is asked", got.code == "phi_filtered" and audit("attempt") == 2, got.code)
+    cli("remote", "agent", "limit", "full", "--chat", "any;+;chat7")
+    got = [Agent("full").call("messages_send", {**text(to), "confirm": confirm}) for to in ("+15550180001", "+15550100099") for confirm in (True, False)]
+    check("texts", "an agent held to some conversations cannot text outside them, or learn who else there is", {g.code for g in got} == {"recipient_not_allowed"} and audit("attempt") == 2, [g.code for g in got])
+    got = Agent("full").call("messages_send", {**text("chat7"), "confirm": False})
+    check("texts", "but can inside them", got.code == "ok", got.envelope)
+    cli("remote", "agent", "limit", "full", "--chat", "all")
+    app.close()
+    os.remove(T + "/always-allow.json")
+    hide()
 
 
 def standing():
@@ -590,8 +747,8 @@ def standing():
           and row.get("caller") == "agent:full" and row.get("source") == "terminal", (r.returncode, r.stderr[:200], row))
     names = {t["name"] for t in full.post("tools/list", {"_meta": meta({})})[1]["result"]["tools"]}
     app = Stdio()
-    got = app.call("batch", {"entries": [{"cmd": "approvals", "args": ["allow", "contacts_create", "--for", "local"]}]})
-    check("ahead", "no tool reaches the approvals command", not [x for x in names if "approval" in x] and "command_not_allowed" in json.dumps(got.envelope), got.envelope)
+    got = app.call("batch", {"entries": [{"cmd": "approvals", "args": ["allow", "contacts_delete", "--for", "local"]}]})
+    check("ahead", "no tool reaches the command that allows ahead", not [x for x in names if "approval" in x] and "command_not_allowed" in json.dumps(got.envelope), got.envelope)
     app.close()
 
 
@@ -600,13 +757,8 @@ def limits():
     hide()
     app = Stdio()
 
-    def draft(i):  # `messages_send` only writes a draft line; it takes a confirm token, not a card
-        text = {"to": "+15550100000", "body": f"made up {i}"}
-        token = ((app.call("messages_send", text).envelope.get("error") or {}).get("details") or {}).get("confirmToken")
-        return app.call("messages_send", {**text, "confirmToken": token or "none"}).code
-
-    codes = [draft(i) for i in range(14)]
-    check("limits", "fourteen drafts in a row meet no hourly limit", codes == ["ok"] * 14, codes)
+    codes = [app.call("messages_exclude_add", {"thread": f"iMessage;-;made-up-{i}"}).code for i in range(14)]
+    check("limits", "fourteen writes in a row meet no hourly limit", codes == ["ok"] * 14, codes)
     rows = {r["tool"]: r for r in (app.call("policy_show", {}).data or {}).get("tools") or []}
     capped = [t for t, r in rows.items() if r.get("limit")]
     check("limits", "no tool has a limit by default", rows and not capped, capped)
@@ -618,7 +770,7 @@ def limits():
     adds = ["calendar_create", "reminders_create", "notes_create", "mail_mark", "reminders_complete", "messages_exclude_add"]
     check("limits", "everyday writes do not call themselves destructive", all(tools[t].get("destructiveHint") is False and tools[t].get("openWorldHint") is False for t in adds), {t: tools[t] for t in adds[:2]})
     check("limits", "deletes do, and sends say they reach outside", all(tools[t].get("destructiveHint") is True for t in tools if t.endswith("_delete"))
-          and all(tools[t].get("openWorldHint") is True for t in ("mail_send", "mail_reply", "mail_forward")), tools["mail_send"])
+          and all(tools[t].get("openWorldHint") is True for t in ("mail_send", "mail_reply", "mail_forward", "messages_send")), tools["mail_send"])
     app.close()
 
 
@@ -644,7 +796,7 @@ def main():
     sqlite3.connect(T + "/chat.db").close()
     write(HOME + "/.config/pippin/mail-accounts.json", {"fetchedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "accounts": [
         {"name": "Personal", "email": "me@home.example", "uuid": "AAAAAAAA-1111-1111-1111-111111111111"}]})
-    for name, writes in [("full", [UNHIDE, "messages_exclude_add", "contacts_create", "mail_send", "batch"]), ("other", [UNHIDE, "messages_exclude_add"]), ("third", [UNHIDE]),
+    for name, writes in [("full", [UNHIDE, "messages_exclude_add", "mail_send", "messages_send", "batch"]), ("other", [UNHIDE, "messages_exclude_add"]), ("third", [UNHIDE]),
                          ("adder", ["messages_exclude_add", "batch"]), ("reader", [])]:
         args = ["remote", "agent", "add", name, "--apps", "mail,messages,contacts,policy,action,batch", "--token-file", f"{T}/{name}.token"]
         r = cli(*args, *(["--allow-write", ",".join(writes)] if writes else []))
@@ -665,7 +817,7 @@ def main():
             break
         except OSError:
             time.sleep(0.05)
-    for name, run in [("card", one_card), ("apps", which_apps), ("agents", agents), ("batch", batches), ("always", always), ("ahead", standing), ("limits", limits), ("tools", once_blocked)]:
+    for name, run in [("card", one_card), ("apps", which_apps), ("agents", agents), ("batch", batches), ("always", always), ("texts", texts), ("ahead", standing), ("limits", limits), ("tools", once_blocked)]:
         if not section(name):
             continue
         try:

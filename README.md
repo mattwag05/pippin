@@ -53,13 +53,13 @@ Then ask your agent "what's on my calendar tomorrow?".
 | Claude Desktop | Download `pippin-<version>.mcpb` from the latest release and double-click it ([details](docs/mcp-server.md#claude-desktop-extension)) |
 | An agent on another machine in your tailnet | `pippin remote setup --agent-tokens --agents-only`, then a token from `pippin remote agent add` ([details](docs/remote-access.md#agents-on-your-own-network)) |
 
-`--apps` offers only the tool groups you name. That matters for small models and small contexts: the tool list of one app costs roughly 600 to 2,800 tokens per turn, all 82 tools roughly 11,300.
+`--apps` offers only the tool groups you name. That matters for small models and small contexts: the tool list of one app costs roughly 600 to 2,800 tokens per turn, all 84 tools roughly 11,300.
 
-## What's new in 3.1
+## What's new in 3.2
 
-- **Approval forms.** Review the action in your MCP client. If the client cannot show a form, Pippin refuses actions that need approval unless you authorized the exact action in Terminal. See [saved approvals](docs/safety-model.md#saved-approvals).
-- **Reviewed batches.** Submit up to 100 actions with `batch.calls`. One decision can cover routine deletions. Check reminder list names, including shared lists. Sends, repeating items and other sensitive changes need individual approval.
-- **Remote limits.** Set calls per minute for each agent with `PIPPIN_AGENT_RATES`. The default is 240 requests per minute. Each caller can run up to 16 tools at once.
+- **Set up from chat.** Say "set up Pippin", and macOS asks you on screen, one app at a time.
+- **It asks you first.** Before a send or a delete, Pippin asks in your agent's app, or in a window on your Mac when the app cannot. Choose Deny, Allow once or Always allow. To see or change what it no longer asks about, say "show Pippin's switches". See [asking the owner](docs/safety-model.md#2-asking-the-owner).
+- **Texts and people by name.** Your agent can read your Messages without extra steps, except the conversations you hide, and send texts when you allow it.
 
 ## Install
 
@@ -118,19 +118,19 @@ On earlier macOS, add the path with **+** and turn its switch on.
 
 ## What each app supports
 
-"Asks you" means that over MCP the call waits for your click on the Mac.
+"Asks you" means that over MCP the call waits for your answer, unless you chose Always allow for that action.
 
 | App | Read | Write | Tools |
 | --- | --- | --- | --- |
 | Mail | accounts, mailboxes, list, search, show, verify, attachments, activity, triage, sanitize, extract | send, reply, forward (ask you); mark; move (trash or junk asks you); apply rules (asks you) | 17 |
 | Calendar | calendars, events, today, remaining, upcoming, search, show, conflicts, agenda | create, smart create, edit (asks you when others are invited), delete (asks you) | 13 |
 | Reminders | lists, list, show, search | create, smart create, edit, complete, delete (asks you), create lists | 10 |
-| Contacts | list, search, show, groups | create, edit, delete (ask you) | 7 |
+| Contacts | list, search, show, groups | create, edit, delete (asks you) | 7 |
 | Notes | folders, list, search, show | create, edit (`force` asks you), delete (asks you), create folders | 8 |
-| Messages | list, search, show | draft only; hide a conversation; show it again (asks you) | 7 |
-| Voice Memos | list, info, transcribe, summarize | export, delete (ask you); action items to reminders | 7 |
+| Messages | list, search, show | send (asks you); hide a conversation; show it again (asks you) | 7 |
+| Voice Memos | list, info, transcribe, summarize | export, delete (asks you); action items to reminders | 7 |
 
-Plus `digest`, `status`, `doctor`, `actions_extract`, `batch`, the `job_*` tools, `setup`, `policy_show`, `action_log` and `undo`: 82 in all, listed in [docs/mcp-server.md](docs/mcp-server.md).
+Plus `digest`, `status`, `doctor`, `actions_extract`, `batch`, the `job_*` tools, `setup`, `policy_show`, `action_log` and `undo`: 84 in all, listed in [docs/mcp-server.md](docs/mcp-server.md).
 
 ## Safety
 
@@ -198,10 +198,10 @@ pippin messages list --since-hours 48
 pippin messages show "iMessage;-;+15551234567"
 pippin messages exclude add "Sam Rivera"                # hide it from every read, yours included
 pippin messages visible add "Ski Trip"                  # or: let agents read only the ones you name
-pippin messages send --to "+15551234567" --body "Running 10 min late"   # a draft: logged, not delivered
+pippin messages send --to "Sam Rivera" --body "Running 10 min late" --confirm   # without --confirm: a draft, not sent
 ```
 
-Over MCP, `messages_send` only drafts. At the command line a real send needs all three: `PIPPIN_AUTONOMOUS_MESSAGES=1`, the recipient in `messages.autonomousAllowlist` in the config, and `--autonomous`. Each read and send attempt is added to `~/.local/share/pippin/messages-audit.jsonl` with a hash of the body, never the body.
+Your agent can send texts too, and Pippin asks you each time unless you choose Always allow. It takes the whole name, a number or an address, and refuses a name that fits two people. Texts with a card number, a social security number or a password in them are not sent. A script with nobody there needs all three: `PIPPIN_AUTONOMOUS_MESSAGES=1`, the recipient in `messages.autonomousAllowlist` in the config, and `--autonomous`. Each read and send attempt is added to `~/.local/share/pippin/messages-audit.jsonl` with a hash of the body, never the body.
 
 ### Voice Memos
 

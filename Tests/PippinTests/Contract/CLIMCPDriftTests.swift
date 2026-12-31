@@ -42,6 +42,7 @@ final class CLIMCPDriftTests: XCTestCase {
         "--limit": (["calendar_upcoming", "contacts_search"], "Not exposed; pageSize is the row bound these tools offer."),
         "<0>": (["calendar_search"], "The positional query; the tool passes --query, which cannot be mistaken for a flag."),
         "--autonomous": (["messages_send"], "Refused for MCP clients by MCPCommandPolicy."),
+        "--draft": (["messages_send"], "Logs a draft for a script; a client previews with confirm false."),
         "--keep-converted": (["memos_transcribe"], "Leaves a temp file behind; a debugging switch."),
         "--no-mail": (["actions_extract"], "Not exposed yet."),
         "--no-notes": (["actions_extract"], "Not exposed yet."),

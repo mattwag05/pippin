@@ -26,7 +26,8 @@ final class NextStepTests: XCTestCase {
         // MessagesSendError
         MessagesSendError.timeout, MessagesSendError.scriptFailed("e"), MessagesSendError.phiFiltered(["ssn"]),
         MessagesSendError.recipientNotAllowed("r"), MessagesSendError.autonomousNotAuthorized,
-        MessagesSendError.accessDenied, MessagesSendError.auditLogUnavailable(path: "p", detail: "e"),
+        MessagesSendError.accessDenied, MessagesSendError.waitingForMac, MessagesSendError.notDelivered, MessagesSendError.partOfName("a", "b"),
+        MessagesSendError.outsideLimits("r"), MessagesSendError.contactsUnread, MessagesSendError.auditLogUnavailable(path: "p", detail: "e"),
         // ScriptRunnerError
         ScriptRunnerError.timeout, ScriptRunnerError.nonZeroExit("e"), ScriptRunnerError.stderrOnSuccess("e"),
         ScriptRunnerError.launchFailed("e"), ScriptRunnerError.automationDenied("com.apple.mail"),
@@ -323,7 +324,7 @@ final class NextStepTests: XCTestCase {
 
     func testMessagesSendTimeoutIsOutcomeUnknown() {
         XCTAssertThrowsError(
-            try MessagesSender.send(to: "+15551234567", body: "hi", runner: { _, _ in throw ScriptRunnerError.timeout })
+            try MessagesSender.send(to: TextRecipient(chat: nil, handle: "+15551234567", name: "Sam"), body: "hi", runner: { _, _ in throw ScriptRunnerError.timeout })
         ) { error in
             guard case MessagesSendError.timeout = error else {
                 return XCTFail("expected MessagesSendError.timeout, got \(error)")
