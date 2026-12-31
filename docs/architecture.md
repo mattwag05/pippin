@@ -142,7 +142,7 @@ Only `entries` and jobs take raw argv. `batch.calls` uses the gate for each item
 
 - It must start with the command path of a registered tool (`commandPath(for:)`; `pathOverrides` covers tools whose path is not `<group> <rest-with-dashes>`).
 - `batch`, `job run` and `undo` cannot be nested.
-- `--autonomous` is refused.
+- `--autonomous` is refused, and `messages send` without `--draft` (`draft_required`).
 - A write that the policy denies, confirms, approves or rate limits, a protected action and `calendar edit` are refused with `direct_call_required`.
 
 The plain CLI `pippin batch` and `pippin job run` do not go through the policy. `BatchCommand` applies it when it runs under MCP.

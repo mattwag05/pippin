@@ -10,6 +10,7 @@ enum MCPCommandPolicy {
         case notExposed(String)
         case nested(String)
         case autonomousSend
+        case sendWithoutDraft
         case directCallRequired(command: String, tool: String)
 
         var errorDescription: String? {
@@ -20,6 +21,8 @@ enum MCPCommandPolicy {
                 return "`pippin \(command)` cannot be nested inside batch or job_run."
             case .autonomousSend:
                 return "--autonomous is not available to MCP clients."
+            case .sendWithoutDraft:
+                return "`messages send` cannot run here. Call the messages_send tool directly."
             case let .directCallRequired(command, tool):
                 return "`pippin \(command)` is gated by the safety policy (confirm, deny or a rate limit), so call the \(tool) tool directly or use batch with calls."
             }
@@ -30,6 +33,7 @@ enum MCPCommandPolicy {
             case .notExposed: return "command_not_allowed"
             case .nested: return "nested_dispatch_not_allowed"
             case .autonomousSend: return "autonomous_not_allowed"
+            case .sendWithoutDraft: return "draft_required"
             case .directCallRequired: return "direct_call_required"
             }
         }
@@ -71,6 +75,10 @@ enum MCPCommandPolicy {
         let options = argv.prefix { $0 != "--" }
         if options.contains(where: { $0.hasPrefix("--autonomous") }) {
             throw Violation.autonomousSend
+        }
+        // The code 3.1 answered with. With --draft it is refused below, like any protected command.
+        if tool.name == "messages_send", !options.contains("--draft"), !options.contains("--dry-run") {
+            throw Violation.sendWithoutDraft
         }
         // batch and job_run run a command without the dispatcher's gate, so a
         // command the policy confirms, denies or rate limits cannot go through

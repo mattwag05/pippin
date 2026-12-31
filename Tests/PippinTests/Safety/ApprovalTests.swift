@@ -115,7 +115,7 @@ final class ApprovalTests: XCTestCase {
             ["reminders", "delete", "R1", "--force"], ["messages", "send", "--to=+15550100", "--body=b", "--confirm"], ["messages", "send", "--to=+15550100", "--body=b"], ["messages", "exclude", "remove", "x"],
         ] {
             XCTAssertThrowsError(try MCPCommandPolicy.check(argv), argv.joined(separator: " ")) {
-                XCTAssertEqual(agentErrorCode(for: $0), "direct_call_required")
+                XCTAssertEqual(agentErrorCode(for: $0), argv[0] == "messages" && argv[1] == "send" ? "draft_required" : "direct_call_required")
             }
         }
         // Rejects treating an ordinary archive move as a protected or implicitly capped deletion.

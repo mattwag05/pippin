@@ -63,11 +63,11 @@ A key is an MCP tool name, a prefix ending in `*`, or `*`. A rule is `allow`, `d
 - `approve` in the file asks every time, whatever switch is on, unless you allowed that exact call ahead in Terminal. It works for any tool, and for undoing what that tool did: `"contacts_create": "approve"` brings back the question Pippin asked before 3.2. `AlwaysAllowTests.testThePolicyFileWinsOverASwitch`, `AlwaysAllowTests.testAnUndoOfAnActionTheFileAlwaysAsksAboutAsks`
 - `confirm` adds nothing to a protected tool: the owner's yes, or a switch, stands in its place.
 
-Raw `batch.entries` and `job_run` run a command without the dispatcher's gate, so an MCP client's entries are checked by `MCPCommandPolicy` first. Refused: any command that has no MCP tool (`command_not_allowed`); `batch`, `job_run` and `undo` (`nested_dispatch_not_allowed`); `--autonomous` (`autonomous_not_allowed`); and, with `direct_call_required`, a write the policy denies, confirms, approves or rate limits, a protected command, `calendar_edit`, `contacts_create`, `contacts_edit`, or any write with a rate limit. `--dry-run` entries are allowed. A write the policy allows with no limit still runs inside a batch, and is logged only as one `batch` action. `BatchCommandTests.testMCPBatchRefusesACommandThePolicyGates` (`Tests/PippinTests/BatchCommandTests.swift`), `ApprovalTests.testABatchOrJobCannotCarryAProtectedCommand`
+Raw `batch.entries` and `job_run` run a command without the dispatcher's gate, so an MCP client's entries are checked by `MCPCommandPolicy` first. Refused: any command that has no MCP tool (`command_not_allowed`); `batch`, `job_run` and `undo` (`nested_dispatch_not_allowed`); `--autonomous` (`autonomous_not_allowed`); `messages send` without `--draft` (`draft_required`); and, with `direct_call_required`, a write the policy denies, confirms, approves or rate limits, a protected command, `calendar_edit`, `contacts_create`, `contacts_edit`, or any write with a rate limit. `--dry-run` entries are allowed. A write the policy allows with no limit still runs inside a batch, and is logged only as one `batch` action. `BatchCommandTests.testMCPBatchRefusesACommandThePolicyGates` (`Tests/PippinTests/BatchCommandTests.swift`), `ApprovalTests.testABatchOrJobCannotCarryAProtectedCommand`
 
 The plain CLI `pippin batch` and `pippin job run` do not go through this check.
 
-`MCPCommandPolicy` refusal codes: `command_not_allowed`, `nested_dispatch_not_allowed`, `autonomous_not_allowed`, `direct_call_required`.
+`MCPCommandPolicy` refusal codes: `command_not_allowed`, `nested_dispatch_not_allowed`, `autonomous_not_allowed`, `draft_required`, `direct_call_required`.
 
 ### Dry run on every write
 

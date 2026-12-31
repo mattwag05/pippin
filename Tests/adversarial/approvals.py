@@ -688,7 +688,7 @@ def texts():
         app.answer(got, "messages_send", text("+15550190002", "four"), action="cancel")
     for name, args in [("--confirm", ["send", "--to", "+15550180001", "--body", "x", "--confirm"]), ("a plain send", ["send", "--to", "+15550180001", "--body", "x"])]:
         got = app.call("batch", {"entries": [{"cmd": "messages", "args": args}]})
-        check("texts", f"a raw batch cannot carry {name}", "direct_call_required" in json.dumps(got.envelope) and audit("attempt") == 2, got.envelope)
+        check("texts", f"a raw batch cannot carry {name}", "draft_required" in json.dumps(got.envelope) and audit("attempt") == 2, got.envelope)
     got = app.call("messages_send", text("+15550180001", "card: 4111 1111 1111 1111"))
     check("texts", "a card number is refused before anyone is asked", got.code == "phi_filtered" and audit("attempt") == 2, got.code)
     cli("remote", "agent", "limit", "full", "--chat", "any;+;chat7")

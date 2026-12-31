@@ -44,7 +44,7 @@ A new tool must also be classified in `UntrustedContent` (`fields` or `noExterna
 
 ## `batch` and `job_run` only reach commands that have a tool
 
-Under MCP both resolve their raw argv through `MCPCommandPolicy.check`: the argv must start with a registered tool's command path, `batch` and `job run` cannot be nested, and `--autonomous` is refused. A new tool whose CLI path is not `<group> <rest-with-dashes>` needs a `pathOverrides` entry (`testCommandPathIsThePrefixOfEveryToolsArgv` says so). `batch` entries share the 50s `BatchBudget`; entries that run out of time carry their own error and the envelope is `partial`.
+Under MCP both resolve their raw argv through `MCPCommandPolicy.check`: the argv must start with a registered tool's command path, `batch` and `job run` cannot be nested, and `--autonomous` and `messages send` are refused. A new tool whose CLI path is not `<group> <rest-with-dashes>` needs a `pathOverrides` entry (`testCommandPathIsThePrefixOfEveryToolsArgv` says so). `batch` entries share the 50s `BatchBudget`; entries that run out of time carry their own error and the envelope is `partial`.
 
 ## Arguments that cannot reach argv
 

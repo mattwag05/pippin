@@ -110,7 +110,7 @@ Pass `{"calls":[{"tool":"contacts_create","arguments":{"first":"Example"}}]}` to
 
 Under MCP a batch entry (and a `job_run` argv) cannot run a command that has no MCP tool
 (`command_not_allowed`), another `batch`, `job_run` or `undo` (`nested_dispatch_not_allowed`),
-`--autonomous` (`autonomous_not_allowed`),
+`--autonomous` (`autonomous_not_allowed`), `messages send` without `--draft` (`draft_required`),
 or a write the safety policy denies, confirms, approves or rate limits, a protected action,
 `calendar_edit`, `contacts_create` or `contacts_edit` (`direct_call_required`). A `--dry-run` entry is allowed. Call the gated tool
 itself instead.

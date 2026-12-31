@@ -3,7 +3,7 @@ name: pippin-cli
 description: Read and change the user's Apple Mail, Calendar, Reminders, Contacts, Notes, Messages and Voice Memos on their Mac with Pippin's MCP tools or the pippin command. Use it to check or send mail, see or plan the day, add events and reminders, find notes, contacts and messages, or transcribe voice memos.
 platforms: [macos]
 metadata:
-  version: "3.1.0"
+  version: "3.2.0"
   "hermes.tags": "macos, mail, calendar, reminders, contacts, notes, messages"
 ---
 

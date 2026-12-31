@@ -9,13 +9,15 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [3.2.0] - 2026-12-31
+
 ### Changed
 
 - [feat] Pippin asks you in a window on your Mac when your agent's app cannot show the question. Before, it refused. The window says who wants to do what, shows all of the text, and has Deny, Allow once and Always allow. Nothing happens if nobody answers, and with no one logged in or the screen locked it still refuses.
 - [feat] Agents can send texts for you with `messages_send`. Before, that tool only wrote a draft. Pippin asks you each time, with the name and number of who gets it and the whole text, unless you choose Always allow. It takes a whole name, a number, an address or a conversation id. A name that fits two people is refused, and a number that only ends like a known one counts as someone new. Texts with card numbers, social security numbers or passwords in them are still refused.
 - [feat] Adding or changing a contact and saving a copy of a voice memo no longer ask. They are in the log, a changed contact can be put back with `undo`, and deleting still asks. `"contacts_create": "approve"` in the policy file brings the question back.
 - [feat] Always allow now covers one action for one app, everywhere, until you turn it off, and is offered for mail and texts too. In 3.1 it covered one calendar, list or folder for 30 days. What you allowed that way in 3.1 no longer counts, so Pippin asks once more.
-- [feat] `pippin messages send` takes a name, and `--confirm` sends for real. Without it, it still writes a draft. In a raw `batch` entry or a job, `messages send` now answers `direct_call_required` in place of `draft_required`, and so do `contacts create` and `contacts edit`. `--autonomous` now looks up the recipient first, so it needs Full Disk Access, and a short code needs an existing conversation.
+- [feat] `pippin messages send` takes a name, and `--confirm` sends for real. Without it, it still writes a draft. In a raw `batch` entry or a job, `messages send` is refused, also with `--draft`: call `messages_send` instead. `contacts create` and `contacts edit` are now refused there too (`direct_call_required`). `--autonomous` now looks up the recipient first, so it needs Full Disk Access, and a short code needs an existing conversation.
 - [feat] When a read fails because macOS has not allowed an app yet, the answer now points to `setup` for that app (`error.next_step.next_call`), beside the words for you. Before, it told you to run a command in Terminal, because an agent was thought unable to raise macOS's question.
 - [feat] Agents on your Mac read your Messages conversations without you naming each one. Before, `messages_list`, `messages_search` and `messages_show` returned nothing until you ran `pippin messages visible add` for a conversation. Your hidden conversations stay hidden. If you named conversations in 3.0 or 3.1, agents still read only those until you run `pippin messages visible all`.
 - [feat] `pippin remote agent add --apps messages` lets that agent read your conversations, and `--chat` still holds it to the ones you name. Agents you added before this version gain nothing: run `pippin remote agent limit <name> --chat all` to let one read every conversation. An agent added without `--apps`, and a client signed in remotely, read none until you allow it.
@@ -1404,7 +1406,8 @@ Initial beta release. Single arm64 binary, human-readable text output, guided se
      so this is a stable end state, not a backlog item. Don't "fix" it by
      inventing links: check `git tag -l` for both endpoints first. -->
 
-[Unreleased]: https://github.com/mattwag05/pippin/compare/v3.1.0...HEAD
+[Unreleased]: https://github.com/mattwag05/pippin/compare/v3.2.0...HEAD
+[3.2.0]: https://github.com/mattwag05/pippin/compare/v3.1.0...v3.2.0
 [3.1.0]: https://github.com/mattwag05/pippin/compare/v3.0.0...v3.1.0
 [3.0.0]: https://github.com/mattwag05/pippin/compare/v2.3.1...v3.0.0
 [2.3.1]: https://github.com/mattwag05/pippin/compare/v2.3.0...v2.3.1

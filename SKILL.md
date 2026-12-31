@@ -1,7 +1,7 @@
 ---
 name: pippin
 description: Read and change Apple Mail, Calendar, Reminders, Notes, Contacts, Messages and Voice Memos on a Mac, over MCP or the pippin command. One JSON answer per call, and sends and deletes over MCP wait for the owner's click.
-version: 3.1.0
+version: 3.2.0
 platform: macOS 15+
 runtime: native (Swift)
 install: brew install mattwag05/tap/pippin
