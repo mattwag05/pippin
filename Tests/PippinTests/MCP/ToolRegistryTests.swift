@@ -256,6 +256,7 @@ final class ToolRegistryTests: XCTestCase {
             "digest": DigestCommand.self,
             "status": StatusCommand.self,
             "doctor": DoctorCommand.self,
+            "setup": SetupCommand.self,
             "policy": PolicyCommand.self,
             "log": LogCommand.self,
             "undo": UndoCommand.self,

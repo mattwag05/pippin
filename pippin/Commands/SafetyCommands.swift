@@ -105,7 +105,10 @@ public struct LogCommand: AgentCommand {
 
     public mutating func execute() async throws -> AgentResult {
         let caller = CallerIdentity.currentId()
-        let entries = ActionLog(path: ActionLog.defaultPath()).entries().filter { CallerIdentity.canSee($0.caller, caller: caller) }
+        let entries = ActionLog(path: ActionLog.defaultPath()).entries().filter {
+            CallerIdentity.canSee($0.caller, caller: caller)
+                && (SetupApp(rawValue: String($0.tool.prefix { $0 != "_" })).map { AgentScope.reaches(app: $0.rawValue) } ?? true)
+        }
         let rows = Self.filter(entries, since: since.flatMap { parseCalendarDate($0) }, tool: tool)
         let hash = Pagination.filterHash(["since": since, "tool": tool])
         let (offset, pageSize) = try Pagination.resolve(pagination, defaultPageSize: limit, filterHash: hash)

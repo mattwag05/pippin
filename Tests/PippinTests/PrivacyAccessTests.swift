@@ -10,7 +10,7 @@ final class PrivacyAccessTests: XCTestCase {
             let text = access.message(state: .notDetermined, target: copy)
             XCTAssertTrue(text.contains("has not asked yet"), text)
             XCTAssertTrue(text.contains("/tmp/new build/pippin"), text)
-            XCTAssertTrue(text.contains("'/tmp/new build/pippin' \(access.command)"), "the command must run as written: \(text)")
+            XCTAssertTrue(text.contains("'/tmp/new build/pippin' setup \(access.rawValue.lowercased())"), "the command must run as written: \(text)")
             XCTAssertFalse(text.lowercased().contains("denied"), text)
         }
     }

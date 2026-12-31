@@ -13,7 +13,7 @@ struct Pippin: AsyncParsableCommand {
             ActionsCommand.self,
             DigestCommand.self,
             DoctorCommand.self, StatusCommand.self, InitCommand.self,
-            PermissionsCommand.self, CompletionsCommand.self,
+            PermissionsCommand.self, SetupCommand.self, CompletionsCommand.self,
             AgentInfoCommand.self,
             ShellCommand.self, McpServerCommand.self, RemoteCommand.self,
             BatchCommand.self,

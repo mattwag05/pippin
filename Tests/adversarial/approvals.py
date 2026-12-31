@@ -63,7 +63,7 @@ def policy(rules=None, limits=None):
 
 def hide(count=6, ai=None):
     """Hide the first `count` made-up conversations. Un-hiding one is the protected action."""
-    write(T + "/config.json", {"messages": {"excludedThreads": HIDDEN[:count]}, **({"ai": ai} if ai else {})})
+    write(T + "/config.json", {"resolveContacts": False, "messages": {"excludedThreads": HIDDEN[:count]}, **({"ai": ai} if ai else {})})
 
 
 def hidden():
@@ -267,8 +267,9 @@ def one_card():
     check("card", "a choice is required and none is picked in advance", schema.get("required") == ["decision"] and "default" not in decision
           and list(schema.get("properties") or {}) == ["decision"], schema)
     check("card", "this action offers deny and once, never always", first.choices == ["deny", "allow_once"], first.choices)
-    top = "\n".join((first.form.get("message") or "").split("\n")[:3])
-    check("card", "the first three lines say who, what and which one", "app on this Mac" in top and "conversation" in top and HIDDEN[0] in top, top)
+    top = "\n".join((first.form.get("message") or "").split("\n")[:4])
+    check("card", "the first lines say who asks, what for, whom it is with and which one", "app on this Mac" in top and "conversation" in top
+          and "Conversation with" in top and HIDDEN[0] in top, top)
     check("card", "the state shows nothing of the call", HIDDEN[0] not in first.state and "exclude" not in first.state)
     done = app.answer(first, UNHIDE, thread(0))
     check("card", "Allow once does it", done.code == "ok" and HIDDEN[0] not in hidden(), (done.code, done.message))
@@ -481,14 +482,14 @@ def batches():
         got = app.call("batch", {"calls": three["calls"] + [bad]})
         check("batch", f"{name} stops the whole batch before any card", got.card is None and got.code == "batch_refused" and hidden() == HIDDEN[:6], got.code)
     policy({"messages_exclude_add": "deny"})
-    got = app.call("batch", {"calls": three["calls"] + [{"tool": "messages_exclude_add", "arguments": {"thread": "made-up"}}]})
+    got = app.call("batch", {"calls": three["calls"] + [{"tool": "messages_exclude_add", "arguments": {"thread": "iMessage;-;made-up"}}]})
     check("batch", "so does a call the policy denies", got.card is None and got.code == "batch_refused" and hidden() == HIDDEN[:6], got.code)
     policy()
     got = app.call("batch", {"calls": [{"tool": UNHIDE, "arguments": thread(i % 6)} for i in range(101)]})
     check("batch", "more than 100 calls is refused with the limit named", got.card is None and got.code == "batch_refused" and "100" in got.message, (got.code, got.message))
     got = app.call("batch", {"calls": []})
     check("batch", "an empty batch is refused", got.card is None and got.code != "ok", got.code)
-    got = app.call("batch", {"calls": [{"tool": "messages_exclude_add", "arguments": {"thread": f"made-up-{i}"}} for i in range(4)]}, capabilities={})
+    got = app.call("batch", {"calls": [{"tool": "messages_exclude_add", "arguments": {"thread": f"iMessage;-;made-up-{i}"}} for i in range(4)]}, capabilities={})
     check("batch", "ordinary writes need no card", got.code == "ok" and all(f"made-up-{i}" in json.dumps(hidden()) for i in range(4)), (got.code, got.message))
     got = app.call("batch", {"calls": three["calls"]}, capabilities={})
     check("batch", "an app that shows no card gets none of it done", got.code == "approval_unavailable" and HIDDEN[0] in hidden(), got.code)
@@ -506,9 +507,9 @@ def batches():
         got = agent.answer(first, "batch", calls(0, 1))
         check("batch", "and reviewed decisions do them", got.code == "ok" and hidden() == HIDDEN[2:6], (got.code, hidden()))
     hide(6)
-    got = limited.call("batch", {"calls": [{"tool": "messages_exclude_add", "arguments": {"thread": "made-up"}}] + calls(0)["calls"]})
+    got = limited.call("batch", {"calls": [{"tool": "messages_exclude_add", "arguments": {"thread": "iMessage;-;made-up"}}] + calls(0)["calls"]})
     check("batch", "but no tool it was not given", got.card is None and got.code == "batch_refused" and hidden() == HIDDEN[:6], (got.code, hidden()))
-    got = limited.call("batch", {"entries": [{"cmd": "messages", "args": ["exclude", "add", "made-up"]}]})
+    got = limited.call("batch", {"entries": [{"cmd": "messages", "args": ["exclude", "add", "iMessage;-;made-up"]}]})
     check("batch", "and an agent cannot use raw commands", got.code != "ok" and hidden() == HIDDEN[:6], got.code)
 
 
@@ -610,7 +611,7 @@ def limits():
     capped = [t for t, r in rows.items() if r.get("limit")]
     check("limits", "no tool has a limit by default", rows and not capped, capped)
     policy(limits={"messages_exclude_add": {"max": 2, "per_seconds": 3600}})
-    codes = [app.call("messages_exclude_add", {"thread": f"made-up-{i}"}).code for i in range(3)]
+    codes = [app.call("messages_exclude_add", {"thread": f"iMessage;-;made-up-{i}"}).code for i in range(3)]
     check("limits", "a limit the owner sets still counts", codes == ["ok", "ok", "rate_limited"], codes)
     policy()
     tools = {t["name"]: t["annotations"] for t in Reply(app.result(app.send("tools/list", {"_meta": meta(FORM)}))).result["tools"]}

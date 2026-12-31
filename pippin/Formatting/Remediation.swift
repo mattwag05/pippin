@@ -83,17 +83,14 @@ public extension Remediation {
     ///
     /// - Parameters:
     ///   - app: the scripting target app, e.g. "Mail".
-    ///   - trigger: a pippin command that drives this target, run once from an
-    ///     interactive terminal to surface the Automation prompt.
+    ///   - trigger: the pippin command that makes macOS ask.
     static func automationAccess(app: String, trigger: String) -> Remediation {
         Remediation(
             humanHint: """
             pippin is not authorized to control \(app) via Automation (Apple \
-            Events). Run `\(trigger)` once from an interactive terminal to \
-            trigger the macOS Automation prompt and click OK, or enable it under \
-            System Settings > Privacy & Security > Automation. Background \
-            agents/MCP clients can't show the prompt, so grant it interactively \
-            once, then re-run.
+            Events). Run `\(trigger)` on this Mac and click Allow when macOS asks, \
+            or enable it under System Settings > Privacy & Security > Automation, \
+            then re-run.
             """,
             doctorCheck: "\(app) access"
         )
@@ -137,7 +134,8 @@ public struct NextCall: Codable, Sendable, Equatable {
 }
 
 /// What a caller should do about a failure, as fields it can act on directly
-/// (pippin-pxz9). `humanAction` is set when no agent can fix it.
+/// (pippin-pxz9). `humanAction` is set when only a person can fix it; beside a
+/// `nextCall`, that call helps the person do it.
 public struct NextStep: Codable, Sendable, Equatable {
     public let retryable: Bool
     public let retryAfterSeconds: Int?

@@ -79,20 +79,22 @@ Not listed here: `audio` and `browser` (registered only with `PIPPIN_EXPERIMENTA
 | `pippin notes delete` | Move a note to Recently Deleted. |
 | `pippin messages list` | List recent conversations (most recent first). |
 | `pippin messages search` | Search message bodies by substring. |
-| `pippin messages show` | Show messages in a conversation by GUID. |
+| `pippin messages show` | Show the messages in one conversation. |
 | `pippin messages send` | Send a message. Defaults to --draft; autonomous delivery requires triple gate. |
 | `pippin messages exclude list` | Show the current exclude list. |
-| `pippin messages exclude add` | Add a thread GUID to the exclude list. |
-| `pippin messages exclude remove` | Remove a thread GUID from the exclude list. |
-| `pippin messages visible list` | Show the conversations agents on this Mac may read. |
-| `pippin messages visible add` | Let agents on this Mac read a conversation. |
-| `pippin messages visible remove` | Stop agents on this Mac from reading a conversation. |
+| `pippin messages exclude add` | Hide a conversation from every read. |
+| `pippin messages exclude remove` | Take a conversation off the exclude list. |
+| `pippin messages visible list` | Show which conversations agents on this Mac may read. |
+| `pippin messages visible all` | Let agents read every conversation that is not on the exclude list. |
+| `pippin messages visible add` | Name a conversation agents may read. They then read only the ones you named. |
+| `pippin messages visible remove` | Take a conversation off the ones you named for agents. |
 | `pippin actions extract` | Scan recent Sent mail and recently-modified Notes for commitments you made and emit draft reminders. |
 | `pippin digest` | Aggregated daily digest: unread mail, today's calendar, due reminders, and recent notes. |
 | `pippin doctor` | Check system requirements and permissions. |
 | `pippin status` | Show a system dashboard: accounts, events, reminders, permissions. |
 | `pippin init` | Guided first-run setup for permissions and dependencies. |
 | `pippin permissions` | Grant (interactively) and report macOS permissions for each app integration. |
+| `pippin setup` | Show which apps are ready, or turn one on. |
 | `pippin completions` | Generate shell completion scripts. |
 | `pippin agent-info` | Describe Pippin's agent contract: version, formats, exit codes, tool count. |
 | `pippin shell` | Start an interactive REPL session. |

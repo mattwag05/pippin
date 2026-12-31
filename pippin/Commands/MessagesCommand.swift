@@ -14,8 +14,8 @@ public struct MessagesCommand: AsyncParsableCommand {
     static func visibilityWarning(_ visible: Set<String>?) -> String? {
         guard let visible else { return nil }
         return visible.isEmpty
-            ? "No Messages conversation is visible to this agent. The user chooses them in Terminal with `pippin messages visible add <id>`, or `pippin remote agent limit <name> --chat <id>` for an agent with its own token."
-            : "Only the conversations the user made visible to this agent are included."
+            ? "The user has not let this agent read Messages conversations. To allow it, the user runs `\(MessagesVisibility.opensEveryChat())` in Terminal."
+            : "Only the conversations the user named for this agent are included. To include every one, the user runs `\(MessagesVisibility.opensEveryChat())` in Terminal."
     }
 
     /// Build the Contacts reverse index for sender/participant name resolution,
@@ -23,6 +23,12 @@ public struct MessagesCommand: AsyncParsableCommand {
     /// (resolution silently no-ops). See ContactsBridge.contactIndex.
     static func contactIndex(disabled: Bool) -> ContactIndex {
         disabled ? ContactIndex() : ContactsBridge.contactIndex()
+    }
+
+    /// The same for a call with no such flags. (`ContactResolutionOptions` made
+    /// without parsing a command line stops the process when it is read.)
+    static func contactIndex(config: PippinConfig?) -> ContactIndex {
+        contactIndex(disabled: !ContactResolutionOptions.shouldResolve(noContacts: false, contacts: false, config: config))
     }
 
     /// Build the contact index honoring the command's `--no-contacts` /
@@ -66,6 +72,7 @@ public struct MessagesCommand: AsyncParsableCommand {
                 limit: limit,
                 excluded: excluded,
                 visible: visible,
+                hideCodes: SignInCodes.hidden(config: config),
                 contactIndex: MessagesCommand.contactIndex(contactResolution, config: config)
             )
             MessagesAuditLog.record(
@@ -76,7 +83,8 @@ public struct MessagesCommand: AsyncParsableCommand {
             // Envelope v2: `data` is the bare conversations array (matching every
             // other module); the exclude-list signal moves to `warnings`.
             let warnings = [
-                excludedCount > 0 ? "\(excludedCount) conversation(s) filtered by exclude list" : nil,
+                // The count changes when a hidden chat gets a message, so only the owner sees it.
+                excludedCount > 0 && CallerIdentity.currentId() == nil ? "\(excludedCount) conversation(s) filtered by exclude list" : nil,
                 MessagesCommand.visibilityWarning(visible),
             ].compactMap { $0 }
             return AgentResult(convs, warnings: warnings.isEmpty ? nil : warnings)
@@ -119,6 +127,8 @@ public struct MessagesCommand: AsyncParsableCommand {
                 limit: limit,
                 excluded: excluded,
                 visible: visible,
+                countExcluded: CallerIdentity.currentId() == nil,
+                hideCodes: SignInCodes.hidden(config: config),
                 contactIndex: MessagesCommand.contactIndex(contactResolution, config: config)
             )
             let payload = MessagesSearchResult(
@@ -144,10 +154,10 @@ public struct MessagesCommand: AsyncParsableCommand {
     public struct Show: AgentCommand {
         public static let configuration = CommandConfiguration(
             commandName: "show",
-            abstract: "Show messages in a conversation by GUID."
+            abstract: "Show the messages in one conversation."
         )
 
-        @Argument(help: "Conversation GUID (from `pippin messages list`).")
+        @Argument(help: "Conversation id from `pippin messages list`, or the name of the person or group.")
         public var conversationId: String
 
         @Option(name: .long, help: "Maximum messages (default: 50).")
@@ -170,6 +180,7 @@ public struct MessagesCommand: AsyncParsableCommand {
                 limit: limit,
                 excluded: excluded,
                 visible: visible,
+                hideCodes: SignInCodes.hidden(config: config),
                 contactIndex: MessagesCommand.contactIndex(contactResolution, config: config)
             )
             let payload = MessagesShowResult(conversation: conv, messages: messages, truncated: truncated)
@@ -348,18 +359,24 @@ public struct MessagesCommand: AsyncParsableCommand {
         public init() {}
 
         public mutating func execute() async throws -> AgentResult {
-            let threads = try AIProviderFactory.loadConfigOrThrow()?.messages?.excludedThreads ?? []
-            return emitExclude(action: "list", threads: threads)
+            let config = try AIProviderFactory.loadConfigOrThrow()
+            let threads = config?.messages?.excludedThreads ?? []
+            // Names are for the owner. An agent is not told who a hidden chat is with.
+            let names: [MessagesNamedConversation]? = threads.isEmpty || CallerIdentity.currentId() != nil ? nil
+                : try? MessagesDatabase(dbPath: MessagesDatabase.defaultDBPath())
+                .namedChats(excluded: Set(threads), onlyExcluded: true, visible: nil, contactIndex: MessagesCommand.contactIndex(config: config))
+                .map { MessagesNamedConversation(id: $0.id, name: $0.name) }
+            return try emitExclude(action: "list", threads: threads, conversations: names?.isEmpty == false ? names : nil)
         }
     }
 
     public struct ExcludeAdd: AgentCommand {
         public static let configuration = CommandConfiguration(
             commandName: "add",
-            abstract: "Add a thread GUID to the exclude list."
+            abstract: "Hide a conversation from every read."
         )
 
-        @Argument(help: "Thread GUID.")
+        @Argument(help: "Name of the person or group, a phone number or email address, or an id from `pippin messages list`.")
         public var thread: String
 
         @OptionGroup public var output: OutputOptions
@@ -367,20 +384,19 @@ public struct MessagesCommand: AsyncParsableCommand {
         public init() {}
 
         public mutating func execute() async throws -> AgentResult {
-            let threads = try MessagesCommand.mutateExclude { current in
-                current.contains(thread) ? current : current + [thread]
-            }
-            return emitExclude(action: "add", threads: threads)
+            let chosen = try MessagesCommand.choose(thread, for: .hide)
+            let threads = try MessagesCommand.mutateExclude { chosen.added(to: $0) }
+            return try emitExclude(action: "add", threads: threads, conversations: chosen.conversations, notCovered: chosen.notCovered)
         }
     }
 
     public struct ExcludeRemove: AgentCommand {
         public static let configuration = CommandConfiguration(
             commandName: "remove",
-            abstract: "Remove a thread GUID from the exclude list."
+            abstract: "Take a conversation off the exclude list."
         )
 
-        @Argument(help: "Thread GUID.")
+        @Argument(help: "Whole name of the person or group, or an id from `pippin messages exclude list`.")
         public var thread: String
 
         @OptionGroup public var output: OutputOptions
@@ -388,10 +404,21 @@ public struct MessagesCommand: AsyncParsableCommand {
         public init() {}
 
         public mutating func execute() async throws -> AgentResult {
-            let threads = try MessagesCommand.mutateExclude { current in
-                current.filter { $0 != thread }
+            let chosen = try MessagesCommand.choose(thread, for: .unhide)
+            // An agent held to some chats has no say over the others, and is told only that it knows no such one.
+            if let visible = try MessagesVisibility.visible(config: AIProviderFactory.loadConfigOrThrow()),
+               !chosen.entries.contains(where: { MessagesVisibility.overlaps($0, visible) }) {
+                throw MessagesError.nameNotFound(thread, contactsOff: false)
             }
-            return emitExclude(action: "remove", threads: threads)
+            var changed = false
+            let threads = try MessagesCommand.mutateExclude { current in
+                let kept = chosen.removed(from: current, typed: thread)
+                changed = kept.count < current.count
+                return kept
+            }
+            return try emitExclude(
+                action: "remove", threads: threads, conversations: chosen.conversations, warnings: changed ? [] : ["Nothing changed: it was not on the exclude list."]
+            )
         }
     }
 
@@ -400,13 +427,16 @@ public struct MessagesCommand: AsyncParsableCommand {
     public struct Visible: AsyncParsableCommand {
         public static let configuration = CommandConfiguration(
             commandName: "visible",
-            abstract: "Choose which conversations agents on this Mac may read. None until you add one.",
+            abstract: "Hold agents to some conversations, or let them read every one again.",
             discussion: """
-            For Claude and other apps on this Mac, and for clients signed in remotely. An agent
-            with its own token has its own list: `pippin remote agent limit <name> --chat <id>`.
-            Your own commands in Terminal always see every conversation not on the exclude list.
+            Claude and other apps on this Mac read every conversation that is not on the exclude
+            list. To hide one, use `pippin messages exclude add "Sam Rivera"`. To allow only a few, name
+            them with `visible add`. A client signed in remotely reads none until you use `all --remote`
+            or `add`. An agent with its own token has its own list: `pippin remote agent limit <name>
+            --chat <id or all>`. Your own commands in Terminal always see every conversation not on
+            the exclude list.
             """,
-            subcommands: [VisibleList.self, VisibleAdd.self, VisibleRemove.self]
+            subcommands: [VisibleList.self, VisibleAll.self, VisibleAdd.self, VisibleRemove.self]
         )
 
         public init() {}
@@ -414,7 +444,7 @@ public struct MessagesCommand: AsyncParsableCommand {
 
     public struct VisibleList: AgentCommand {
         public static let configuration = CommandConfiguration(
-            commandName: "list", abstract: "Show the conversations agents on this Mac may read."
+            commandName: "list", abstract: "Show which conversations agents on this Mac may read."
         )
 
         @OptionGroup public var output: OutputOptions
@@ -422,16 +452,35 @@ public struct MessagesCommand: AsyncParsableCommand {
         public init() {}
 
         public mutating func execute() async throws -> AgentResult {
-            try emitExclude(action: "list", threads: AIProviderFactory.loadConfigOrThrow()?.messages?.visibleToAgents ?? [])
+            try MessagesCommand.visible(action: "list", AIProviderFactory.loadConfigOrThrow()?.messages?.visibleToAgents)
+        }
+    }
+
+    public struct VisibleAll: AgentCommand {
+        public static let configuration = CommandConfiguration(
+            commandName: "all", abstract: "Let agents read every conversation that is not on the exclude list."
+        )
+
+        @Flag(name: .long, help: "Also for clients that signed in to this Mac from elsewhere.")
+        public var remote = false
+
+        @OptionGroup public var output: OutputOptions
+
+        public init() {}
+
+        public mutating func execute() async throws -> AgentResult {
+            let remote = remote
+            let stored = try MessagesCommand.mutateVisible { _ in remote ? [MessagesVisibility.everyChat] : nil }
+            return MessagesCommand.visible(action: "all", stored)
         }
     }
 
     public struct VisibleAdd: AgentCommand {
         public static let configuration = CommandConfiguration(
-            commandName: "add", abstract: "Let agents on this Mac read a conversation."
+            commandName: "add", abstract: "Name a conversation agents may read. They then read only the ones you named."
         )
 
-        @Argument(help: "Conversation GUID from `pippin messages list`, or its phone number or email address.")
+        @Argument(help: "Name of the person or group, a phone number or email address, or an id from `pippin messages list`.")
         public var thread: String
 
         @OptionGroup public var output: OutputOptions
@@ -439,16 +488,24 @@ public struct MessagesCommand: AsyncParsableCommand {
         public init() {}
 
         public mutating func execute() async throws -> AgentResult {
-            try emitExclude(action: "add", threads: MessagesCommand.mutateVisible { $0.contains(thread) ? $0 : $0 + [thread] })
+            if MessagesVisibility.entries([thread]) == [MessagesVisibility.everyChat] {
+                return try MessagesCommand.visible(action: "add", MessagesCommand.mutateVisible { _ in nil })
+            }
+            let chosen = try MessagesCommand.choose(thread, for: .allow)
+            let named = try MessagesCommand.mutateVisible { current in
+                // Naming one ends "every conversation".
+                chosen.added(to: (current ?? []).filter { $0 != MessagesVisibility.everyChat })
+            }
+            return MessagesCommand.visible(action: "add", named, conversations: chosen.conversations, notCovered: chosen.notCovered)
         }
     }
 
     public struct VisibleRemove: AgentCommand {
         public static let configuration = CommandConfiguration(
-            commandName: "remove", abstract: "Stop agents on this Mac from reading a conversation."
+            commandName: "remove", abstract: "Take a conversation off the ones you named for agents."
         )
 
-        @Argument(help: "The entry as `pippin messages visible list` shows it.")
+        @Argument(help: "The entry as `pippin messages visible list` shows it, or the name of the person or group.")
         public var thread: String
 
         @OptionGroup public var output: OutputOptions
@@ -456,21 +513,51 @@ public struct MessagesCommand: AsyncParsableCommand {
         public init() {}
 
         public mutating func execute() async throws -> AgentResult {
-            try emitExclude(action: "remove", threads: MessagesCommand.mutateVisible { $0.filter { $0 != thread } })
+            var chosen: ChosenChats?
+            var changed = false
+            let named = try MessagesCommand.mutateVisible { current in
+                guard let current, !current.contains(MessagesVisibility.everyChat) else {
+                    throw ValidationError("Agents read every conversation, so there is no list to take one off. To hide this one, run `pippin messages exclude add \"\(thread)\"`.")
+                }
+                let found = try current.contains(thread) ? ChosenChats(entries: [thread]) : MessagesCommand.choose(thread, for: .disallow)
+                chosen = found
+                let kept = found.removed(from: current, typed: thread)
+                changed = kept.count < current.count
+                return kept
+            }
+            return MessagesCommand.visible(
+                action: "remove", named, conversations: chosen?.conversations, warnings: changed ? [] : ["Nothing changed: it was not one of those you named."]
+            )
         }
     }
 
     // MARK: - Helpers
 
     /// Only the owner decides what agents see, so an agent's own call is refused.
-    static func mutateVisible(_ mutate: ([String]) -> [String]) throws -> [String] {
+    static func mutateVisible(_ mutate: ([String]?) throws -> [String]?) throws -> [String]? {
         guard CallerIdentity.currentId() == nil else { throw AgentScopeError.chat(anyVisible: false) }
         return try AIProviderFactory.updateConfig { config in
             var messages = config.messages ?? PippinConfig.MessagesConfig()
-            messages.visibleToAgents = mutate(messages.visibleToAgents ?? [])
+            let named = try mutate(messages.visibleToAgents)
+            messages.visibleToAgents = named
             config.messages = messages
-            return messages.visibleToAgents ?? []
+            return named
         }
+    }
+
+    /// The answer of every `visible` command.
+    static func visible(
+        action: String, _ stored: [String]?, conversations: [MessagesNamedConversation]? = nil, notCovered: [MessagesNamedConversation]? = nil,
+        warnings: [String] = []
+    ) -> AgentResult {
+        var warnings = warnings
+        if stored?.contains(MessagesVisibility.everyChat) == true {
+            warnings.append("Clients that signed in to this Mac from elsewhere can read every conversation too. `pippin messages visible all` without --remote ends that.")
+        }
+        return AgentResult(
+            MessagesVisibleResult(action: action, visibleToAgents: stored, conversations: conversations, notCovered: notCovered),
+            warnings: warnings.isEmpty ? nil : warnings
+        )
     }
 
     static func mutateExclude(_ mutate: ([String]) -> [String]) throws -> [String] {
@@ -483,7 +570,12 @@ public struct MessagesCommand: AsyncParsableCommand {
     }
 }
 
-private func emitExclude(action: String, threads: [String]) -> AgentResult {
-    let payload = MessagesExcludeResult(action: action, threads: threads)
-    return .emit(payload, timedOutHint: "")
+private func emitExclude(
+    action: String, threads: [String], conversations: [MessagesNamedConversation]? = nil, notCovered: [MessagesNamedConversation]? = nil,
+    warnings: [String] = []
+) throws -> AgentResult {
+    // An agent held to some chats is not told of others the owner hid.
+    let visible = try MessagesVisibility.visible(config: AIProviderFactory.loadConfigOrThrow())
+    let threads = visible.map { visible in threads.filter { MessagesVisibility.overlaps($0, visible) } } ?? threads
+    return .emit(MessagesExcludeResult(action: action, threads: threads, conversations: conversations, notCovered: notCovered), timedOutHint: "", extraWarnings: warnings)
 }

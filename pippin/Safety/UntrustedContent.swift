@@ -70,6 +70,8 @@ enum UntrustedContent {
         "messages_list": under("data[]", conversation),
         "messages_search": under("data.matches[]", message),
         "messages_show": under("data.conversation", conversation) + under("data.messages[]", message),
+        // Anyone in a group can name it.
+        "messages_exclude_add": ["data.conversations[].name", "data.not_covered[].name"], "messages_exclude_remove": ["data.conversations[].name"],
         "memos_list": under("data[]", memo), "memos_info": under("data", memo),
         "memos_transcribe": under("data[]", memo), "memos_summarize": ["data"],
         "actions_extract": ["data"],
@@ -96,12 +98,11 @@ enum UntrustedContent {
         "notes_create": "An action result echoing the caller's arguments.",
         "messages_send": "A draft receipt of what the caller itself passed.",
         "messages_exclude_list": "The user's own exclude list.",
-        "messages_exclude_add": "The user's own exclude list.",
-        "messages_exclude_remove": "The user's own exclude list.",
         "memos_export": "File paths pippin wrote.",
         "memos_capture_to_reminders": "Ids of what was created.",
         "status": "Counts, versions and the user's account names.",
         "doctor": "pippin's own check results.",
+        "setup": "pippin's own words about its permissions.",
         "job_run": "A job record with no output in it.",
         "job_list": "Job records with no output in them.",
         "job_wait": "A job record with no output in it.",
@@ -133,8 +134,14 @@ enum UntrustedContent {
 
     /// A refusal that shows a preview of its target shows the target's text.
     static func markError(_ envelope: String, _ error: Error) -> String {
-        guard (error as? SafetyError)?.details?["preview"] != nil, envelope.hasSuffix("}") else { return envelope }
+        guard (error as? SafetyError)?.details?["preview"] != nil, envelope.hasSuffix("}") else { return markError(envelope) }
         return OutsideText.visible(envelope).text.dropLast() + label(["error.details.preview"]) + "}"
+    }
+
+    /// The refusal that asks which conversation was meant lists group names.
+    static func markError(_ envelope: String) -> String {
+        guard envelope.contains(#""code":"ambiguous_conversation""#), envelope.hasSuffix("}") else { return envelope }
+        return OutsideText.visible(envelope).text.dropLast() + label(["error.message"]) + "}"
     }
 
     private static func label(_ paths: [String]) -> String {

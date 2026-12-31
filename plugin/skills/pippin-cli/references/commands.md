@@ -129,7 +129,7 @@ pippin messages send --to "+15551234567" --body "Running late"   # a draft: logg
 pippin messages exclude list                          # conversations hidden from every read
 ```
 
-An agent sees only the conversations the user named. If a list is empty, its warning gives the command for the user to run. If `scan_truncated` is `true`, older messages were not searched: add `--since-hours` or say so.
+An agent on this Mac reads every conversation the user did not hide. If the user allowed only some or none, a warning says so and gives the command that changes it. Sign-in codes come as `[code hidden]`. If `scan_truncated` is `true`, older messages were not searched: add `--since-hours` or say so.
 
 ## memos
 

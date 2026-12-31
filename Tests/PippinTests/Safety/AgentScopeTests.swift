@@ -188,16 +188,59 @@ final class AgentScopeTests: XCTestCase {
 
     // MARK: Messages
 
-    func testNoChatIsVisibleToAnAgentUntilOneIsNamed() {
+    func testAppsOnThisMacReadEveryChatAndRemoteCallersNoneUntilTheOwnerSaysSo() {
         let config = try? JSONDecoder().decode(PippinConfig.self, from: Data(#"{"messages":{"visibleToAgents":["+15551234567"]}}"#.utf8))
         XCTAssertNil(MessagesVisibility.visible(config: nil, environment: [:]))
-        XCTAssertEqual(MessagesVisibility.visible(config: nil, environment: CallerIdentity.local.childEnvironment), [])
+        XCTAssertNil(MessagesVisibility.visible(config: nil, environment: CallerIdentity.local.childEnvironment))
+        XCTAssertNil(MessagesVisibility.visible(config: nil, environment: ["PIPPIN_MCP": "1"]))
+        XCTAssertEqual(MessagesVisibility.visible(config: nil, environment: CallerIdentity.oauth(grantId: "g", clientName: "c").childEnvironment), [])
         XCTAssertEqual(MessagesVisibility.visible(config: config, environment: CallerIdentity.local.childEnvironment), ["+15551234567"])
         // The list for apps on this Mac says nothing about an agent with its own token.
         XCTAssertEqual(MessagesVisibility.visible(config: config, environment: CallerIdentity.agent("agent-a").childEnvironment), [])
         XCTAssertEqual(
             MessagesVisibility.visible(config: config, environment: CallerIdentity.agent("agent-a", scope: AgentScope(chats: ["a"])).childEnvironment), ["a"]
         )
+        // Limits that cannot be read are no limits to trust.
+        XCTAssertEqual(MessagesVisibility.visible(config: nil, environment: [CallerIdentity.environmentKey: "agent:agent-a"]), [])
+    }
+
+    func testNamingMessagesTurnsThemOnForANewAgent() throws {
+        func scope(_ arguments: String...) throws -> AgentScope? {
+            let command = try RemoteCommand.Agent.Add.parse(["agent-a", "--print-token"] + arguments)
+            return RemoteCommand.Agent.Add.scope(apps: RemoteCommand.Agent.Add.list(command.apps), limits: command.limits)
+        }
+        XCTAssertEqual(try scope("--apps", "mail,messages")?.chats, [MessagesVisibility.everyChat])
+        XCTAssertEqual(try scope("--apps", "messages", "--chat", "+15550100")?.chats, ["+15550100"])
+        XCTAssertEqual(try scope("--chat", "ALL")?.chats, [MessagesVisibility.everyChat])
+        // Every app without naming this one, or other apps: no conversation.
+        XCTAssertNil(try scope())
+        XCTAssertNil(try scope("--apps", "mail"))
+        XCTAssertNil(try scope("--mail", "Work")?.chats)
+    }
+
+    func testAGrantFromAnOlderVersionGainsNoChat() throws {
+        let path = NSTemporaryDirectory() + "agent-scope-\(UUID().uuidString)/agents.json"
+        defer { try? FileManager.default.removeItem(atPath: (path as NSString).deletingLastPathComponent) }
+        try FileManager.default.createDirectory(atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        // As 3.1 wrote it for `remote agent add agent-a --apps messages`.
+        try #"[{"apps":["messages"],"createdAt":"2026-12-30T00:00:00Z","expiresAt":"2099-01-01T00:00:00Z","name":"agent-a","tokenHash":"\#(RemoteGrantStore.hash("t"))","writeTools":[]}]"#
+            .write(toFile: path, atomically: true, encoding: .utf8)
+        let store = AgentTokenStore(path: path)
+        let before = try store.authorize(token: "t").get()
+        XCTAssertEqual(MessagesVisibility.visible(config: nil, environment: CallerIdentity.agent("agent-a", scope: before.scope).childEnvironment), [])
+        let command = try RemoteCommand.Agent.Limit.parse(["agent-a", "--chat", "all"])
+        try store.limit(name: "agent-a") { $0.scope = command.limits.applied(to: $0.scope ?? AgentScope()) }
+        let after = try store.authorize(token: "t").get()
+        XCTAssertNil(MessagesVisibility.visible(config: nil, environment: CallerIdentity.agent("agent-a", scope: after.scope).childEnvironment))
+    }
+
+    func testRemoteCallersNeverUseTheServersOwnMessagesReads() throws {
+        let messages = try XCTUnwrap(MCPToolRegistry.tool(named: "messages_list"))
+        let calendar = try XCTUnwrap(MCPToolRegistry.tool(named: "calendar_today"))
+        XCTAssertFalse(MCPDispatcher.needsChild(messages, for: .local))
+        XCTAssertTrue(MCPDispatcher.needsChild(messages, for: .oauth(grantId: "g", clientName: "c")))
+        XCTAssertTrue(MCPDispatcher.needsChild(messages, for: .agent("agent-a")))
+        XCTAssertFalse(MCPDispatcher.needsChild(calendar, for: .oauth(grantId: "g", clientName: "c")))
     }
 
     func testReadsKeepToTheVisibleChats() throws {
@@ -221,7 +264,7 @@ final class AgentScopeTests: XCTestCase {
 
     func testAnAgentCannotChangeWhatIsVisible() {
         setenv(CallerIdentity.environmentKey, "local", 1)
-        XCTAssertThrowsError(try MessagesCommand.mutateVisible { $0 + ["x"] })
+        XCTAssertThrowsError(try MessagesCommand.mutateVisible { ($0 ?? []) + ["x"] })
         XCTAssertThrowsError(try MCPCommandPolicy.check(["messages", "visible", "add", "x"]))
         XCTAssertThrowsError(try MCPCommandPolicy.check(["remote", "agent", "limit", "agent-a", "--clear", "mail"]))
     }

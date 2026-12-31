@@ -16,7 +16,7 @@
       "type" : "string"
     },
     "thread" : {
-      "description" : "Thread GUID from messages_exclude_list.",
+      "description" : "The person's or group's whole name, or an id from messages_exclude_list.",
       "type" : "string"
     }
   },

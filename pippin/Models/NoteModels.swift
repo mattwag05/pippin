@@ -82,13 +82,13 @@ extension NotesBridgeError: RemediableError {
         case .timeout: return .retry(after: 5)
         case .decodingFailed: return .none
         case .accessDenied:
-            return .human("Run `pippin permissions` in a terminal and approve Automation control of Notes.")
+            return SetupApp.notes.nextStep(human: "Run `pippin setup notes` on this Mac and click Allow.")
         }
     }
 
     public var remediation: Remediation? {
         switch self {
-        case .accessDenied: return .automationAccess(app: "Notes", trigger: "pippin notes folders")
+        case .accessDenied: return .automationAccess(app: "Notes", trigger: "pippin setup notes")
         default: return nil
         }
     }

@@ -100,7 +100,7 @@ extension VoiceMemosError: RemediableError {
         case .memoEvicted: return .human("In the Voice Memos app, recover this recording from Recently Deleted, then retry.")
         case .memoInTrash: return .human("Recover the recording from Recently Deleted in the Voice Memos app if it should be kept.")
         case .accessDenied:
-            return .human(FullDiskAccessGuide.humanAction(integration: "Voice Memos"))
+            return SetupApp.memos.nextStep(human: FullDiskAccessGuide.humanAction(integration: "Voice Memos"))
         }
     }
 }

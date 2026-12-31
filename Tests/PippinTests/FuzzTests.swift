@@ -88,7 +88,7 @@ final class FuzzTests: XCTestCase {
     /// at once and both ways through the gate are fuzzed.
     private let gate: SafetyGate = {
         let turn = Turn()
-        return SafetyGate(approve: { _ in turn.next() ? .approved : .denied })
+        return SafetyGate(whoIsHidden: { _ in "Sam Rivera" }, approve: { _ in turn.next() ? .approved : .denied })
     }()
 
     private final class Turn: @unchecked Sendable {

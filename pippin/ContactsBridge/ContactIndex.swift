@@ -15,15 +15,26 @@ import Foundation
 public struct ContactIndex: Sendable {
     private(set) var byPhone: [String: String] = [:]
     private(set) var byEmail: [String: String] = [:]
+    /// Names more than one contact has, as `ChatName.folded` writes them.
+    private(set) var shared: Set<String> = []
+    private var seen: Set<String> = []
 
     public init() {}
 
     /// Rebuild from cached final maps (already post-first-write-wins, with
     /// normalized keys) — direct population, no re-normalization. Used by
     /// `ContactIndexCache` on a history-token hit.
-    init(byPhone: [String: String], byEmail: [String: String]) {
+    /// `resuming` a scan needs the names it saw, to notice a second one.
+    init(byPhone: [String: String], byEmail: [String: String], shared: Set<String> = [], resuming: Bool = false) {
         self.byPhone = byPhone
         self.byEmail = byEmail
+        self.shared = shared
+        if resuming { seen = Set((Array(byPhone.values) + Array(byEmail.values)).map(ChatName.folded)) }
+    }
+
+    /// Whether two contacts have this name, so that it says nothing of which one.
+    func isShared(_ name: String) -> Bool {
+        shared.contains(ChatName.folded(name))
     }
 
     /// `true` when nothing was indexed — callers can skip resolution entirely.
@@ -36,6 +47,7 @@ public struct ContactIndex: Sendable {
     public mutating func add(name: String, phones: [String], emails: [String]) {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return }
+        if !phones.isEmpty || !emails.isEmpty, !seen.insert(ChatName.folded(name)).inserted { shared.insert(ChatName.folded(name)) }
         for email in emails {
             let key = Self.normalizeEmail(email)
             if !key.isEmpty, byEmail[key] == nil { byEmail[key] = name }
@@ -103,7 +115,8 @@ public extension ContactsBridge {
         softTimeoutMs: Int = SoftTimeout.defaultMs,
         cache: ContactIndexCache? = ContactIndexCache.shared
     ) -> ContactIndex {
-        guard authorizationStatus() == .authorized else { return ContactIndex() }
+        // Switched off for the app that started this server: its names stay out of Mail and Messages too.
+        guard authorizationStatus() == .authorized, AgentScope.reaches(app: "contacts") else { return ContactIndex() }
         let store = CNContactStore()
         let token = store.currentHistoryToken
         if let token, let cached = cache?.load(matching: token) {

@@ -19,6 +19,8 @@ final class NextStepTests: XCTestCase {
         MessagesError.databaseNotFound("p"), MessagesError.accessDenied("p"),
         MessagesError.conversationNotFound("c"), MessagesError.databaseError("e"),
         MessagesError.conversationExcluded("c"), MessagesError.ambiguousConversation("c", ["a", "b"]),
+        MessagesError.ambiguousName("c", ["a", "b"]), MessagesError.nameNotFound("c", contactsOff: true), MessagesError.nameNotFound("c", contactsOff: false),
+        MessagesError.partOfName("c", "cat"), MessagesError.numberNotFound("555 0100"),
         // ConfigError
         ConfigError.invalid(path: "p", detail: "e"),
         // MessagesSendError
@@ -138,7 +140,7 @@ final class NextStepTests: XCTestCase {
     private struct NextCallRoot: ParsableCommand {
         static let configuration = CommandConfiguration(subcommands: [
             MailCommand.self, CalendarCommand.self, RemindersCommand.self, NotesCommand.self,
-            ContactsCommand.self, MessagesCommand.self, MemosCommand.self, JobCommand.self, DoctorCommand.self,
+            ContactsCommand.self, MessagesCommand.self, MemosCommand.self, JobCommand.self, DoctorCommand.self, SetupCommand.self,
         ])
     }
 

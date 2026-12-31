@@ -348,11 +348,26 @@ func mailFastPathFDASkip(
     )
 }
 
+/// Which conversations agents on this Mac may read, in words.
+func messagesReach(config load: () throws -> PippinConfig? = { try AIProviderFactory.loadConfigOrThrow() }) -> String {
+    guard let config = try? load()?.messages ?? PippinConfig.MessagesConfig() else {
+        return "agents read no conversation until the config file is fixed"
+    }
+    let hidden = config.excludedThreads?.count ?? 0
+    let but = hidden == 0 ? "" : hidden == 1 ? " except 1 you hid" : " except \(hidden) you hid"
+    let reach = MessagesVisibleResult(action: "list", visibleToAgents: config.visibleToAgents)
+    return switch reach.agentsRead {
+    case "all": "agents on this Mac read every conversation" + but
+    case "named": "agents on this Mac read only the \(reach.threads.count) you named" + but
+    default: "agents on this Mac read no conversation"
+    }
+}
+
 func checkMessagesAccess() -> DiagnosticCheck {
     let dbPath = MessagesDatabase.defaultDBPath()
     do {
         _ = try MessagesDatabase(dbPath: dbPath)
-        return DiagnosticCheck(name: "Messages access", status: .ok, detail: "database readable")
+        return DiagnosticCheck(name: "Messages access", status: .ok, detail: "database readable; " + messagesReach())
     } catch let error as MessagesError {
         switch error {
         case .databaseNotFound:

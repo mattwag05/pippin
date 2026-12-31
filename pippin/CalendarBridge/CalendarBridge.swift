@@ -61,7 +61,7 @@ extension CalendarBridgeError: RemediableError {
     public var nextStep: NextStep {
         switch self {
         case .accessDenied:
-            return .human(PrivacyAccess.calendar.step())
+            return SetupApp.calendar.nextStep(human: PrivacyAccess.calendar.step())
         case .eventNotFound, .ambiguousId, .idPrefixTooShort:
             return .call(tool: "calendar_events", argv: ["calendar", "events"])
         case .occurrenceRequired, .occurrenceNotFound:

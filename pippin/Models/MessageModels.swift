@@ -239,13 +239,67 @@ public struct MessagesShowResult: Codable, Sendable {
     }
 }
 
+/// A conversation and the name a person knows it by.
+public struct MessagesNamedConversation: Codable, Sendable, Equatable {
+    public let id: String
+    public let name: String
+}
+
 public struct MessagesExcludeResult: Codable, Sendable {
     public let action: String
     public let threads: [String]
+    /// Names, where known: of the conversations a call changed when it was given
+    /// a name, or, for the owner's own `list`, of every hidden one.
+    public let conversations: [MessagesNamedConversation]?
+    /// Groups the named person is in, which a person's name does not cover.
+    public let notCovered: [MessagesNamedConversation]?
 
-    public init(action: String, threads: [String]) {
+    public init(
+        action: String, threads: [String], conversations: [MessagesNamedConversation]? = nil, notCovered: [MessagesNamedConversation]? = nil
+    ) {
         self.action = action
         self.threads = threads
+        self.conversations = conversations
+        self.notCovered = notCovered
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case action, threads, conversations
+        case notCovered = "not_covered"
+    }
+}
+
+/// What `pippin messages visible` answers: which conversations agents on this
+/// Mac may read, before the exclude list.
+public struct MessagesVisibleResult: Codable, Sendable, Equatable {
+    public let action: String
+    /// `all`, `named` or `none`.
+    public let agentsRead: String
+    /// The conversations the owner named; empty unless `agentsRead` is `named`.
+    public let threads: [String]
+    /// The conversations a call changed, when it was given a name.
+    public let conversations: [MessagesNamedConversation]?
+    /// Groups the named person is in, which a person's name does not cover.
+    public let notCovered: [MessagesNamedConversation]?
+
+    init(
+        action: String, visibleToAgents: [String]?, conversations: [MessagesNamedConversation]? = nil, notCovered: [MessagesNamedConversation]? = nil
+    ) {
+        self.action = action
+        self.conversations = conversations
+        self.notCovered = notCovered
+        let named = visibleToAgents ?? [MessagesVisibility.everyChat]
+        let all = named.contains(MessagesVisibility.everyChat)
+        agentsRead = all ? "all" : named.isEmpty ? "none" : "named"
+        threads = all ? [] : named
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case action
+        case agentsRead = "agents_read"
+        case threads
+        case conversations
+        case notCovered = "not_covered"
     }
 }
 

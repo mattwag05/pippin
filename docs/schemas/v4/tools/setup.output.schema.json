@@ -1,0 +1,42 @@
+{
+  "$schema" : "https://json-schema.org/draft/2020-12/schema",
+  "properties" : {
+    "apps" : {
+      "items" : {
+        "properties" : {
+          "app" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "state" : {
+            "type" : "string"
+          },
+          "steps" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [
+          "app",
+          "name",
+          "state"
+        ],
+        "type" : "object"
+      },
+      "type" : "array"
+    },
+    "tell_user" : {
+      "type" : "string"
+    }
+  },
+  "required" : [
+    "apps",
+    "tell_user"
+  ],
+  "title" : "setup: data",
+  "type" : "object"
+}

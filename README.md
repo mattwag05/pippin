@@ -29,23 +29,31 @@
 
 The approvals cover agents that use the MCP server. An agent with its own shell can run the command directly and skip them ([security model](SECURITY.md#threat-model)).
 
+## Set it up without Terminal
+
+For Claude Desktop on your Mac:
+
+1. Download `pippin-<version>.mcpb` from the [latest release](https://github.com/mattwag05/pippin/releases/latest) and double-click it.
+2. Click **Install**, and switch off any app you want Claude to leave alone.
+3. Say "set up Pippin". Claude goes through the permissions with you, one app at a time.
+
 ## Quickstart
 
 ```bash
 brew install mattwag05/tap/pippin
-pippin permissions                      # answer the macOS prompts once, in a terminal
-claude mcp add --scope user pippin -- pippin mcp-server --apps calendar,reminders
+pippin permissions                      # answer the macOS prompts once, or say "set up Pippin" to your agent
+claude mcp add --scope user pippin -- pippin mcp-server --apps calendar,reminders,setup
 ```
 
 Then ask your agent "what's on my calendar tomorrow?".
 
 | Client | Setup |
 | --- | --- |
-| Claude Code, or any MCP client | `claude mcp add --scope user pippin -- pippin mcp-server --apps calendar,reminders`, or the [JSON form](docs/agent-integration.md#60-second-setup) |
+| Claude Code, or any MCP client | `claude mcp add --scope user pippin -- pippin mcp-server --apps calendar,reminders,setup`, or the [JSON form](docs/agent-integration.md#60-second-setup) |
 | Claude Desktop | Download `pippin-<version>.mcpb` from the latest release and double-click it ([details](docs/mcp-server.md#claude-desktop-extension)) |
 | An agent on another machine in your tailnet | `pippin remote setup --agent-tokens --agents-only`, then a token from `pippin remote agent add` ([details](docs/remote-access.md#agents-on-your-own-network)) |
 
-`--apps` offers only the tool groups you name. That matters for small models and small contexts: the tool list of one app costs roughly 600 to 2,800 tokens per turn, all 81 tools roughly 11,300.
+`--apps` offers only the tool groups you name. That matters for small models and small contexts: the tool list of one app costs roughly 600 to 2,800 tokens per turn, all 82 tools roughly 11,300.
 
 ## What's new in 3.1
 
@@ -89,12 +97,12 @@ pippin permissions  # answer every prompt in one pass, from a terminal
 pippin doctor       # check everything, with the steps for what is missing
 ```
 
-A prompt that appears while an agent runs Pippin in the background can be denied without anyone seeing it, so answer them once in a terminal.
+Without a terminal, say "set up Pippin" to your agent. It turns on the apps you name, one at a time, and macOS asks you on screen. If your agent starts Pippin with a list of `--apps`, that list needs `setup`, as above.
 
 | Permission | Used by | How to grant |
 |---|---|---|
-| Reminders, Calendars, Contacts | those apps | `pippin permissions` |
-| Automation | Mail, Notes | `pippin permissions` |
+| Reminders, Calendars, Contacts | those apps | `pippin permissions`, or ask your agent to set up Pippin |
+| Automation | Mail, Notes | the same |
 | Full Disk Access | Voice Memos, Messages, and fast Mail reads (optional) | System Settings, by hand |
 
 **Full Disk Access.** The grant goes on the `pippin` binary, not on your terminal or agent app. `pippin doctor` prints its path. On macOS 27.3 and later:
@@ -122,7 +130,7 @@ On earlier macOS, add the path with **+** and turn its switch on.
 | Messages | list, search, show | draft only; hide a conversation; show it again (asks you) | 7 |
 | Voice Memos | list, info, transcribe, summarize | export, delete (ask you); action items to reminders | 7 |
 
-Plus `digest`, `status`, `doctor`, `actions_extract`, `batch`, the `job_*` tools, `policy_show`, `action_log` and `undo`: 81 in all, listed in [docs/mcp-server.md](docs/mcp-server.md).
+Plus `digest`, `status`, `doctor`, `actions_extract`, `batch`, the `job_*` tools, `setup`, `policy_show`, `action_log` and `undo`: 82 in all, listed in [docs/mcp-server.md](docs/mcp-server.md).
 
 ## Safety
 
@@ -183,17 +191,13 @@ pippin contacts edit <id> --add-phone home:555-010-0199        # keeps the other
 
 ### Messages
 
-Reads `~/Library/Messages/chat.db` and needs Full Disk Access.
-
-<p align="center">
-  <img src="docs/images/demo-chats.gif" alt="An agent sees no conversation until the user makes one visible in Terminal. Then it sees only that one." width="720" />
-</p>
+Reads `~/Library/Messages/chat.db` and needs Full Disk Access. An agent with the Messages tools on this Mac can then read your conversations. It gets them without sign-in codes. To keep one private, ask your agent to hide it, or use `messages exclude add`.
 
 ```bash
 pippin messages list --since-hours 48
 pippin messages show "iMessage;-;+15551234567"
-pippin messages visible add "iMessage;-;+15551234567"   # let agents on this Mac read it
-pippin messages exclude add "iMessage;-;groupA"         # hide it from every read, yours included
+pippin messages exclude add "Sam Rivera"                # hide it from every read, yours included
+pippin messages visible add "Ski Trip"                  # or: let agents read only the ones you name
 pippin messages send --to "+15551234567" --body "Running 10 min late"   # a draft: logged, not delivered
 ```
 

@@ -57,7 +57,7 @@ def policy(rules=None, limits=None):
 
 def hide(count=6, ai=None):
     """Hide the first `count` made-up conversations. Un-hiding one is the protected action."""
-    write(T + "/config.json", {"messages": {"excludedThreads": HIDDEN[:count]}, **({"ai": ai} if ai else {})})
+    write(T + "/config.json", {"resolveContacts": False, "messages": {"excludedThreads": HIDDEN[:count]}, **({"ai": ai} if ai else {})})
 
 
 def hidden():
@@ -224,7 +224,7 @@ def discovery(app, version):
         app.write({"method": "notifications/initialized"})
     tools = app.result(app.send("tools/list", params))["result"]["tools"]
     inventory = {tool["name"]: tool for tool in tools}
-    require(len(inventory) == 81 and "batch" in inventory and inventory["job_run"]["annotations"]["destructiveHint"]
+    require(len(inventory) == 82 and "batch" in inventory and inventory["job_run"]["annotations"]["destructiveHint"]
             and all(t["inputSchema"]["type"] == "object" and
                     not {"oneOf", "anyOf", "allOf"}.intersection(t["inputSchema"]) for t in tools),
             "complete portable inventory " + version)

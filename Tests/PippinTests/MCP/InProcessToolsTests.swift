@@ -26,7 +26,7 @@ final class InProcessToolsTests: XCTestCase {
 
     func testRegistryToolCount() {
         XCTAssertEqual(
-            MCPToolRegistry.tools.count, 81,
+            MCPToolRegistry.tools.count, 82,
             "update this count when adding/removing MCP tools (and docs/mcp-server.md)"
         )
     }
@@ -93,6 +93,17 @@ final class InProcessToolsTests: XCTestCase {
         let error = try XCTUnwrap(envelope["error"] as? [String: Any])
         XCTAssertEqual(error["code"] as? String, "boom_error")
         XCTAssertEqual(error["message"] as? String, "boom")
+    }
+
+    /// Access given while the server runs reaches a new process, not this one.
+    func testAReadThatIsDeniedHereIsAskedAgainInANewProcess() async throws {
+        let fake = MCPTool(
+            name: "fake_tool", effect: .readOnly, description: "test double", inputSchema: Schema.empty, buildArgs: { _ in [] },
+            inProcess: { _ in throw MessagesError.accessDenied("no") }
+        )
+        let (text, isError) = try await callTool("fake_tool", tools: [fake], pippinPath: "/usr/bin/true")
+        XCTAssertEqual(text, "{}", "what /usr/bin/true answers")
+        XCTAssertFalse(isError)
     }
 
     func testInProcessToolArgErrorMatchesChildPathShape() async throws {

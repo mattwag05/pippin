@@ -23,7 +23,7 @@ public final class ContactIndexCache: Sendable {
     }
 
     /// Bump to discard caches written by an incompatible older layout.
-    private static let schemaVersion = 2
+    private static let schemaVersion = 3
 
     private let dbQueue: DatabaseQueue
 
@@ -57,7 +57,7 @@ public final class ContactIndexCache: Sendable {
     /// (address book unchanged since the cached enumeration), or `nil` on any
     /// miss, mismatch, version skew, or error — never throws, never crashes.
     public func load(matching token: Data) -> ContactIndex? {
-        let maps = try? dbQueue.read { db -> (byPhone: [String: String], byEmail: [String: String])? in
+        let maps = try? dbQueue.read { db -> (byPhone: [String: String], byEmail: [String: String], shared: Set<String>)? in
             guard let version = try Int.fetchOne(db, sql: "SELECT value FROM meta WHERE key = 'schema_version'"),
                   version == Self.schemaVersion,
                   let stored = try Data.fetchOne(db, sql: "SELECT value FROM meta WHERE key = 'history_token'"),
@@ -67,6 +67,7 @@ public final class ContactIndexCache: Sendable {
             else { return nil }
             var byPhone: [String: String] = [:]
             var byEmail: [String: String] = [:]
+            var shared: Set<String> = []
             for row in try Row.fetchAll(db, sql: "SELECT kind, key, name FROM mappings") {
                 let kind: String = row["kind"]
                 let key: String = row["key"]
@@ -74,20 +75,21 @@ public final class ContactIndexCache: Sendable {
                 switch kind {
                 case "phone": byPhone[key] = name
                 case "email": byEmail[key] = name
+                case "shared": shared.insert(key)
                 default: break
                 }
             }
-            return (byPhone, byEmail)
+            return (byPhone, byEmail, shared)
         }
         guard let maps = maps ?? nil else { return nil } // flatten try?'s outer optional
-        return ContactIndex(byPhone: maps.byPhone, byEmail: maps.byEmail)
+        return ContactIndex(byPhone: maps.byPhone, byEmail: maps.byEmail, shared: maps.shared)
     }
 
     /// The partial index and how many contacts it covers, if a scan under this
     /// same `token` was cut off. A different token means the address book
     /// changed mid-scan, so the partial work is not returned and gets replaced.
     public func loadPartial(matching token: Data) -> (index: ContactIndex, offset: Int)? {
-        let found = try? dbQueue.read { db -> (byPhone: [String: String], byEmail: [String: String], offset: Int)? in
+        let found = try? dbQueue.read { db -> (byPhone: [String: String], byEmail: [String: String], shared: Set<String>, offset: Int)? in
             guard let version = try Int.fetchOne(db, sql: "SELECT value FROM meta WHERE key = 'schema_version'"),
                   version == Self.schemaVersion,
                   let stored = try Data.fetchOne(db, sql: "SELECT value FROM meta WHERE key = 'history_token'"),
@@ -96,15 +98,20 @@ public final class ContactIndexCache: Sendable {
             else { return nil }
             var byPhone: [String: String] = [:]
             var byEmail: [String: String] = [:]
+            var shared: Set<String> = []
             for row in try Row.fetchAll(db, sql: "SELECT kind, key, name FROM mappings") {
                 let key: String = row["key"]
                 let name: String = row["name"]
-                if (row["kind"] as String) == "phone" { byPhone[key] = name } else { byEmail[key] = name }
+                switch row["kind"] as String {
+                case "phone": byPhone[key] = name
+                case "shared": shared.insert(key)
+                default: byEmail[key] = name
+                }
             }
-            return (byPhone, byEmail, offset)
+            return (byPhone, byEmail, shared, offset)
         }
         guard let found = found ?? nil else { return nil }
-        return (ContactIndex(byPhone: found.byPhone, byEmail: found.byEmail), found.offset)
+        return (ContactIndex(byPhone: found.byPhone, byEmail: found.byEmail, shared: found.shared, resuming: true), found.offset)
     }
 
     /// Replace the cache with `index`'s final maps under `token`. A non-nil
@@ -124,6 +131,9 @@ public final class ContactIndexCache: Sendable {
                     sql: "INSERT INTO mappings (kind, key, name) VALUES ('email', ?, ?)",
                     arguments: [key, name]
                 )
+            }
+            for name in index.shared {
+                try db.execute(sql: "INSERT INTO mappings (kind, key, name) VALUES ('shared', ?, ?)", arguments: [name, name])
             }
             try db.execute(
                 sql: "INSERT OR REPLACE INTO meta (key, value) VALUES ('schema_version', ?), ('history_token', ?)",

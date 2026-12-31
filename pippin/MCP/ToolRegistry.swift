@@ -691,7 +691,7 @@ enum MCPToolRegistry {
             .arg("limit", "--limit", "Maximum messages (default: 50).", as: .integer),
         ]),
         MCPToolSpec("messages_show", .readOnly, "Read one conversation.", inProcess: MCPInProcessTools.execute, properties: [
-            .arg("conversationId", .positional, "Conversation GUID from messages_list."),
+            .arg("conversationId", .positional, "Conversation id from messages_list, or the person's or group's name."),
             .arg("limit", "--limit", as: .integer),
         ]),
         MCPToolSpec("messages_send", .mutating(verifyWith: "messages_list"), "Draft a text message. It is never sent.", trail: ["--draft"], properties: [
@@ -700,10 +700,10 @@ enum MCPToolRegistry {
         ]),
         MCPToolSpec("messages_exclude_list", .readOnly, "List the conversations hidden from agents."),
         MCPToolSpec("messages_exclude_add", .mutating(verifyWith: "messages_exclude_list"), "Hide a conversation from agents.", properties: [
-            .arg("thread", .positional, "Thread GUID from messages_list / messages_show."),
+            .arg("thread", .positional, "The person's or group's name, or an id from messages_list."),
         ]),
         MCPToolSpec("messages_exclude_remove", .mutating(verifyWith: "messages_exclude_list"), "Let agents see a hidden conversation again. \(asksOwner)", properties: [
-            .arg("thread", .positional, "Thread GUID from messages_exclude_list."),
+            .arg("thread", .positional, "The person's or group's whole name, or an id from messages_exclude_list."),
         ]),
 
         // MARK: Memos
@@ -776,6 +776,9 @@ enum MCPToolRegistry {
         ]),
         MCPToolSpec("status", .readOnly, "System dashboard: accounts, events, reminders, permissions."),
         MCPToolSpec("doctor", .readOnly, "Check pippin's system requirements and permissions."),
+        MCPToolSpec("setup", .mutating(verifyWith: "doctor"), "Set up Pippin, or fix an app it cannot read. Without app, shows what is ready. With app, macOS asks the user on screen, or System Settings opens: say tell_user and steps. One app at a time, only those the user wants.", properties: [
+            .arg("app", .positional, "The app to turn on."),
+        ]),
 
         // MARK: Jobs (background pippin subprocesses)
 

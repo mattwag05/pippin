@@ -34,6 +34,7 @@ public struct MemosCaptureCommand: AgentCommand, AIFlagged {
     }
 
     public mutating func execute() async throws -> AgentResult {
+        try AgentScope.requireApp("reminders")
         let effectiveDryRun = dryRun
 
         let db = try VoiceMemosDB(dbPath: VoiceMemosDB.defaultDBPath())

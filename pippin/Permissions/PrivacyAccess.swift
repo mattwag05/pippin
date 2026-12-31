@@ -13,15 +13,6 @@ public enum PrivacyAccess: String, Sendable {
     /// Its page under System Settings > Privacy & Security.
     var pane: String { self == .calendar ? "Calendars" : name }
 
-    /// A read that makes macOS ask, once, in a terminal.
-    var command: String {
-        switch self {
-        case .calendar: "calendar list"
-        case .reminders: "reminders lists"
-        case .contacts: "contacts list"
-        }
-    }
-
     var state: PermissionState {
         switch self {
         case .calendar: PermissionMapping.state(forEventKit: EKEventStore.authorizationStatus(for: .event))
@@ -45,7 +36,7 @@ public enum PrivacyAccess: String, Sendable {
     func step(state: PermissionState? = nil, target: FullDiskAccessGuide.Target = FullDiskAccessGuide.current) -> String {
         let file = target.kind == .pippin ? target.path : ExecutablePath.currentResolved
         if (state ?? self.state) == .notDetermined {
-            return "In Terminal on this Mac, run `\(Self.quoted(file)) \(command)` once and click Allow. A background agent cannot show that question. Permission belongs to that exact file, so a copy or a new location is asked again."
+            return "Run `\(Self.quoted(file)) setup \(rawValue.lowercased())` on this Mac, or ask an agent there to set up \(name), and click Allow when macOS asks. Permission belongs to that exact file, so a copy or a new location is asked again."
         }
         return "Turn on \(target.kind == .pippin ? "pippin" : target.name) under System Settings > Privacy & Security > \(pane)\(self == .contacts ? "" : ", with full access"), then try again."
     }

@@ -6,7 +6,7 @@ It speaks MCP 2026-07-28 (stateless, with `server/discover` and per-request `_me
 
 ## What you get
 
-81 tools, at curated parity with the CLI:
+82 tools, at curated parity with the CLI:
 
 | Area | Tools |
 |---|---|
@@ -18,7 +18,7 @@ It speaks MCP 2026-07-28 (stateless, with `server/discover` and per-request `_me
 | Messages | `messages_list`, `messages_search`, `messages_show`, `messages_send` (gated: see [README § Messages](../README.md#messages)), `messages_exclude_list`, `messages_exclude_add`, `messages_exclude_remove` |
 | Memos | `memos_list`, `memos_info`, `memos_export`, `memos_transcribe`, `memos_capture_to_reminders`, `memos_summarize`, `memos_delete` |
 | Actions | `actions_extract`: scan Sent mail + Notes for commitments → draft (or create) reminders |
-| System | `status`, `doctor`, `digest` |
+| System | `status`, `doctor`, `digest`, `setup` (turn one app on, with the user at the screen) |
 | Jobs  | `job_run`, `job_show`, `job_list`, `job_wait`: detach long-running work (see below) |
 | Batch | `batch`: fan out N Pippin commands concurrently in one tool call (see below) |
 | Safety | `policy_show` (the effective allow, deny, confirm rule and rate limit per tool), `action_log` (what the server ran or refused), `undo` (reverse one logged action). See [safety-model.md](safety-model.md) |
@@ -30,8 +30,8 @@ An agent cannot name an AI provider, model or key, or another rules file. Those 
 a call that passes one is refused. The owner sets them in the config file ([ai-providers.md](ai-providers.md)).
 
 Deliberately **not** exposed: `mail watch` (a long-running NDJSON stream, wrong shape for
-request/response), `init` and `permissions` (interactive TCC prompts, suppressed under
-`PIPPIN_MCP=1` anyway), `messages visible` and `remote` (only the owner decides what an agent may see),
+request/response), `init` and `permissions` (every macOS question at once,
+for a terminal; agents use `setup`, one app at a time), `messages visible` and `remote` (only the owner decides what an agent may see),
 `mail cache`/`mail index`/`templates`/`job logs`/`job gc`/`job schedule` (local plumbing an agent has no reason to drive), `do` (it plans *from* this registry: a tool for it
 would recurse), and the `PIPPIN_EXPERIMENTAL` `audio`/`browser` trees.
 
@@ -51,8 +51,10 @@ For wiring a client end to end, see [agent-integration.md](agent-integration.md)
 a tool whose rule is `confirm` (`messages_send` by default). Test:
 `SafetyDispatcherTests.testToolsListFollowsThePolicy`.
 
-The `messages_*` tools return nothing until the owner names a conversation, with
-`pippin messages visible add <id>` for clients on this Mac or `--chat` for an agent with its own token.
+The `messages_*` tools read every conversation for a client on this Mac, except the ones the owner hid
+(`messages_exclude_add`, or `pippin messages exclude add "Sam Rivera"`) and unless the owner named the only ones
+to read with `pippin messages visible add "Sam Rivera"`. An agent with its own token reads them if the owner named
+`messages` in `--apps`, or as `--chat` says. Sign-in codes come as `[code hidden]`.
 An agent with its own token can also be held to named accounts, mailboxes, calendars, reminder lists and
 read tools ([safety-model.md section 8](safety-model.md#8-agent-limits)).
 
@@ -211,8 +213,8 @@ Restart Claude Desktop.
 
 Each release ships `pippin-<version>.mcpb`, a Claude Desktop extension that bundles the Pippin binary. Download it from the release page and double-click it, or open Settings > Extensions and drop it in. There is no config file to edit.
 
-- Claude Desktop cannot show macOS's permission prompts for Pippin. A call to an app that has no permission yet fails with `access_denied`, and `next_step.human_action` gives the one command to run in Terminal, with the path of the bundled binary. That binary holds its own grants, separate from any other install.
-- The extension runs `pippin mcp-server` with all tools. It has no `--apps` filter; to expose fewer tools, use the config above instead.
+- **Permissions.** Say "set up Pippin". The `setup` tool shows what is ready and turns on one app at a time: macOS asks you on screen, or System Settings opens beside the Pippin file, with the steps. The bundled binary holds its own grants, separate from any other install.
+- **Apps.** The extension's settings have a switch for each app: Calendar, Reminders, Contacts, Mail, Notes, Messages and Voice Memos. All are on at first. An app you switch off is off in every tool, also in `digest`, `batch`, `undo`, `action_log` and background jobs, old ones included. While any app is off, the output of a job that gathers from several, like `digest`, cannot be read. With Contacts off, Mail and Messages show addresses and numbers without names. The switches reach the server as `PIPPIN_USE_MAIL=false` and so on. `ChosenAppsTests.testAnAppThatIsOffIsOffInToolsThatRunOthers`, `ChosenAppsTests.testAnAppThatIsOffIsOffInTheLogInUndoAndInOldJobs`, `UndoTests.testAnAppThatIsOffIsNotTouchedByUndo`
 - Updating means installing the newer `.mcpb`. A Homebrew install is updated with `brew upgrade`; run `pippin permissions` again afterwards.
 - Build it yourself with `make mcpb`. The output is `.build/local-mcpb/pippin-<version>.mcpb`.
 

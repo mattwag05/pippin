@@ -59,18 +59,31 @@ partial folder grant shows up row by row.
 ## What an agent does on `access_denied`
 
 1. Stop retrying: `next_step.retryable` is false.
-2. Run `pippin doctor` (MCP tool `doctor`) and read the failing rows. It names the pane and the resolved binary path to grant.
+2. If `next_step.next_call` names `setup`, offer it to the user and call it when they agree. Otherwise run `pippin doctor` (MCP tool `doctor`) and read the failing rows. It names the pane and the resolved binary path to grant.
 3. Tell the user the `error.next_step.human_action` text. Only a person can grant Full Disk Access, Automation, Calendars, Reminders or Contacts.
 4. If doctor's Installed pippins row fails, two copies are installed with separate grants. Ask the user to keep one.
 5. Do not fall back to `osascript` to get around the denial. It needs its own grant and skips Pippin's safety controls.
+
+## `setup`: macOS can ask while an agent runs Pippin
+
+A process in the logged-in user's session can raise macOS's question even with no terminal and no
+window of its own. `pippin setup <app>` (MCP tool `setup`) uses that: it asks for Calendar,
+Reminders, Contacts, Mail or Notes and waits 45 seconds, inside the 60 a tool call may take. The
+question stays up after that, and the answer counts even if the process that asked has exited, so
+a later call finds the app ready. Seen on macOS 26.6.2 with the 3.1.0 binary started by a
+LaunchAgent, with its own disclaimed identity. A session with no screen (SSH, a daemon) still
+cannot ask. macOS asks once: after a "Don't Allow", `setup` opens the app's page in System Settings.
+
+`setup` never answers anything, takes one app per call, and refuses every caller that is not on
+this Mac. `SetupGuideTests`
 
 ## "Never asked" and "turned off" are two different answers
 
 EventKit and Contacts cannot tell you why access is missing from the error alone, so Pippin reads
 the authorization status and says which case it is. A `notDetermined` Calendar, Reminders or
 Contacts permission is not a denial: the message says "macOS has not asked yet", names the exact
-binary path, and gives the read that makes macOS ask once in a Terminal (`calendar list`,
-`reminders lists`, `contacts list`). A denied one says the access is "turned off" and names the
+binary path, and gives the command that makes macOS ask (`setup calendar`), with
+`next_step.next_call` naming the same `setup` call for an agent. A denied one says the access is "turned off" and names the
 System Settings pane to switch on. The path is the one macOS checks for the responsible process:
 this copy of Pippin, or the app that started it. `PrivacyAccessTests.testNeverAskedIsNotCalledDeniedAndNamesTheExactFile`,
 `PrivacyAccessTests.testTurnedOffNamesTheSettingsPage`
@@ -88,9 +101,10 @@ A `.notDetermined` EventKit/Contacts permission only prompts on first access. If
 "first use" happens from a **background LaunchAgent** (e.g. an agent gateway), there
 is no GUI session to present the dialog, so the request silently returns denied,
 the bug behind pippin-ci2/pippin-k8g. Fix: resolve every prompt once,
-interactively, via `pippin permissions` (or `pippin init`). `PermissionPriming.
+interactively, via `pippin permissions` (or `pippin init`), or one at a time with
+`setup` above, which only runs when someone asked for it. `PermissionPriming.
 shouldPrime` gates this to interactive TTY / not-MCP / not-structured-output ,
-**never** trigger a prompt nothing can answer.
+**never** trigger a prompt nobody asked for.
 
 ## Embedded Info.plist is load-bearing
 

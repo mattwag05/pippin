@@ -80,6 +80,7 @@ final class SafetyGate: @unchecked Sendable {
     let standing: StandingApprovals
     /// Where approved attachments wait for Mail to pick them up.
     private let outgoing: String
+    private let whoIsHidden: @Sendable (String) -> String
 
     // Confirm tokens live only here, so a server restart forgets them all.
     private let lock = NSLock()
@@ -88,10 +89,12 @@ final class SafetyGate: @unchecked Sendable {
 
     init(
         policyPath: String = SafetyPaths.policyPath(), stateDir: String = SafetyPaths.stateDir(),
+        whoIsHidden: @escaping @Sendable (String) -> String = { MessagesCommand.whoIsHidden($0) },
         approve: (@Sendable (ActionApprovalRequest) async -> ActionDecision)? = nil,
         standing: StandingApprovals = StandingApprovals(), outgoing: String = AgentFileAccess.ownFolder + "/outgoing",
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
+        self.whoIsHidden = whoIsHidden
         self.policyPath = policyPath
         self.stateDir = stateDir
         self.now = now
@@ -407,6 +410,8 @@ final class SafetyGate: @unchecked Sendable {
             let undoing = tool.name == "undo"
                 ? dict["id"]?.stringValue.flatMap { Undo.planned(id: $0, stateDir: stateDir, caller: caller.id) } : nil
             let (does, with) = (undoing?.tool ?? tool.name, undoing?.inverse ?? argv)
+            // Nothing of an app the person switched off is read or shown, not even to undo a change in it.
+            try AgentScope.requireApp(String(does.prefix { $0 != "_" }), scope: caller.scope, caller: caller.id)
             let lookup = undoing?.lookup ?? ProtectedAction.lookup(tool: tool.name, args: .object(dict))
             var target: JSONValue?
             if let lookup, rule.rule == .approve || ProtectedAction.action(tool: does, argv: with) != nil || does == "calendar_edit" {
@@ -417,6 +422,12 @@ final class SafetyGate: @unchecked Sendable {
                     return read
                 }
                 target = Undo.data(of: read)
+            }
+            // For the person to read. The approval is bound to the id, so a name found late or changed does not void it.
+            var shownTarget = target
+            if does == "messages_exclude_remove", let hidden = dict["thread"]?.stringValue ?? with.dropFirst(3).first {
+                let name = await detachBlocking { [whoIsHidden] in whoIsHidden(hidden) }
+                shownTarget = .object(["who": .string(name)])
             }
             let protected = ProtectedAction.action(tool: does, argv: with)
                 ?? (ProtectedAction.reachesOthers(tool: does, target: target) ? "change an event other people are invited to" : nil)
@@ -443,7 +454,7 @@ final class SafetyGate: @unchecked Sendable {
                 let seenFiles = ProtectedAction.fileHashes(files)
                 let request = ProtectedAction.request(
                     caller: caller, tool: tool.name, action: undoing == nil ? protected : "undo an earlier action: \(protected)",
-                    args: argsNow, preview: shown, target: target,
+                    args: argsNow, preview: shown, target: shownTarget,
                     restores: (undoing?.inverse ?? []).filter { $0.hasPrefix("--") && $0 != "--" && $0 != "--format" }
                 )
                 let seen = ProtectedAction.fingerprint(args: argsNow, preview: shown, target: target)

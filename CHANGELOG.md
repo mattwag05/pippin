@@ -9,6 +9,30 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- [feat] When a read fails because macOS has not allowed an app yet, the answer now points to `setup` for that app (`error.next_step.next_call`), beside the words for you. Before, it told you to run a command in Terminal, because an agent was thought unable to raise macOS's question.
+- [feat] Agents on your Mac read your Messages conversations without you naming each one. Before, `messages_list`, `messages_search` and `messages_show` returned nothing until you ran `pippin messages visible add` for a conversation. Your hidden conversations stay hidden. If you named conversations in 3.0 or 3.1, agents still read only those until you run `pippin messages visible all`.
+- [feat] `pippin remote agent add --apps messages` lets that agent read your conversations, and `--chat` still holds it to the ones you name. Agents you added before this version gain nothing: run `pippin remote agent limit <name> --chat all` to let one read every conversation. An agent added without `--apps`, and a client signed in remotely, read none until you allow it.
+- [feat] An agent you hold to some conversations no longer sees the others on your exclude list, and cannot take them off it.
+- [feat] The form that asks you to show a hidden conversation again says who it is with. Before, it showed only the id.
+- [feat] `pippin messages visible` commands answer with `agents_read` (`all`, `named` or `none`) beside `threads`. `visible remove` fails when agents read every conversation, and names the command that hides one.
+
+### Added
+
+- [feat] Set up Pippin from chat. Say "set up Pippin", and the new `setup` tool shows which apps are ready and turns on the ones you want, one at a time: macOS asks you on screen, or System Settings opens beside the Pippin file with the steps to follow. It allows nothing by itself, and only an app on the Mac can start it. In Terminal it is `pippin setup` and `pippin setup calendar`.
+- [feat] The one-click Claude Desktop extension has a switch for each app: Calendar, Reminders, Contacts, Mail, Notes, Messages and Voice Memos. An app you switch off is off in every tool, also in `digest`, `batch`, `undo`, the action log and background jobs, old ones included. With Contacts off, mail and messages show addresses and numbers without names.
+- [feat] Name a conversation the way you know it. `pippin messages exclude add "Sam Rivera"`, `messages visible add`, `messages show` and `remote agent limit --chat` take a person's or group's name, and so do the `messages_exclude_add`, `messages_exclude_remove` and `messages_show` tools. A person's name covers each one-to-one chat with them, and the answer lists the group chats it does not cover (`not_covered`). A name that fits two people is refused with both names, or with their numbers when two contacts share one name. Letting an agent read a conversation takes the whole name. `pippin messages exclude list` shows names next to ids.
+- [feat] Agents get text messages without their sign-in codes: `[code hidden]` stands in for the code in lists, search results and conversations, and a search cannot find it. It goes by wording, so a code sent with no word about its purpose, or a sign-in link, can still get through. Your own commands in Terminal show the code. To let agents read codes, set `messages.showCodesToAgents` to `true` in the config.
+- [feat] `pippin messages visible all` lets agents on your Mac read every conversation again after you named some. Clients that signed in from elsewhere are left out unless you add `--remote`.
+- [feat] `pippin doctor` says which conversations agents on your Mac can read, and how many you hid.
+
+### Fixed
+
+- [fix] `pippin messages exclude add "(555) 123-4567"` hides that person's chats. Before, a number typed with spaces, dashes or brackets was saved but hid nothing. `exclude remove` takes off every entry for the same person or group, however it is written. A number with no conversation is now refused unless it is typed like `+15551234567`.
+- [fix] An agent's `messages_search` no longer counts matches in conversations on the exclude list. `excluded_count` is 0 for agents, and `messages_list` no longer tells them that a hidden conversation was left out. Your own commands in Terminal still count them.
+- [fix] A read works as soon as you allow the app in macOS. Before, a server that was already running could keep answering `access_denied`.
+
 ## [3.1.0] - 2026-12-30
 
 ### Changed

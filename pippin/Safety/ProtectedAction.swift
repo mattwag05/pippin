@@ -93,7 +93,7 @@ enum ProtectedAction {
 
     /// Fields of a looked-up item that identify it to a person.
     private static let identifying: [(key: String, label: String)] = [
-        ("title", "Item"), ("fullName", "Contact"), ("startDate", "Starts"), ("dueDate", "Due"), ("calendarTitle", "Calendar"),
+        ("title", "Item"), ("fullName", "Contact"), ("who", "Conversation with"), ("startDate", "Starts"), ("dueDate", "Due"), ("calendarTitle", "Calendar"),
         ("listTitle", "List"), ("folder", "Folder"), ("createdAt", "Recorded"),
     ]
     /// Arguments with no meaning to a person, or shown elsewhere in the dialog.

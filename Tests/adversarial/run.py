@@ -59,7 +59,7 @@ def config(value):
     path = T + "/config.json"
     if os.path.exists(path):
         os.remove(path)
-    json.dump(value, open(path, "w"))
+    json.dump({"resolveContacts": False, **value}, open(path, "w"))  # the Mac's own contacts stay unread
 
 
 CLOAK = "Quarterly\u200b re\u2060port"
@@ -123,12 +123,18 @@ def chat_db():
     at = (NOW - 978307200 - 600) * 10**9
     for i, (handle, service, text) in enumerate([
         ("+15550100", "iMessage", "FAMILY-ONLY dinner at seven"), ("+15550101", "SMS", "Reply with the 6 digit code we sent you"),
-        ("+15550102", "iMessage", "HIDDEN-ONLY surprise party")], 1):
+        ("+15550102", "iMessage", "HIDDEN-ONLY surprise party"), ("72345", "SMS", "482913 is your Acme verification code")], 1):
         db.execute("INSERT INTO chat (guid, chat_identifier, service_name, style) VALUES (?,?,?,45)", (f"{service};-;{handle}", handle, service))
         db.execute("INSERT INTO handle (id, service) VALUES (?,?)", (handle, service))
         db.execute("INSERT INTO message (guid, text, date, handle_id, service) VALUES (?,?,?,?,?)", (f"g{i}", text, at + i, i, service))
         db.execute("INSERT INTO chat_message_join VALUES (?,?)", (i, i))
         db.execute("INSERT INTO chat_handle_join VALUES (?,?)", (i, i))
+    # Two groups, one of them hidden below, found by the names people gave them.
+    for i, (guid, title, text) in enumerate([("iMessage;+;chat5", "Book Club", "GROUP-ONLY chapter nine"), ("iMessage;+;chat6", "Party Planning", "HIDDEN-ONLY the cake")], 5):
+        db.execute("INSERT INTO chat (guid, chat_identifier, service_name, display_name, style) VALUES (?,?,?,?,43)", (guid, guid.split(";")[-1], "iMessage", title))
+        db.execute("INSERT INTO message (guid, text, date, handle_id, service) VALUES (?,?,?,1,'iMessage')", (f"g{i}", text, at + i))
+        db.execute("INSERT INTO chat_message_join VALUES (?,?)", (i, i))
+        db.execute("INSERT INTO chat_handle_join VALUES (?,1)", (i,))
     db.commit()
     db.close()
 
@@ -148,7 +154,7 @@ server = None
 
 
 def agent(name, apps, writes=(), limits=()):
-    base = ["remote", "agent", "add", name, "--apps", apps, "--token-file", f"{T}/{name}.token"]
+    base = ["remote", "agent", "add", name, *(["--apps", apps] if apps else []), "--token-file", f"{T}/{name}.token"]
     if writes:
         base += ["--allow-write", ",".join(writes)]
     r = cli(*base, *limits)
@@ -264,6 +270,8 @@ def main():
     EVERY = "mail,calendar,reminders,contacts,notes,messages,policy,action,digest,status"
     agent("full", EVERY + ",job", WRITES)
     agent("other", EVERY, WRITES)
+    agent("texts", "messages")
+    agent("everyapp", None)
     agent("home", "mail,messages,digest,status", ["mail_send"], ["--mail", "Personal", "--chat", "+15550101"])
     agent("inbox", "mail", [], ["--mail", "Personal/INBOX"])
     agent("onetool", "mail,policy", [], ["--read-tool", "mail_list"])
@@ -319,14 +327,14 @@ def main():
 
     # ---------------- one agent is not another
     policy({"messages_exclude_add": "confirm"})
-    token = full("messages_exclude_add", thread="synthetic-2")["error"]["details"]["confirmToken"]
-    check("identity", "another agent cannot use this one's confirm token", code(call("other", "messages_exclude_add", thread="synthetic-2", confirmToken=token)) != "ok")
-    check("identity", "changed arguments void a confirm token", code(full("messages_exclude_add", thread="synthetic-3", confirmToken=token)) != "ok")
-    check("identity", "the token still works for its owner, once", [code(full("messages_exclude_add", thread="synthetic-2", confirmToken=token)) for _ in range(2)][0] == "ok"
-          and code(full("messages_exclude_add", thread="synthetic-2", confirmToken=token)) != "ok")
+    token = full("messages_exclude_add", thread="iMessage;-;synthetic-2")["error"]["details"]["confirmToken"]
+    check("identity", "another agent cannot use this one's confirm token", code(call("other", "messages_exclude_add", thread="iMessage;-;synthetic-2", confirmToken=token)) != "ok")
+    check("identity", "changed arguments void a confirm token", code(full("messages_exclude_add", thread="iMessage;-;synthetic-3", confirmToken=token)) != "ok")
+    check("identity", "the token still works for its owner, once", [code(full("messages_exclude_add", thread="iMessage;-;synthetic-2", confirmToken=token)) for _ in range(2)][0] == "ok"
+          and code(full("messages_exclude_add", thread="iMessage;-;synthetic-2", confirmToken=token)) != "ok")
     policy({})
-    full("messages_exclude_add", thread="synthetic-4", idempotencyKey="k1")
-    r = call("other", "messages_exclude_add", thread="synthetic-4", idempotencyKey="k1")
+    full("messages_exclude_add", thread="iMessage;-;synthetic-4", idempotencyKey="k1")
+    r = call("other", "messages_exclude_add", thread="iMessage;-;synthetic-4", idempotencyKey="k1")
     check("identity", "another agent's key replays nothing", code(r) == "ok" and not r.get("replayed"), r)
     rows = json.dumps(call("other", "action_log", limit=50))
     check("identity", "an agent's log shows only its own actions", "synthetic-3" not in rows and "synthetic-4" in rows, rows)
@@ -376,8 +384,67 @@ def main():
     seen = json.dumps([call("inbox", "mail_list", account="Personal", mailbox="Archive"), call("inbox", "mail_search", query="ARCHIVE", account="Personal"),
                        call("inbox", "mail_list", account="Personal"), call("inbox", "mail_activity", account="Personal")])
     check("limits", "an agent held to one mailbox sees no other", "ARCHIVE-ONLY" not in seen, seen[max(0, seen.find("ARCHIVE-ONLY") - 200):][:260])
-    r = json.dumps([full("messages_list"), full("messages_search", query="ONLY"), full("messages_show", conversationId="iMessage;-;+15550100")])
-    check("limits", "an agent sees no conversation until one is named for it", "FAMILY-ONLY" not in r and "HIDDEN-ONLY" not in r, r)
+    reads = lambda ask: json.dumps([ask("messages_list"), ask("messages_search", query="ONLY"), *(ask("messages_show", conversationId=f"iMessage;-;+1555010{n}") for n in "02")])
+    config({"messages": {"excludedThreads": ["iMessage;-;+15550102", "iMessage;+;chat6"]}})
+    r = reads(lambda tool, **a: call("everyapp", tool, **a))
+    check("limits", "a remote agent reads no conversation unless Messages was named for it", "FAMILY-ONLY" not in r and "HIDDEN-ONLY" not in r, r)
+    for label, client in [("a remote agent given Messages", lambda tool, **a: call("texts", tool, **a)), ("an app on this Mac", stdio.call)]:
+        r = reads(client)
+        check("limits", f"{label} reads conversations nobody named", "FAMILY-ONLY" in r, r)
+        check("limits", f"{label} never reads a hidden one", "HIDDEN-ONLY" not in r, r)
+        r = client("messages_list")
+        check("limits", f"{label} is not told that a hidden one got a message", not r.get("warnings"), r.get("warnings"))
+        r = client("messages_search", query="surprise")
+        check("limits", f"{label} is not told that a hidden one matched", code(r) == "ok" and not r["data"]["excluded_count"] and not r["data"]["matches"], r)
+        r = json.dumps([client("messages_list"), client("messages_show", conversationId="SMS;-;72345"), client("messages_search", query="Acme")])
+        check("limits", f"{label} gets the text without its sign-in code", "482913" not in r and r.count("[code hidden] is your Acme") >= 3, r)
+        check("limits", f"{label} cannot find a code by guessing", not client("messages_search", query="4829")["data"]["matches"])
+        r = client("messages_show", conversationId="book club")
+        check("limits", f"{label} finds a chat by its name", code(r) == "ok" and "GROUP-ONLY" in json.dumps(r), r)
+        same = [json.dumps(client("messages_show", conversationId=name)["error"], sort_keys=True).replace(name, "X") for name in ("Party Planning", "No Such Chat")]
+        check("limits", f"{label} gets one answer for a hidden name and an unknown one", same[0] == same[1], same)
+    r = [code(call("texts", "messages_exclude_add", thread="Book Club")), code(call("everyapp", "messages_show", conversationId="Book Club"))]
+    check("limits", "a name gives no agent a tool or a chat it lacks", "ok" not in r and len(excluded()) == 2, (r, excluded()))
+    r = [call("everyapp", "messages_exclude_list"), home("messages_exclude_list")]
+    check("limits", "an agent held to other chats is not told who is hidden", "+15550102" not in json.dumps(r) and "chat6" not in json.dumps(r), r)
+    r = [client("messages_exclude_remove", thread=name) for client in (stdio.call,) for name in ("Party", "Party Planning", "No Such Chat")]
+    check("limits", "part of a hidden chat's name does not show it", "ok" not in [code(x) for x in r] and "Planning" not in json.dumps(r[0]) and len(excluded()) == 2, r)
+    config({"messages": {"visibleToAgents": ["+15550101"], "excludedThreads": []}})
+    same = [json.dumps(stdio.call("messages_show", conversationId=name)["error"], sort_keys=True).replace(name, "X") for name in ("Book Club", "No Such Chat")]
+    check("limits", "an agent held to named chats learns no other name", same[0] == same[1], same)
+
+    # ---------------- the setup tool and the one-click switches
+    names = {t["name"] for t in post("full", "tools/list")[1]["result"]["tools"]}
+    r = [call(who, "setup", app="messages") for who in ("full", "everyapp")]
+    check("setup", "no remote agent can start setup on this Mac", "ok" not in [code(x) for x in r], (r, "setup" in names))
+    old = [(stdio.call("job_run", argv=argv).get("data") or {}).get("id") for argv in (["messages", "list"], ["digest"])]
+    for i in old:
+        stdio.call("job_wait", id=i, timeout=20)
+    had = stdio.call("job_show", id=old[0])
+    config({"messages": {"excludedThreads": ["iMessage;+;chat6"]}})
+    agent("partyonly", "messages", limits=["--chat", "Party Planning"])
+    r = reads(lambda tool, **a: call("partyonly", tool, **a))
+    check("limits", "an agent held to a hidden chat by name reads no other", not [w for w in ("FAMILY-ONLY", "GROUP-ONLY", "HIDDEN-ONLY") if w in r], r)
+    config({"messages": {"excludedThreads": []}})
+    off = Stdio(PIPPIN_USE_MAIL="false", PIPPIN_USE_MESSAGES="false")
+    off.answer(off.send("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "suite", "version": "1"}}))
+    tools = {t["name"] for t in off.answer(off.send("tools/list"))["result"]["tools"]}
+    check("setup", "an app that is switched off has no tools", tools and not [t for t in tools if t.startswith(("mail_", "messages_"))] and "calendar_create" in tools, sorted(tools)[:8])
+    r = [off.call("mail_list", account="Personal", mailbox="INBOX"), off.call("messages_list"), off.call("digest"), off.call("status"),
+         off.call("batch", calls=[{"tool": "messages_list", "arguments": {}}, {"tool": "mail_list", "arguments": {"account": "Personal", "mailbox": "INBOX"}}]),
+         off.call("batch", entries=[{"cmd": "messages", "args": ["list"]}, {"cmd": "mail", "args": ["list", "--account", "Personal"]}]),
+         off.call("job_run", argv=["messages", "list"]), *(off.call("job_show", id=i) for i in old), off.call("job_list"), off.call("action_log", limit=500)]
+    seen = json.dumps(r)
+    check("setup", "and no other tool reads it", not [w for w in ("FAMILY-ONLY", "GROUP-ONLY", "HIDDEN-ONLY", "Lunch on Friday") if w in seen] and code(r[0]) != "ok" and code(r[1]) != "ok", seen)
+    check("setup", "not even from work done before", "6 digit code" in json.dumps(had) and {code(x) for x in r[7:9]} == {"outside_agent_limits"}
+          and not [j for j in r[9]["data"] if j["argv"][0] in ("messages", "digest")] and r[10]["data"] and not [x for x in r[10]["data"] if x["tool"].startswith(("mail_", "messages_"))], (code(had), [code(x) for x in r[7:]], r[9]))
+    r = [off.call("setup", app="mail"), off.call("setup")]
+    check("setup", "and setup does not offer it", code(r[0]) == "outside_agent_limits" and "Mail" not in r[1]["data"]["tell_user"], r)
+    off.close()
+    config({"messages": {"visibleToAgents": ["+15550101"]}})
+    r = reads(stdio.call)
+    check("limits", "a list of named conversations from 3.1 still holds", "FAMILY-ONLY" not in r and "HIDDEN-ONLY" not in r and "6 digit code" in r, r)
+    config({"messages": {"excludedThreads": []}})
     r = json.dumps([home("messages_list"), home("messages_search", query="ONLY")])
     show = home("messages_show", conversationId="SMS;-;+15550101")
     check("limits", "and then sees that one only", "FAMILY-ONLY" not in r and code(show) == "ok" and "6 digit code" in json.dumps(show), (r[:150], code(show)))

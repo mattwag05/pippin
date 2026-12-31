@@ -9,6 +9,11 @@ public enum MessagesError: LocalizedError, Sendable {
     case conversationExcluded(String)
     /// The id matched more than one chat; the payload lists the ones not excluded.
     case ambiguousConversation(String, [String])
+    /// A name that fits more than one person or group, with the names it fits.
+    case ambiguousName(String, [String])
+    case nameNotFound(String, contactsOff: Bool)
+    case partOfName(String, String)
+    case numberNotFound(String)
     case databaseError(String)
 
     public var errorDescription: String? {
@@ -23,6 +28,15 @@ public enum MessagesError: LocalizedError, Sendable {
             return "Conversation is on the Messages exclude list and cannot be read: \(id)"
         case let .ambiguousConversation(id, candidates):
             return "Conversation id \(id) matches more than one thread. Use an exact id: \(candidates.joined(separator: ", "))"
+        case let .ambiguousName(name, candidates):
+            return "\"\(name)\" fits more than one conversation: \(candidates.prefix(10).joined(separator: ", "))\(candidates.count > 10 ? " and more" : ""). Ask which one, then use the whole name or the id."
+        case let .nameNotFound(name, contactsOff):
+            return "No conversation called \"\(name)\" was found among those this call may use."
+                + (contactsOff ? " Pippin is not reading Contacts, so it knows people by number only." : "")
+        case let .partOfName(name, whole):
+            return "\"\(name)\" is part of a name. To let an agent read this conversation, give the whole name: \"\(whole)\"."
+        case let .numberNotFound(number):
+            return "No conversation with \(number) was found among those this call may use. For a number with no conversation yet, start with + and the country code and leave out spaces, like +15551234567."
         case let .databaseError(detail):
             return "Messages database error: \(detail)"
         }
@@ -34,9 +48,9 @@ extension MessagesError: RemediableError {
         switch self {
         case .databaseNotFound: return "database_not_found"
         case .accessDenied: return "access_denied"
-        case .conversationNotFound: return "conversation_not_found"
+        case .conversationNotFound, .nameNotFound, .numberNotFound: return "conversation_not_found"
         case .conversationExcluded: return "conversation_excluded"
-        case .ambiguousConversation: return "ambiguous_conversation"
+        case .ambiguousConversation, .ambiguousName, .partOfName: return "ambiguous_conversation"
         case .databaseError: return "database_error"
         }
     }
@@ -45,8 +59,9 @@ extension MessagesError: RemediableError {
         switch self {
         case .databaseNotFound: return .human("Open the Messages app once to create its database, then retry.")
         case .accessDenied:
-            return .human(FullDiskAccessGuide.humanAction(integration: "Messages"))
-        case .conversationNotFound, .ambiguousConversation:
+            return SetupApp.messages.nextStep(human: FullDiskAccessGuide.humanAction(integration: "Messages"))
+        case .nameNotFound(_, contactsOff: true): return SetupApp.contacts.nextStep(human: PrivacyAccess.contacts.step())
+        case .conversationNotFound, .ambiguousConversation, .ambiguousName, .nameNotFound, .partOfName, .numberNotFound:
             return .call(tool: "messages_list", argv: ["messages", "list"])
         case .conversationExcluded: return .none
         case .databaseError: return .call(tool: "doctor", argv: ["doctor"])
@@ -76,7 +91,7 @@ extension MessagesError: RemediableError {
 /// distinguishes by magnitude (> 10^12 → nanoseconds).
 public final class MessagesDatabase: Sendable {
     /// chat.style == 43 marks a multi-party (group) thread in chat.db.
-    private static let groupChatStyle: Int = 43
+    static let groupChatStyle: Int = 43
 
     /// SQL predicate excluding tapback (reaction) rows for the given message
     /// alias. Apple's `associated_message_type`: 0/NULL = normal, 2000–2005 =
@@ -124,7 +139,13 @@ public final class MessagesDatabase: Sendable {
     static func isExcluded(guid: String, identifier: String?, by excluded: Set<String>) -> Bool {
         if excluded.contains(guid) { return true }
         guard let identifier, !identifier.isEmpty else { return false }
-        return excluded.contains { $0 == identifier || $0.hasSuffix(";" + identifier) }
+        // An email address is one address however its letters are cased.
+        let isEmail = identifier.contains("@")
+        let handle = isEmail ? identifier.lowercased() : identifier
+        return excluded.contains { entry in
+            let entry = isEmail ? entry.lowercased() : entry
+            return entry == handle || entry.hasSuffix(";" + handle)
+        }
     }
 
     /// ROWIDs of every chat the exclude list hides.
@@ -140,8 +161,11 @@ public final class MessagesDatabase: Sendable {
     /// owner, who sees all. An entry names a chat the way an exclude entry does.
     private static func visibleClause(db: Database, visible: Set<String>?) throws -> String {
         guard let visible else { return "" }
-        let rowIds = try excludedChatRowIds(db: db, excluded: visible).sorted()
-        return " AND c.ROWID IN (\(rowIds.map(String.init).joined(separator: ",")))"
+        return try " AND c.ROWID IN (\(idList(excludedChatRowIds(db: db, excluded: visible))))"
+    }
+
+    private static func idList(_ rowIds: Set<Int64>) -> String {
+        rowIds.sorted().map(String.init).joined(separator: ",")
     }
 
     private let dbQueue: DatabaseQueue
@@ -199,11 +223,13 @@ public final class MessagesDatabase: Sendable {
     // MARK: - Queries
 
     /// List conversations with a message in the given window, most-recent first.
+    /// `hideCodes` leaves sign-in codes out of the previews (`SignInCodes`).
     public func listConversations(
         since: Date? = nil,
         limit: Int = 50,
         excluded: Set<String> = [],
         visible: Set<String>? = nil,
+        hideCodes: Bool = false,
         contactIndex: ContactIndex = ContactIndex()
     ) throws -> (conversations: [MessageConversation], excludedCount: Int) {
         let limit = Self.clampLimit(limit)
@@ -286,7 +312,7 @@ public final class MessagesDatabase: Sendable {
                     participants: participants,
                     isGroup: style == Self.groupChatStyle,
                     lastMessageAt: lastDateNs.map(Self.iso8601(fromAppleNanos:)),
-                    lastMessagePreview: Self.resolveBody(text: row["last_text"], attributedBody: row["last_attributedbody"]).map { Self.preview($0) },
+                    lastMessagePreview: Self.resolveBody(text: row["last_text"], attributedBody: row["last_attributedbody"], hideCodes: hideCodes).map { Self.preview($0) },
                     unreadCount: row["unread_count"] ?? 0
                 )
             }, excludedCount)
@@ -300,12 +326,18 @@ public final class MessagesDatabase: Sendable {
     /// matched regardless. (pippin-cc1)
     static let searchAttributedScanCap = 1500
 
+    /// `countExcluded` is for the owner: how many matches the exclude list held
+    /// back. An agent gets no such count, which would tell it what a hidden
+    /// conversation says. With `hideCodes`, a message matches on the text the
+    /// caller gets, so a code cannot be found by guessing it.
     public func searchMessages(
         query: String,
         since: Date? = nil,
         limit: Int = 50,
         excluded: Set<String> = [],
         visible: Set<String>? = nil,
+        countExcluded: Bool = true,
+        hideCodes: Bool = false,
         contactIndex: ContactIndex = ContactIndex()
     ) throws -> (matches: [MessageItem], excludedCount: Int, scanTruncated: Bool) {
         let limit = Self.clampLimit(limit)
@@ -326,6 +358,7 @@ public final class MessagesDatabase: Sendable {
             let sinceClause = cutoffNs != nil ? " AND m.date >= ?" : ""
             let displayable: String = try Self.displayable("m", columns: Self.messageColumns(db))
                 + Self.visibleClause(db: db, visible: visible)
+                + (countExcluded ? "" : " AND c.ROWID NOT IN (\(Self.idList(excludedRowIds)))")
 
             // Q1 — text-column matches across all history (SQLite LIKE; preserves
             // the prior behavior for messages that still populate `m.text`).
@@ -360,14 +393,14 @@ public final class MessagesDatabase: Sendable {
             // confirmed with a Swift substring check on the decoded body.
             var byGuid: [String: (row: Row, body: String)] = [:]
             func consider(_ row: Row, requireMatch: Bool) {
-                guard let body = Self.resolveBody(text: row["text"], attributedBody: row["attributedBody"])
+                guard let body = Self.resolveBody(text: row["text"], attributedBody: row["attributedBody"], hideCodes: hideCodes)
                 else { return }
-                if requireMatch, !body.lowercased().contains(needle) { return }
+                if requireMatch, !needle.isEmpty, !body.lowercased().contains(needle) { return }
                 let guid: String = row["msg_guid"] ?? ""
                 byGuid[guid] = (row, body)
             }
             for row in q1 {
-                consider(row, requireMatch: false)
+                consider(row, requireMatch: hideCodes)
             }
             for row in q2 {
                 consider(row, requireMatch: true)
@@ -406,6 +439,7 @@ public final class MessagesDatabase: Sendable {
         limit: Int = 50,
         excluded: Set<String> = [],
         visible: Set<String>? = nil,
+        hideCodes: Bool = false,
         contactIndex: ContactIndex = ContactIndex()
     ) throws -> (conversation: MessageConversation, messages: [MessageItem], truncated: Bool) {
         let limit = Self.clampLimit(limit)
@@ -438,12 +472,19 @@ public final class MessagesDatabase: Sendable {
                     conversationId.components(separatedBy: ";").last ?? conversationId
                 )
             }
+            if matches.isEmpty, !ChatName.isId(conversationId) {
+                let named = try Self.namedChats(db: db, excluded: excluded, visible: visible, contactIndex: contactIndex)
+                matches = try ChatName.matches(conversationId, in: named).flatMap { try chats(where: "guid = ?", $0.id) }
+            }
             if let visible {
                 matches = matches.filter { Self.isExcluded(guid: $0["guid"] ?? "", identifier: $0["chat_identifier"], by: visible) }
                 // Same answer whether or not the chat exists.
                 guard !matches.isEmpty else { throw AgentScopeError.chat(anyVisible: !visible.isEmpty) }
             }
-            guard !matches.isEmpty else { throw MessagesError.conversationNotFound(conversationId) }
+            guard !matches.isEmpty else {
+                throw ChatName.isId(conversationId) ? MessagesError.conversationNotFound(conversationId)
+                    : .nameNotFound(conversationId, contactsOff: contactIndex.isEmpty)
+            }
             // Checked on the RESOLVED chats, so no spelling of an excluded
             // thread's id (guid, bare handle, masked) reads it.
             let readable = matches.filter {
@@ -489,7 +530,7 @@ public final class MessagesDatabase: Sendable {
                 return Self.messageItem(
                     from: row,
                     conversationId: chatGuid,
-                    body: Self.resolveBody(text: row["text"], attributedBody: row["attributedBody"]),
+                    body: Self.resolveBody(text: row["text"], attributedBody: row["attributedBody"], hideCodes: hideCodes),
                     contactIndex: contactIndex,
                     attachments: attachmentsByRowId[rowId]
                 )
@@ -524,7 +565,7 @@ public final class MessagesDatabase: Sendable {
 
     // MARK: - Helpers
 
-    private func readWrapping<T>(_ block: @Sendable (Database) throws -> T) throws -> T {
+    func readWrapping<T>(_ block: @Sendable (Database) throws -> T) throws -> T {
         do {
             return try dbQueue.read(block)
         } catch let error as MessagesError {
@@ -548,7 +589,7 @@ public final class MessagesDatabase: Sendable {
         return nil
     }
 
-    private static func fetchParticipants(
+    static func fetchParticipants(
         db: Database,
         chatRowIds: [Int64],
         contactIndex: ContactIndex = ContactIndex()
@@ -694,6 +735,12 @@ public final class MessagesDatabase: Sendable {
               let decoded = PippinDecodeAttributedBody(blob)
         else { return nil }
         return cleanDecodedBody(decoded)
+    }
+
+    /// The same, without sign-in codes when `hideCodes` is set.
+    static func resolveBody(text: String?, attributedBody: Data?, hideCodes: Bool) -> String? {
+        let body = resolveBody(text: text, attributedBody: attributedBody)
+        return hideCodes ? body.map { SignInCodes.hide(in: $0, attributedBody: attributedBody) } : body
     }
 
     /// Normalize a decoded `attributedBody` string: strip inline-attachment

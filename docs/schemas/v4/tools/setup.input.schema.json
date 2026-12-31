@@ -1,0 +1,34 @@
+{
+  "$schema" : "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties" : false,
+  "description" : "Set up Pippin, or fix an app it cannot read. Without app, shows what is ready. With app, macOS asks the user on screen, or System Settings opens: say tell_user and steps. One app at a time, only those the user wants.",
+  "properties" : {
+    "app" : {
+      "description" : "The app to turn on.",
+      "enum" : [
+        "calendar",
+        "reminders",
+        "contacts",
+        "mail",
+        "notes",
+        "messages",
+        "memos"
+      ],
+      "type" : "string"
+    },
+    "confirmToken" : {
+      "description" : "From a confirmation_required error.",
+      "type" : "string"
+    },
+    "dryRun" : {
+      "description" : "Preview only: nothing changes.",
+      "type" : "boolean"
+    },
+    "idempotencyKey" : {
+      "description" : "Repeats within 24 hours return the first result.",
+      "type" : "string"
+    }
+  },
+  "title" : "setup: arguments",
+  "type" : "object"
+}

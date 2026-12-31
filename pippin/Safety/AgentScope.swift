@@ -5,7 +5,8 @@ import Foundation
 /// The owner sets it per agent (`pippin remote agent add` or `limit`); the
 /// server hands it to every child it starts for that agent, and the code that
 /// opens Mail, EventKit and the Messages database applies it. A nil field is
-/// not limited, except chats: an agent sees only the chats the owner named.
+/// not limited, except chats: Messages is off for an agent until the owner turns
+/// it on, for every chat or for the ones named.
 struct AgentScope: Codable, Sendable, Hashable {
     /// `Account` or `Account/Mailbox`.
     var mail: [String]?
@@ -13,7 +14,7 @@ struct AgentScope: Codable, Sendable, Hashable {
     var calendars: [String]?
     /// Reminders list names or ids.
     var lists: [String]?
-    /// Messages chat ids or handles.
+    /// Messages chat ids or handles, or `MessagesVisibility.everyChat`. Nil is none.
     var chats: [String]?
     /// Read tools by exact name. Write tools are granted separately.
     var readTools: [String]?
@@ -43,6 +44,8 @@ struct AgentScope: Codable, Sendable, Hashable {
     /// server's in-process path (it runs with no caller's limits).
     func limits(app: String) -> Bool {
         if let apps, !apps.contains(app) { return true }
+        // Mail shows names from Contacts, which the in-process path would not know to leave out.
+        if let apps, app == "mail", !apps.contains("contacts") { return true }
         if apps != nil, !["mail", "calendar", "reminders", "contacts", "notes", "memos"].contains(app) { return true }
         return switch app {
         case "mail": mail != nil
@@ -51,6 +54,26 @@ struct AgentScope: Codable, Sendable, Hashable {
         case "messages": true
         default: mail != nil || calendars != nil || lists != nil
         }
+    }
+
+    /// Whether the person turned this app off for the agent app that started this
+    /// server. It holds for tools that write into another app as well.
+    static func requireApp(_ app: String, scope: AgentScope? = current(), caller: String? = CallerIdentity.currentId()) throws {
+        guard caller == CallerIdentity.local.id, !allowsApp(app, scope: scope) else { return }
+        throw AgentScopeError.appOff(app)
+    }
+
+    /// Whether the person left this app on for the agent app that started this
+    /// server. Other callers have limits of their own.
+    static func reaches(app: String, scope: AgentScope? = current(), caller: String? = CallerIdentity.currentId()) -> Bool {
+        caller != CallerIdentity.local.id || allowsApp(app, scope: scope)
+    }
+
+    /// The same for what a command line reads: one that gathers from several apps
+    /// may have run while one that is off now was still on.
+    static func reaches(argv: [String], scope: AgentScope? = current(), caller: String? = CallerIdentity.currentId()) -> Bool {
+        let named = argv.first { !$0.hasPrefix("-") }.flatMap(SetupApp.init(rawValue:))
+        return (named.map { [$0] } ?? SetupApp.allCases).allSatisfy { reaches(app: $0.rawValue, scope: scope, caller: caller) }
     }
 
     /// Whether a tool that gathers from several apps may read this one for the current caller.
@@ -113,10 +136,12 @@ enum AgentScopeError: LocalizedError, RemediableError, Equatable {
     case chooseMailbox([String])
     case chat(anyVisible: Bool)
     case eventStoreItem
+    case appOff(String)
+    case jobOfAppOff
 
     var agentCode: String {
         switch self {
-        case .account, .mailbox, .eventStoreItem: "outside_agent_limits"
+        case .account, .mailbox, .eventStoreItem, .appOff, .jobOfAppOff: "outside_agent_limits"
         case .chooseAccount: "account_required"
         case .chooseMailbox: "mailbox_required"
         case .chat: "conversation_not_visible"
@@ -139,10 +164,14 @@ enum AgentScopeError: LocalizedError, RemediableError, Equatable {
             "Name one mailbox for this call. Mailboxes this agent may use: \(Self.names(allowed))."
         case let .chat(anyVisible):
             anyVisible
-                ? "That conversation is not one the user has made visible to this agent."
-                : "The user has not made any Messages conversation visible to this agent yet."
+                ? "That conversation is not one the user lets this agent read."
+                : "The user has not let this agent read Messages conversations."
         case .eventStoreItem:
             "That calendar or list is outside this agent's limits."
+        case let .appOff(app):
+            "The user turned \(app) off for Pippin in this app's settings."
+        case .jobOfAppOff:
+            "That job's output may hold text from an app the user turned off for Pippin in this app's settings."
         }
     }
 
@@ -152,8 +181,8 @@ enum AgentScopeError: LocalizedError, RemediableError, Equatable {
         case let .chat(anyVisible):
             anyVisible
                 ? .call(tool: "messages_list", argv: ["messages", "list"])
-                : .human("In Terminal, run `pippin messages list` to find the chat, then `pippin messages visible add <id>` (or `pippin remote agent limit <name> --chat <id>` for an agent with its own token).")
-        case .eventStoreItem: .none
+                : .human("To allow it, run `\(MessagesVisibility.opensEveryChat())` in Terminal.")
+        case .eventStoreItem, .appOff, .jobOfAppOff: .none
         }
     }
 }
@@ -265,14 +294,45 @@ final class ScopedEventStore: EKEventStore {
     }
 }
 
-/// Which Messages chats the current caller may see.
+/// Which Messages chats the current caller may see. The exclude list is
+/// applied after this and hides a chat from everyone.
 enum MessagesVisibility {
-    /// Nil for the owner's own commands. Every agent starts with none.
+    /// In a list of chats: every one. Never the id of a real chat.
+    static let everyChat = "*"
+
+    /// Nil for no limit: the owner's own commands, and an agent the owner gave
+    /// every chat. An app on this Mac has them all until the owner names some.
+    /// A caller on another machine has none until the owner gives it some.
     static func visible(
         config: PippinConfig?, environment: [String: String] = ProcessInfo.processInfo.environment
     ) -> Set<String>? {
-        guard CallerIdentity.currentId(environment) != nil else { return nil }
-        if let scope = AgentScope.current(environment) { return Set(scope.chats ?? []) }
-        return Set(config?.messages?.visibleToAgents ?? [])
+        guard let caller = CallerIdentity.currentId(environment) else { return nil }
+        let named: [String]
+        // An app on this Mac goes by the owner's list even when some apps are off for it.
+        if let scope = AgentScope.current(environment), caller != CallerIdentity.local.id {
+            named = scope.chats ?? []
+        } else {
+            named = config?.messages?.visibleToAgents ?? (caller == CallerIdentity.local.id ? [everyChat] : [])
+        }
+        return named.contains(everyChat) ? nil : Set(named)
+    }
+
+    /// The command with which the owner opens every chat to this caller.
+    static func opensEveryChat(to caller: String? = CallerIdentity.currentId()) -> String {
+        if caller?.hasPrefix("agent:") == true { return "pippin remote agent limit <name> --chat all" }
+        return caller == nil || caller == CallerIdentity.local.id ? "pippin messages visible all" : "pippin messages visible all --remote"
+    }
+
+    /// Whether an entry stands for a chat that one of `others` stands for too, however each is written.
+    static func overlaps(_ entry: String, _ others: Set<String>) -> Bool {
+        func covers(_ one: String, _ other: String) -> Bool {
+            MessagesDatabase.isExcluded(guid: one, identifier: one.components(separatedBy: ";").last, by: [other])
+        }
+        return others.contains { covers(entry, $0) || covers($0, entry) }
+    }
+
+    /// What the owner typed, with `all` for every chat.
+    static func entries(_ typed: [String]) -> [String] {
+        typed.map { $0.lowercased() == "all" ? everyChat : $0 }
     }
 }

@@ -631,7 +631,12 @@ enum MCPDispatcher {
                                                              context: context, stillAuthorized: stillAuthorized, runArgv: runArgv)
                         return toolResult(id: id, tool: tool, text: text, isError: false)
                     }
-                    guard caller.id == "local" else { throw SafetyError.batchRefused([]) }
+                    guard caller.id == "local", caller.scope?.apps == nil else { throw SafetyError.batchRefused([]) }
+                }
+                // A command line names its app itself, so an app that is off is refused here.
+                if tool.name == "job_run", caller.scope?.apps != nil, let argv = toolArguments?["argv"]?.arrayValue?.compactMap(\.stringValue),
+                   let named = try? MCPCommandPolicy.check(argv, tools: tools) {
+                    try AgentScope.requireApp(app(of: named), scope: caller.scope, caller: caller.id)
                 }
                 let result = try await safety.run(
                     tool: tool, arguments: toolArguments, tools: tools, caller: caller,
@@ -661,9 +666,8 @@ enum MCPDispatcher {
             // In-process fast path: no child spawn, same command as the child runs.
             // A tool that wedges past the deadline moves to the child path, where
             // a hard kill exists, for the rest of the session.
-            // A caller with limits here gets a child, which is given them.
             if runner == nil, let handler = tool.inProcess, !MCPInProcessTools.isDemoted(tool.name),
-               caller.scope?.limits(app: app(of: tool)) != true {
+               !needsChild(tool, for: caller) {
                 do {
                     let text = try await MCPInProcessTools.withDeadline(seconds: inProcessDeadline) {
                         try await handler(argv)
@@ -671,6 +675,9 @@ enum MCPDispatcher {
                     return toolResult(id: id, tool: tool, text: text, isError: false)
                 } catch is MCPInProcessTools.UseChildPath {
                     // The handler declined this call (a slow variant); run the child below.
+                } catch where agentErrorCode(for: error) == "access_denied" {
+                    // This process may not know of access given since it started, and a new one
+                    // does. The child also knows who asks, so it names a next step they can take.
                 } catch {
                     if case MCPServerRuntimeError.inProcessTimedOut = error {
                         MCPInProcessTools.demote(tool.name)
@@ -687,6 +694,14 @@ enum MCPDispatcher {
             // on it, and the envelope says how.
             return errorResult(id: id, error, startedAt: toolStartedAt)
         }
+    }
+
+    /// Whether a read must run in a child, which is told who is asking. This
+    /// process answers as an app on this Mac, so a caller with limits here cannot
+    /// use it, nor any remote one for Messages, where the limits go by the caller.
+    static func needsChild(_ tool: MCPTool, for caller: CallerIdentity) -> Bool {
+        let app = app(of: tool)
+        return caller.scope?.limits(app: app) == true || (app == "messages" && caller.id != CallerIdentity.local.id)
     }
 
     /// Run `pippin <argv>` as a child and return its envelope. A non-zero exit
@@ -720,7 +735,7 @@ enum MCPDispatcher {
     /// Every tool result leaves through here, so every result that holds text
     /// from outside is marked untrusted.
     private static func toolResult(id: JSONRPCID, tool: MCPTool, text: String, isError: Bool) -> JSONRPCResponse {
-        let marked = isError ? OutsideText.visible(text).text : UntrustedContent.mark(text, tool: tool.name)
+        let marked = isError ? UntrustedContent.markError(OutsideText.visible(text).text) : UntrustedContent.mark(text, tool: tool.name)
         return wrapToolResult(id: id, payload: MCPToolCallResult(text: marked, isError: isError))
     }
 

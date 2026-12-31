@@ -10,7 +10,7 @@ An MCP `input_required` result precedes the completed tool envelope. Repeat with
 
 - The JSON envelope every command writes to stdout: `docs/schemas/v4/envelope.schema.json`.
 - The MCP tools: their names, arguments and effect. One file per tool, `docs/schemas/v4/tools/<tool>.input.schema.json`.
-- The shape of `data` for the tools that have an `output_schema` in `docs/schemas/v4/index.json` (72 of 81).
+- The shape of `data` for the tools that have an `output_schema` in `docs/schemas/v4/index.json` (73 of 82).
 - Error codes (`error.code`) and process exit codes.
 
 `docs/schemas/v4/index.json` lists every tool with its CLI command, effect, schemas, and which CLI argument each tool argument sets.

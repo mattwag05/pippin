@@ -153,7 +153,7 @@ final class ApprovalTests: XCTestCase {
     // Rejects mail forms that omit a recipient or offer a reusable grant.
     func testMailCardRecipients() async throws {
         for (name, args) in Self.protectedCalls.prefix(3) {
-            let gate = SafetyGate(policyPath: sandbox.policyPath, stateDir: sandbox.stateDir)
+            let gate = SafetyGate(policyPath: sandbox.policyPath, stateDir: sandbox.stateDir, whoIsHidden: { _ in "Sam Rivera" })
             let runner = FakeRunner { _ in
                 (#"{"status":"ok","data":{"details":{"to":"a@example.com","subject":"Lunch","sender":"Synthetic"}}}"#, false)
             }
@@ -176,7 +176,7 @@ final class ApprovalTests: XCTestCase {
     // Rejects stale, stolen, mutated and replayed approvals even with fresh request IDs.
     func testCardBinding() async throws {
         let runner = FakeRunner()
-        let gate = SafetyGate(policyPath: sandbox.policyPath, stateDir: sandbox.stateDir, now: { [clock = sandbox.clock] in clock.now })
+        let gate = SafetyGate(policyPath: sandbox.policyPath, stateDir: sandbox.stateDir, whoIsHidden: { _ in "Sam Rivera" }, now: { [clock = sandbox.clock] in clock.now })
         func call(_ args: JSONValue, _ caller: CallerIdentity, state: String? = nil, restart: Bool = false) async throws -> String? {
             var params: [String: JSONValue] = ["name": .string("mail_send"), "arguments": args,
                                                "_meta": .object(["io.modelcontextprotocol/protocolVersion": .string("2026-07-28"),
@@ -243,6 +243,17 @@ final class ApprovalTests: XCTestCase {
         XCTAssertEqual(result.code, "approval_target_changed")
         XCTAssertEqual(acted(runner), [])
         XCTAssertTrue(owner.requests[0].facts.contains(.init(label: "Item", value: "Dentist")))
+    }
+
+    /// An id says nothing to a person, so the form adds the name. The agent is not told it.
+    func testTheFormSaysWhoAHiddenConversationIsWith() async {
+        let owner = FakeOwner(.denied)
+        let result = await sandbox.gate(owner: owner).attempt(
+            "messages_exclude_remove", .object(["thread": .string("iMessage;+;chat638")]), runner: FakeRunner { _ in ("{}", false) }
+        )
+        XCTAssertEqual(result.code, "approval_denied")
+        XCTAssertFalse("\(result)".contains("Sam Rivera"))
+        XCTAssertTrue(owner.requests[0].facts.contains(.init(label: "Conversation with", value: "Sam Rivera")))
     }
 
     func testASwappedAttachmentIsCaught() async throws {
@@ -369,7 +380,7 @@ final class ApprovalTests: XCTestCase {
 
     // Rejects a global lock that prevents another agent from asking.
     func testIndependentCards() async {
-        let gate = SafetyGate(policyPath: sandbox.policyPath, stateDir: sandbox.stateDir)
+        let gate = SafetyGate(policyPath: sandbox.policyPath, stateDir: sandbox.stateDir, whoIsHidden: { _ in "Sam Rivera" })
         for (caller, busy) in [(agentA, false), (agentA, true), (agentB, false)] {
             do {
                 _ = try await gate.run(tool: safetyTool("mail_send"), arguments: send, tools: MCPToolRegistry.tools, caller: caller,

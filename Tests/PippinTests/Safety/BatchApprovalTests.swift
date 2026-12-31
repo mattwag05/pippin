@@ -24,7 +24,7 @@ final class BatchApprovalTests: XCTestCase {
     func testInterruptedGroup() async throws {
         let box = SafetySandbox()
         defer { box.remove() }
-        let gate = SafetyGate(policyPath: box.policyPath, stateDir: box.stateDir, now: { box.clock.now })
+        let gate = SafetyGate(policyPath: box.policyPath, stateDir: box.stateDir, whoIsHidden: { _ in "Sam Rivera" }, now: { box.clock.now })
         let runner = FakeRunner { argv in
             if !argv.contains("show") && argv.contains("a") { withUnsafeCurrentTask { $0?.cancel() } }
             return (#"{"status":"ok","data":{"title":"Synthetic","isRecurring":false}}"#, false)
@@ -61,7 +61,7 @@ final class BatchApprovalTests: XCTestCase {
         for resume in [false, true] {
             let box = SafetySandbox()
             defer { box.remove() }
-            let gate = SafetyGate(policyPath: box.policyPath, stateDir: box.stateDir, now: { box.clock.now })
+            let gate = SafetyGate(policyPath: box.policyPath, stateDir: box.stateDir, whoIsHidden: { _ in "Sam Rivera" }, now: { box.clock.now })
             let runner = FakeRunner { argv in
                 if argv.contains("delete") { withUnsafeCurrentTask { $0?.cancel() } }
                 return (#"{"status":"ok","data":{"title":"Fixture","isRecurring":false}}"#, false)
@@ -90,7 +90,7 @@ final class BatchApprovalTests: XCTestCase {
     func testRemainingRepeat() async throws {
         let box = SafetySandbox()
         defer { box.remove() }
-        let gate = SafetyGate(policyPath: box.policyPath, stateDir: box.stateDir, now: { box.clock.now })
+        let gate = SafetyGate(policyPath: box.policyPath, stateDir: box.stateDir, whoIsHidden: { _ in "Sam Rivera" }, now: { box.clock.now })
         let runner = FakeRunner { argv in
             if argv.contains("delete") && argv.contains("ordinary") { withUnsafeCurrentTask { $0?.cancel() } }
             return argv.contains("ordinary") ? (#"{"status":"ok","data":{"isRecurring":false}}"#, false) :
@@ -129,7 +129,7 @@ final class BatchApprovalTests: XCTestCase {
         for (tool, target) in cases {
             let box = SafetySandbox()
             defer { box.remove() }
-            let gate = SafetyGate(policyPath: box.policyPath, stateDir: box.stateDir, now: { box.clock.now })
+            let gate = SafetyGate(policyPath: box.policyPath, stateDir: box.stateDir, whoIsHidden: { _ in "Sam Rivera" }, now: { box.clock.now })
             let runner = FakeRunner { argv in
                 let item = argv.contains("ordinary") ? #"{"isRecurring":false}"# : target
                 return (#"{"status":"ok","data":\#(item)}"#, false)
@@ -155,7 +155,7 @@ final class BatchApprovalTests: XCTestCase {
     func testRoutineGroup() async throws {
         let box = SafetySandbox()
         defer { box.remove() }
-        let gate = SafetyGate(policyPath: box.policyPath, stateDir: box.stateDir, now: { box.clock.now })
+        let gate = SafetyGate(policyPath: box.policyPath, stateDir: box.stateDir, whoIsHidden: { _ in "Sam Rivera" }, now: { box.clock.now })
         let runner = FakeRunner { _ in (#"{"status":"ok","data":{"title":"Fixture","isLocal":true,"isRecurring":false,"calendarId":"C"}}"#, false) }
         let args = JSONValue.object(["calls": .array((1 ... 50).map { i in
             .object(["tool": .string(i.isMultiple(of: 2) ? "calendar_delete" : "reminders_delete"), "arguments": .object(["id": .string("item-\(i)"), "confirm": .bool(true)])])
@@ -218,7 +218,7 @@ final class BatchApprovalTests: XCTestCase {
         let sandbox = SafetySandbox()
         defer { sandbox.remove() }
         let runner = FakeRunner()
-        let gate = SafetyGate(policyPath: sandbox.policyPath, stateDir: sandbox.stateDir, now: { sandbox.clock.now })
+        let gate = SafetyGate(policyPath: sandbox.policyPath, stateDir: sandbox.stateDir, whoIsHidden: { _ in "Sam Rivera" }, now: { sandbox.clock.now })
         let args = JSONValue.object(["calls": .array((1 ... 100).map { i in
             .object(["tool": .string("contacts_create"), "arguments": .object(["first": .string("Fixture-\(i)")])])
         })])
@@ -245,9 +245,9 @@ final class BatchApprovalTests: XCTestCase {
     func testConcurrentLostReply() async throws {
         let sandbox = SafetySandbox()
         defer { sandbox.remove() }
-        let gate = SafetyGate(policyPath: sandbox.policyPath, stateDir: sandbox.stateDir, now: { sandbox.clock.now })
+        let gate = SafetyGate(policyPath: sandbox.policyPath, stateDir: sandbox.stateDir, whoIsHidden: { _ in "Sam Rivera" }, now: { sandbox.clock.now })
         let runner = FakeRunner()
-        let args = JSONValue.object(["calls": .array([.object(["tool": .string("messages_exclude_remove"), "arguments": .object(["thread": .string("synthetic")])])])])
+        let args = JSONValue.object(["calls": .array([.object(["tool": .string("messages_exclude_remove"), "arguments": .object(["thread": .string("iMessage;-;synthetic")])])])])
         let card = try await Self.call(args, gate: gate, runner: runner)
         let state = try XCTUnwrap(card["requestState"]?.stringValue)
         XCTAssertTrue(runner.actingCalls.isEmpty)
@@ -268,7 +268,7 @@ final class BatchApprovalTests: XCTestCase {
         let sandbox = SafetySandbox()
         defer { sandbox.remove() }
         let clock = sandbox.clock
-        let gate = SafetyGate(policyPath: sandbox.policyPath, stateDir: sandbox.stateDir, now: { clock.now })
+        let gate = SafetyGate(policyPath: sandbox.policyPath, stateDir: sandbox.stateDir, whoIsHidden: { _ in "Sam Rivera" }, now: { clock.now })
         let original = clock.now
         let runner = FakeRunner { _ in
             let item = clock.now == original ? "Fictional meeting" : "Edited"
@@ -276,7 +276,7 @@ final class BatchApprovalTests: XCTestCase {
         }
         let args = JSONValue.object(["calls": .array([
             .object(["tool": .string("calendar_delete"), "arguments": .object(["id": .string("E1"), "confirm": .bool(true)])]),
-            .object(["tool": .string("messages_exclude_add"), "arguments": .object(["thread": .string("synthetic")])]),
+            .object(["tool": .string("messages_exclude_add"), "arguments": .object(["thread": .string("iMessage;-;synthetic")])]),
         ])])
         let card = try await Self.call(args, gate: gate, runner: runner)
         let state = try XCTUnwrap(card["requestState"]?.stringValue)
@@ -302,7 +302,7 @@ final class BatchApprovalTests: XCTestCase {
             sandbox.clock.advance(46)
             return (#"{"status":"ok","data":true}"#, false)
         }
-        let args = JSONValue.object(["calls": .array(["a", "b"].map { .object(["tool": .string("messages_exclude_add"), "arguments": .object(["thread": .string($0)])]) })])
+        let args = JSONValue.object(["calls": .array(["a", "b"].map { .object(["tool": .string("messages_exclude_add"), "arguments": .object(["thread": .string("iMessage;-;\($0)")])]) })])
         let gate = sandbox.gate()
         let first = try await Self.call(args, gate: gate, runner: runner)
         XCTAssertEqual(first["partial"], .bool(true))
@@ -318,7 +318,7 @@ final class BatchApprovalTests: XCTestCase {
         defer { sandbox.remove() }
         let store = StandingApprovals(path: sandbox.root + "/rules.json")
         let tool = try safetyTool("contacts_create")
-        let gate = SafetyGate(policyPath: sandbox.policyPath, stateDir: sandbox.stateDir, standing: store, now: { sandbox.clock.now })
+        let gate = SafetyGate(policyPath: sandbox.policyPath, stateDir: sandbox.stateDir, whoIsHidden: { _ in "Sam Rivera" }, standing: store, now: { sandbox.clock.now })
         let runner = FakeRunner()
         let args = JSONValue.object(["first": .string("Fixture")])
         let key = ApprovalContext.key(tool.name, args)
@@ -359,7 +359,7 @@ final class BatchApprovalTests: XCTestCase {
         XCTAssertNotEqual(CLIIntegrationTests.runProcess(path, args: exact, env: env.merging(["PIPPIN_MCP": "1"]) { $1 }).exitCode, 0)
         let approved = CLIIntegrationTests.runProcess(path, args: exact, env: env)
         XCTAssertEqual(approved.exitCode, 0, approved.stderr)
-        let gate = SafetyGate(policyPath: sandbox.policyPath, stateDir: sandbox.stateDir, standing: StandingApprovals(path: rules))
+        let gate = SafetyGate(policyPath: sandbox.policyPath, stateDir: sandbox.stateDir, whoIsHidden: { _ in "Sam Rivera" }, standing: StandingApprovals(path: rules))
         let runner = FakeRunner()
         let allowed = JSONValue.object(["first": .string("Synthetic")])
         let wrong = await gate.attempt("contacts_create", .object(["first": .string("Changed")]), runner: runner)

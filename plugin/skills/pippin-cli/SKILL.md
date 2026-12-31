@@ -47,6 +47,7 @@ metadata:
 | A phone number or address | `contacts_search` | `{"query":"Alice"}` |
 | Recent conversations | `messages_list` | `{}` |
 | Read a conversation | `messages_show` | `{"conversationId":"<id>"}` |
+| Hide a conversation from agents | `messages_exclude_add` | `{"thread":"Sam Rivera"}` |
 | Draft a text message | `messages_send` | `{"to":"+15551234567","body":"Running late"}` |
 | Voice memos | `memos_list` | `{}` |
 | What a memo says | `memos_transcribe` | `{"id":"<id>"}` |
@@ -58,7 +59,8 @@ metadata:
 - `alert` replaces all alerts. Pass every one you want: `["1d","15m"]`.
 - For one date of a repeating event, pass its `startDate` as `occurrence`. For more, `span` is `future` or `all`.
 - `notes_edit` with `body` replaces the whole text unless `append` is `true`.
-- `messages_send` never sends. It saves a draft.
+- `messages_send` never sends. It only logs a draft, so tell the user to send the text themselves.
+- `[code hidden]` in a text message is a sign-in code that agents do not get. The user reads it in Messages. Never ask for it.
 
 ## Changes that wait for the user
 
@@ -77,7 +79,7 @@ Let the client present native approval forms. Never choose an answer for the use
 | `confirmation_required` | Make the same call with `confirmToken`. |
 | `outcome_unknown` | It may have happened. Make the call in `next_step.next_call` and look. Do not repeat the change. |
 | `access_denied` | Run `doctor`, tell the user what `next_step.human_action` says, and stop. |
-| `policy_denied`, `outside_agent_limits`, `conversation_not_visible` | The user has not allowed this. Say so and stop. |
+| `policy_denied`, `outside_agent_limits`, `conversation_not_visible`, `conversation_excluded` | The user has not allowed this. Say so and stop. |
 | `invalid_config`, `invalid_policy` | Pippin's settings file on the Mac is damaged. Tell the user and stop. |
 | `invalid_cursor`, `action_not_found` | Ask for the list again and use what it returns now. |
 | `rate_limited` | Wait `next_step.retry_after_seconds`. |
@@ -93,7 +95,7 @@ Use it only without MCP tools. It has no dialog, no tokens and no undo, so ask t
 - Mail previews until you add `--confirm`. Deletes need `--force`.
 - There is one output format. Leave `--format` out.
 - Slow work goes to the background: `pippin job run -- memos summarize --all`, then `pippin job wait <id>`.
-- If permissions are missing, the user runs `pippin permissions` once in Terminal. You cannot answer those prompts.
+- If an app has no permission, or the user says "set up Pippin", call `setup` (CLI: `pippin setup calendar`), one app at a time, and say its `tell_user` and `steps`. Only the user can click Allow.
 
 ## More
 

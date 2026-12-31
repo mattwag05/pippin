@@ -157,7 +157,8 @@ public struct RemoteCommand: AsyncParsableCommand {
             must run with --agent-tokens. An agent is read-only unless you name the
             write tools it may call, and writes still pass the safety gate.
             Hold it to some mail accounts, calendars, lists or read tools with the
-            options of `add` and `limit`. It sees no Messages chat until you name one.
+            options of `add` and `limit`. It reads Messages only if you name `messages`
+            in --apps or a chat with --chat.
             Tokens are shown once: send them to a file with --token-file, store them
             in your password manager, then delete the file. Only a hash is kept here.
             """,
@@ -190,7 +191,7 @@ public struct RemoteCommand: AsyncParsableCommand {
             @Option(name: .customLong("list"), help: "Reminders list it may use, by name or id. Repeat for more. Default: every list.")
             public var lists: [String] = []
 
-            @Option(name: .customLong("chat"), help: "Messages conversation it may read, by id, phone number or email address. Repeat for more. Default: none.")
+            @Option(name: .customLong("chat"), help: "Messages conversation it may read: a person or group by name, a phone number, email address or id, or `all`. Repeat for more. Default: every one when --apps names messages, else none.")
             public var chats: [String] = []
 
             @Option(name: .customLong("read-tool"), help: "Read tool it may call, by exact name (for example `mail_list`). Repeat for more. Default: every read tool in its groups.")
@@ -205,7 +206,7 @@ public struct RemoteCommand: AsyncParsableCommand {
                 func pick(_ given: [String], _ old: [String]?) -> [String]? { given.isEmpty ? old : given }
                 return AgentScope(
                     mail: pick(mail, current.mail), calendars: pick(calendars, current.calendars), lists: pick(lists, current.lists),
-                    chats: pick(chats, current.chats), readTools: pick(readTools, current.readTools)
+                    chats: pick(MessagesVisibility.entries(chats), current.chats), readTools: pick(readTools, current.readTools)
                 )
             }
         }
@@ -278,7 +279,7 @@ public struct RemoteCommand: AsyncParsableCommand {
             @Argument(help: "Agent name: lowercase letters, digits and dashes (for example `agent-a`).")
             public var name: String
 
-            @Option(name: .long, help: "Tool groups this agent may see, comma-separated (for example `calendar,reminders`). Default: every group the server exposes.")
+            @Option(name: .long, help: "Tool groups this agent may see, comma-separated (for example `calendar,reminders`). Naming `messages` lets it read your conversations. Default: every group the server exposes.")
             public var apps: String?
 
             @Option(name: .long, help: "Write tools this agent may call, comma-separated, by exact name (for example `reminders_create`). Default: none, so read-only.")
@@ -292,6 +293,14 @@ public struct RemoteCommand: AsyncParsableCommand {
             @OptionGroup public var output: OutputOptions
 
             public init() {}
+
+            /// Naming `messages` turns Messages on for this agent. An agent given
+            /// every app without naming it reads no conversation until `limit --chat`.
+            static func scope(apps: [String]?, limits: Limits) -> AgentScope? {
+                let messages = apps?.contains("messages") == true
+                guard messages || !limits.isEmpty else { return nil }
+                return limits.applied(to: AgentScope(chats: messages ? [MessagesVisibility.everyChat] : nil))
+            }
 
             static func list(_ value: String?) -> [String]? {
                 value.map { $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } }
@@ -310,11 +319,14 @@ public struct RemoteCommand: AsyncParsableCommand {
             public mutating func execute() async throws -> AgentResult {
                 let store = AgentTokenStore()
                 let (name, apps, writes, days) = (name, Self.list(apps), Self.list(allowWrite) ?? [], days)
-                let scope = limits.isEmpty ? nil : limits.applied(to: AgentScope())
+                var limits = limits
+                let chosen = try MessagesCommand.chatEntries(limits.chats)
+                limits.chats = chosen.entries
+                let scope = Self.scope(apps: apps, limits: limits)
                 // A token that was issued but could not be written is no use: take it back.
                 return try AgentResult(tokenOutput.issue(name: name, store: store, undo: { try? store.revoke(name: name) }) {
                     try store.add(name: name, apps: apps, writeTools: writes, scope: scope, lifetimeDays: days)
-                })
+                }, warnings: chosen.warnings.isEmpty ? nil : chosen.warnings)
             }
         }
 
@@ -355,7 +367,10 @@ public struct RemoteCommand: AsyncParsableCommand {
 
             public mutating func execute() async throws -> AgentResult {
                 let store = AgentTokenStore()
-                let (limits, clear, name) = (limits, clear, name)
+                var named = limits
+                let chosen = try MessagesCommand.chatEntries(limits.chats)
+                named.chats = chosen.entries
+                let (limits, clear, name) = (named, clear, name)
                 try store.limit(name: name) { agent in
                     var scope = agent.scope ?? AgentScope()
                     if clear.contains("mail") { scope.mail = nil }
@@ -365,7 +380,7 @@ public struct RemoteCommand: AsyncParsableCommand {
                     if clear.contains("read-tool") { scope.readTools = nil }
                     agent.scope = limits.applied(to: scope)
                 }
-                return AgentResult(store.summaries().filter { $0.name == name })
+                return AgentResult(store.summaries().filter { $0.name == name }, warnings: chosen.warnings.isEmpty ? nil : chosen.warnings)
             }
         }
 

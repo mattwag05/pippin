@@ -4,6 +4,42 @@
     "action" : {
       "type" : "string"
     },
+    "conversations" : {
+      "items" : {
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "id",
+          "name"
+        ],
+        "type" : "object"
+      },
+      "type" : "array"
+    },
+    "not_covered" : {
+      "items" : {
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "id",
+          "name"
+        ],
+        "type" : "object"
+      },
+      "type" : "array"
+    },
     "threads" : {
       "items" : {
         "type" : "string"

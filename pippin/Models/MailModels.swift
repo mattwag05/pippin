@@ -99,13 +99,13 @@ extension MailBridgeError: RemediableError {
             return .call(tool: "mail_list", args: ["mailbox": "Sent"], argv: ["mail", "list", "--mailbox", "Sent"])
         case .invalidMailbox: return .call(tool: "mail_mailboxes", argv: ["mail", "mailboxes"])
         case .accessDenied:
-            return .human("Run `pippin permissions` in a terminal and approve Automation control of Mail.")
+            return SetupApp.mail.nextStep(human: "Run `pippin setup mail` on this Mac and click Allow.")
         }
     }
 
     public var remediation: Remediation? {
         switch self {
-        case .accessDenied: return .automationAccess(app: "Mail", trigger: "pippin mail list")
+        case .accessDenied: return .automationAccess(app: "Mail", trigger: "pippin setup mail")
         default: return nil
         }
     }

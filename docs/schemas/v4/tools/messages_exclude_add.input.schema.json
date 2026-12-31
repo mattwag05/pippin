@@ -16,7 +16,7 @@
       "type" : "string"
     },
     "thread" : {
-      "description" : "Thread GUID from messages_list / messages_show.",
+      "description" : "The person's or group's name, or an id from messages_list.",
       "type" : "string"
     }
   },

@@ -1686,6 +1686,19 @@
     },
     {
       "arguments" : {
+        "app" : [
+          "<0>"
+        ]
+      },
+      "cli" : "pippin setup",
+      "effect" : "write",
+      "input_schema" : "tools/setup.input.schema.json",
+      "name" : "setup",
+      "output_schema" : "tools/setup.output.schema.json",
+      "verify_with" : "doctor"
+    },
+    {
+      "arguments" : {
         "argv" : [
           "<0>"
         ]

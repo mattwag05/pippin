@@ -64,6 +64,18 @@ public struct McpServerCommand: AsyncParsableCommand {
         return asked
     }
 
+    /// The switches a person sets in an agent app that installs Pippin with one
+    /// click: `PIPPIN_USE_MAIL=false` turns Mail off. Nil when none is off.
+    /// An app hands over what it has, so a switch it left out or did not fill in
+    /// stays on, as it shows there, and any other value is off.
+    static func chosenApps(_ environment: [String: String] = ProcessInfo.processInfo.environment) -> Set<String>? {
+        let off = SetupApp.allCases.map(\.rawValue).filter { app in
+            guard let value = environment["PIPPIN_USE_\(app.uppercased())"]?.trimmingCharacters(in: .whitespaces).lowercased() else { return false }
+            return !["", "true", "1"].contains(value) && !value.hasPrefix("${")
+        }
+        return off.isEmpty ? nil : Set(MCPToolRegistry.tools.map(MCPDispatcher.app(of:))).subtracting(off)
+    }
+
     public func validate() throws {
         _ = try appFilter()
         if http != nil {
@@ -84,7 +96,12 @@ public struct McpServerCommand: AsyncParsableCommand {
     }
 
     public func run() async throws {
-        let apps = try appFilter()
+        // An app the person switched off is off in every tool, also those that gather from several.
+        let chosen = http == nil ? Self.chosenApps() : nil
+        let named = try appFilter()
+        let apps = chosen.map { named?.intersection($0) ?? $0 } ?? named
+        var caller = CallerIdentity.local
+        caller.scope = chosen.map { AgentScope(apps: $0.sorted()) }
         if listTools {
             try printToolListing(apps: apps)
             return
@@ -143,8 +160,9 @@ public struct McpServerCommand: AsyncParsableCommand {
                 forms = mcpSupportedVersions.dropFirst().contains(version) && ApprovalContext.supports(request.params?["capabilities"])
             }
             let activePipe = forms ? pipe : nil
+            let caller = caller
             let answer: @Sendable () async -> Void = {
-                guard let response = await MCPDispatcher.$legacyPipe.withValue(activePipe, operation: { await MCPDispatcher.handle(request, pippinPath: pippinPath, apps: apps) }), !Task.isCancelled else { return }
+                guard let response = await MCPDispatcher.$legacyPipe.withValue(activePipe, operation: { await MCPDispatcher.handle(request, pippinPath: pippinPath, apps: apps, caller: caller) }), !Task.isCancelled else { return }
                 do {
                     try MCPStdioWriter.send(response)
                 } catch {

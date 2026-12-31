@@ -31,6 +31,7 @@ enum ToolDataAccess {
         "actions_extract": [.mail, .notes, .reminders],
         "status": [.mail, .calendar, .reminders, .notes, .contacts],
         "doctor": Set(PersonalDataKind.allCases),
+        "setup": Set(PersonalDataKind.allCases),
         "memos_capture_to_reminders": [.memos, .reminders],
         "batch": Set(PersonalDataKind.allCases),
         "job_run": Set(PersonalDataKind.allCases),

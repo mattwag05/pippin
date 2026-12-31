@@ -10,9 +10,9 @@ Every control on this page is enforced in one place: `SafetyGate.run`, which `MC
 
 The plain CLI does not pass through it. `pippin mail send --confirm` typed in a terminal is not checked against the policy, needs no token, is not rate limited and is not written to the action log. The CLI keeps the gates it already had (`--confirm` on sends, `--force` on deletes, the Messages autonomous-send gate, the Messages exclude list and the Messages audit log). What the CLI adds here is read access and undo: `pippin policy show`, `pippin log`, `pippin undo`.
 
-The Messages exclude list applies in both worlds and predates the gate. `messages exclude add <id>` hides a conversation from every Messages read in both the CLI and the MCP tools. The id may be a chat guid, a phone or email, and an entry matches every form `showConversation` resolves, so no spelling of an excluded chat can be read around. The list lives in the config (`messages.excludedThreads`), and `messages exclude list` shows it. It is a read gate only: a config file that does not parse is refused rather than read as an empty list, so the filter fails closed.
+The Messages exclude list applies in both worlds and predates the gate. `messages exclude add "Sam Rivera"` hides a conversation from every Messages read in both the CLI and the MCP tools. It takes a person's or group's name, a chat id, a phone number or an email address, and an entry matches every form `showConversation` resolves, so no spelling of an excluded chat can be read around. The list lives in the config (`messages.excludedThreads`), and `messages exclude list` shows it. It is a read gate only: a config file that does not parse is refused rather than read as an empty list, so the filter fails closed.
 
-A separate read gate applies to agents: a Messages conversation is hidden from every agent until the owner names it (see §8).
+Two more read gates apply to agents only: the owner can hold them to named conversations, and they get no sign-in codes (see §8).
 
 | Control | MCP tools | Plain CLI |
 | --- | --- | --- |
@@ -244,7 +244,7 @@ The stored result is the tool's full answer, so `idempotency.json` can hold what
 
 ## 8. Agent limits
 
-An agent reached over `pippin remote` (with its own token, or signed in with OAuth) can be limited to named accounts, mailboxes, calendars, reminder lists, conversations, apps and read tools. The owner sets the limits with `pippin remote agent add` or `pippin remote agent limit`; the server hands them to every child process it starts for that agent, and the code that opens Mail, EventKit and the Messages database applies them. `AgentScope` is the rule. A command typed in a terminal, and any client on the stdio transport, is not limited.
+An agent reached over `pippin remote` (with its own token, or signed in with OAuth) can be limited to named accounts, mailboxes, calendars, reminder lists, conversations, apps and read tools. The owner sets the limits with `pippin remote agent add` or `pippin remote agent limit`; the server hands them to every child process it starts for that agent, and the code that opens Mail, EventKit and the Messages database applies them. `AgentScope` is the rule. A command typed in a terminal, and any client on the stdio transport, is not limited, except that the owner can hold stdio clients to named Messages conversations.
 
 - A limit can name mail accounts or `Account/Mailbox` pairs, calendars by name or id, reminder lists by name or id, and Messages conversations by id or handle. `AgentScopeTests.testMailboxesAreHeldPerAccount`, `AgentScopeTests.testCalendarsAndListsAreNamedByTitleOrId`
 - A name matches every calendar or list that has it, in any account. Where two share a name, give the id to allow only one.
@@ -258,14 +258,35 @@ An agent reached over `pippin remote` (with its own token, or signed in with OAu
 - Changing limits keeps the agent's token and applies at once. `AgentScopeTests.testChangingLimitsKeepsTheTokenAndAppliesAtOnce`
 - There is no limit by Notes folder.
 
-### Messages conversations are opt-in
+### Which Messages conversations an agent reads
 
-A Messages conversation is hidden from every agent, and from every remote client, until the owner names it. An agent names conversations with `--chat` (`pippin remote agent add` or `limit`); a signed-in or stdio client uses `messages.visibleToAgents` in the config, and the owner uses `pippin messages visible add <id>` in a terminal. An agent whose list is empty sees none: the absence of a limit here means no access, the opposite of the other limits.
+| Caller | Reads | To change it |
+| --- | --- | --- |
+| An app on this Mac (stdio) | every conversation | `pippin messages visible add "Sam Rivera"` holds it to the ones you name, `visible all` ends that |
+| An agent with its own token | every conversation if you named `messages` in `--apps`, else none | `--chat <id>` or `--chat all` on `pippin remote agent add` or `limit` |
+| A client signed in remotely | none | `pippin messages visible all --remote`, or `visible add "Sam Rivera"` |
 
-- No conversation is visible to an agent until one is named, and reads keep to the visible ones. `AgentScopeTests.testNoChatIsVisibleToAnAgentUntilOneIsNamed`, `AgentScopeTests.testReadsKeepToTheVisibleChats`
-- No tool lets an agent see more than you allowed. An agent can put a conversation on the exclude list, which only hides it; taking one off asks you first. `AgentScopeTests.testAnAgentCannotChangeWhatIsVisible`
-- When an agent can see no conversation, the answer says so and names the command the owner runs. `MessagesCommand.visibilityWarning` (no test covers that warning, only the empty result).
+The exclude list hides a conversation from all of them, whatever this table says. For an app on this Mac, macOS's Full Disk Access is what turns Messages on: with it, an app that has the Messages tools can read your whole message history. Leave `messages` out of `--apps`, or set `"messages_*": "deny"` in the policy file, for an app that should not. For a remote agent the absence of a chat limit means no access, the opposite of the other limits, so a grant that says nothing about Messages opens nothing.
+
+- An app on this Mac needs no list, and a remote caller has nothing without one. `AgentScopeTests.testAppsOnThisMacReadEveryChatAndRemoteCallersNoneUntilTheOwnerSaysSo`, `MessagesForAgentsTests.testAnAppOnThisMacReadsEveryConversationWithNoSetup`, `MessagesForAgentsTests.testARemoteCallerReadsNothingUntilTheOwnerTurnsMessagesOn` (`Tests/PippinTests/`)
+- Naming `messages` for a new agent turns Messages on for it. `AgentScopeTests.testNamingMessagesTurnsThemOnForANewAgent`
+- An update opens nothing the owner had closed: a hidden conversation stays hidden, named ones stay the limit, an emptied list stays empty, and an agent added before 3.2 gains no conversation. `MessagesForAgentsTests.testAConversationTheUserHidStaysHidden`, `MessagesForAgentsTests.testNamedConversationsFromAnOlderVersionStayTheLimit`, `AgentScopeTests.testAGrantFromAnOlderVersionGainsNoChat`
+- Reads keep to the named ones. `AgentScopeTests.testReadsKeepToTheVisibleChats`
+- The server never answers a remote caller's Messages read as if an app on this Mac had asked. `AgentScopeTests.testRemoteCallersNeverUseTheServersOwnMessagesReads`
+- No tool lets an agent see more than you allowed. An agent can put a conversation on the exclude list, which only hides it; taking one off asks you first, on a form that says who the conversation is with, whether the agent gave an id or the whole name. An agent held to some conversations sees only those on the list. Two contacts with one name count as two people. A name on an agent's list still counts when that chat is hidden, so it never opens the others. Looking a chat up by name finds only chats the agent may read, and a hidden name gets the answer an unknown one gets. `ChatByNameTests.testAnAgentLearnsNothingOfChatsItMayNotRead`, `ChatByNameTests.testAnAgentMustGiveTheWholeNameToShowAChatAgain`, `ChatByNameTests.testTheCommandsTakeANameAndSayItBack`, `ChatByNameTests.testTwoContactsWithOneNameAreTwoPeople`, `ChatByNameTests.testTakingAChatOffLeavesNoEntryThatStillCoversIt`, `ApprovalTests.testTheFormSaysWhoAHiddenConversationIsWith`, `AgentScopeTests.testAnAgentCannotChangeWhatIsVisible`, `MessagesForAgentsTests.testAnAgentCannotTurnMessagesOnForItself`
+- A search or a list tells an agent nothing about a hidden conversation, not even that something in it matched or that it got a message. `MessagesForAgentsTests.testAnAgentIsNotToldWhatAHiddenConversationSays`
+- When a list limits an agent, or it can read none, the answer says so and names the command the owner runs. `MessagesForAgentsTests.testNamedConversationsFromAnOlderVersionStayTheLimit`
 - A read or write outside the limits is refused with `outside_agent_limits` (or `conversation_not_visible` for a chat), and the message names only what the agent may use, never what else exists. `AgentScopeTests.testReadsKeepToTheVisibleChats`
+
+### Sign-in codes are left out
+
+Banks and websites text one-time codes, and an agent that reads your messages would come by them. So an agent, on this Mac or another, gets `[code hidden]` in place of the code, in the preview of a conversation, in a search result and in the conversation itself. Your own commands in Terminal show the text as it is. To let agents read codes, set `messages.showCodesToAgents` to `true` in `~/.config/pippin/config.json`.
+
+This is a help and not a guarantee. It goes by the wording in about ten languages, and by the mark Messages puts on a code it recognizes. A code sent with no word about what it is for can get through. A sign-in or password reset link is not changed. Now and then a number that is no sign-in code is hidden, such as a booking's confirmation code. Codes that arrive by mail are not covered.
+
+- Codes are hidden and ordinary numbers stay. `SignInCodesTests.testSignInCodesAreHidden`, `SignInCodesTests.testOrdinaryTextsStayWhole`, `SignInCodesTests.testACodeMessagesItselfMarkedIsHidden` (`Tests/PippinTests/`)
+- No read hands an agent a code, and searching for digits does not find one. `MessagesForAgentsTests.testAnAgentGetsNoSignInCodeFromAnyRead`
+- The owner sees codes and can let agents see them. `MessagesForAgentsTests.testTheOwnerSeesCodesAndCanShowThemToAgents`
 
 ### Outside Apple's apps
 

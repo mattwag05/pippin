@@ -144,7 +144,7 @@ extension ContactsBridgeError: RemediableError {
     public var nextStep: NextStep {
         switch self {
         case .accessDenied:
-            return .human(PrivacyAccess.contacts.step())
+            return SetupApp.contacts.nextStep(human: PrivacyAccess.contacts.step())
         case .contactNotFound, .valueNotFound: return .call(tool: "contacts_list", argv: ["contacts", "list"])
         case .fetchFailed: return .call(tool: "doctor", argv: ["doctor"])
         case .groupNotFound: return .call(tool: "contacts_groups", argv: ["contacts", "groups"])

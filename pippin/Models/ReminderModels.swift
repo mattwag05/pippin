@@ -46,7 +46,7 @@ extension RemindersBridgeError: RemediableError {
     public var nextStep: NextStep {
         switch self {
         case .accessDenied:
-            return .human(PrivacyAccess.reminders.step())
+            return SetupApp.reminders.nextStep(human: PrivacyAccess.reminders.step())
         case .reminderNotFound, .ambiguousId, .idPrefixTooShort:
             return .call(tool: "reminders_list", argv: ["reminders", "list"])
         case .listNotFound, .noDefaultCalendar:

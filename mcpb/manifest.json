@@ -4,7 +4,7 @@
   "display_name": "Pippin for macOS",
   "version": "0.0.0",
   "description": "Mail, Calendar, Reminders, Notes, Contacts, Messages and Voice Memos on macOS for AI agents.",
-  "long_description": "Pippin gives Claude your Apple apps from one local binary. Every call returns one JSON envelope. Changes go through a safety gate: protected calls use native forms or matching saved approvals. When an app has no permission yet, the answer says which command to run once in Terminal.",
+  "long_description": "Pippin gives Claude your Apple apps from one local binary. Every call returns one JSON envelope. Changes go through a safety gate: protected calls use native forms or matching saved approvals. Say \"set up Pippin\" and Claude takes you through the permissions, one app at a time.",
   "author": { "name": "Matthew Wagner" },
   "repository": { "type": "git", "url": "https://github.com/mattwag05/pippin" },
   "homepage": "https://github.com/mattwag05/pippin",
@@ -20,7 +20,66 @@
     "mcp_config": {
       "command": "${__dirname}/server/pippin",
       "args": ["mcp-server"],
-      "env": {}
+      "env": {
+        "PIPPIN_USE_CALENDAR": "${user_config.calendar}",
+        "PIPPIN_USE_REMINDERS": "${user_config.reminders}",
+        "PIPPIN_USE_CONTACTS": "${user_config.contacts}",
+        "PIPPIN_USE_MAIL": "${user_config.mail}",
+        "PIPPIN_USE_NOTES": "${user_config.notes}",
+        "PIPPIN_USE_MESSAGES": "${user_config.messages}",
+        "PIPPIN_USE_MEMOS": "${user_config.memos}"
+      }
+    }
+  },
+  "user_config": {
+    "calendar": {
+      "type": "boolean",
+      "title": "Calendar",
+      "description": "Let Claude use Calendar.",
+      "default": true,
+      "required": false
+    },
+    "reminders": {
+      "type": "boolean",
+      "title": "Reminders",
+      "description": "Let Claude use Reminders.",
+      "default": true,
+      "required": false
+    },
+    "contacts": {
+      "type": "boolean",
+      "title": "Contacts",
+      "description": "Let Claude use Contacts.",
+      "default": true,
+      "required": false
+    },
+    "mail": {
+      "type": "boolean",
+      "title": "Mail",
+      "description": "Let Claude use Mail.",
+      "default": true,
+      "required": false
+    },
+    "notes": {
+      "type": "boolean",
+      "title": "Notes",
+      "description": "Let Claude use Notes.",
+      "default": true,
+      "required": false
+    },
+    "messages": {
+      "type": "boolean",
+      "title": "Messages",
+      "description": "Let Claude use Messages.",
+      "default": true,
+      "required": false
+    },
+    "memos": {
+      "type": "boolean",
+      "title": "Voice Memos",
+      "description": "Let Claude use Voice Memos.",
+      "default": true,
+      "required": false
     }
   },
   "tools": [],

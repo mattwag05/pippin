@@ -64,6 +64,7 @@ public struct ActionsCommand: AsyncParsableCommand {
         }
 
         public mutating func execute() async throws -> AgentResult {
+            if create { try AgentScope.requireApp("reminders") }
             let aiProvider = try AIProviderFactory.make(
                 providerFlag: provider,
                 modelFlag: model,

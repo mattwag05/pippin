@@ -303,9 +303,9 @@ final class MessagesDatabaseTests: XCTestCase {
 
     func testShowThrowsForUnknownConversation() {
         XCTAssertThrowsError(try MessagesDatabase(dbQueue: makeFixtureDB())
-            .showConversation(conversationId: "nonexistent", limit: 10)) { error in
+            .showConversation(conversationId: "iMessage;-;nonexistent", limit: 10)) { error in
                 if case let MessagesError.conversationNotFound(id) = error {
-                    XCTAssertEqual(id, "nonexistent")
+                    XCTAssertEqual(id, "iMessage;-;nonexistent")
                 } else {
                     XCTFail("expected conversationNotFound, got \(error)")
                 }

@@ -349,6 +349,7 @@ enum Undo {
         if caller != nil, let tool = MCPToolRegistry.tools.first(where: { $0.name == entry.tool }) {
             let (rule, source) = try SafetyPolicy.load(path: policyPath, tools: MCPToolRegistry.tools).rule(for: tool)
             if rule == .deny { throw SafetyError.policyDenied(tool: tool.name, source: source) }
+            try AgentScope.requireApp(MCPDispatcher.app(of: tool), caller: caller)
         }
 
         if let verify = sidecar.verify {

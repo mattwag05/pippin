@@ -97,9 +97,12 @@ public struct PippinConfig: Codable, Sendable {
         public var excludedThreads: [String]?
         public var defaultWindowHours: Int?
         public var autonomousAllowlist: [String]?
-        /// Chats that agents on this Mac may read. Absent or empty: none. An agent
-        /// with a token of its own has its own list (`remote agent limit --chat`).
+        /// Chats that agents may read, `*` for every one. Absent: every one for an
+        /// app on this Mac, none for a client signed in remotely. Empty: none. An
+        /// agent with a token of its own has its own list (`remote agent limit --chat`).
         public var visibleToAgents: [String]?
+        /// `true` gives agents the sign-in codes that arrive by text (`SignInCodes`).
+        public var showCodesToAgents: Bool?
     }
 
     public struct MailConfig: Codable, Sendable {

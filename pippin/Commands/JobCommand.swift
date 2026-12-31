@@ -216,6 +216,7 @@ public struct JobCommand: AsyncParsableCommand {
             guard tail >= 0 else { throw ValidationError("--tail must not be negative.") }
             let store = JobStore()
             let job = try store.read(id)
+            guard AgentScope.reaches(argv: job.argv) else { throw AgentScopeError.jobOfAppOff }
             let stdoutTail = store.tailStdout(job.id, maxBytes: tail)
             let stderrTail = store.tailStderr(job.id, maxBytes: tail)
             let view = JobView(job: job, stdoutTail: stdoutTail, stderrTail: stderrTail)
@@ -247,7 +248,7 @@ public struct JobCommand: AsyncParsableCommand {
 
         public mutating func execute() async throws -> AgentResult {
             let store = JobStore()
-            var jobs = store.all().sorted { $0.startedAt > $1.startedAt }
+            var jobs = store.all().filter { AgentScope.reaches(argv: $0.argv) }.sorted { $0.startedAt > $1.startedAt }
             if let filter = status {
                 jobs = jobs.filter { $0.status == filter }
             }
@@ -285,6 +286,7 @@ public struct JobCommand: AsyncParsableCommand {
             // Resolve prefix once; subsequent reads use the canonical id
             // so we don't re-scan the job dir on every 200ms tick.
             let canonicalId = try store.resolve(id)
+            guard try AgentScope.reaches(argv: store.readCanonical(canonicalId).argv) else { throw AgentScopeError.jobOfAppOff }
             let deadline: Date? = timeout > 0 ? Date().addingTimeInterval(Double(timeout)) : nil
             let pollDelayNs = UInt64(max(10, pollMs)) * 1_000_000
 

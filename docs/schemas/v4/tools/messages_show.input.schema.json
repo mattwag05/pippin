@@ -4,7 +4,7 @@
   "description" : "Read one conversation.",
   "properties" : {
     "conversationId" : {
-      "description" : "Conversation GUID from messages_list.",
+      "description" : "Conversation id from messages_list, or the person's or group's name.",
       "type" : "string"
     },
     "limit" : {

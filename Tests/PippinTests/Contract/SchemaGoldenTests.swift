@@ -78,6 +78,7 @@ final class SchemaGoldenTests: XCTestCase {
         "digest": object(DigestPayload.self),
         "status": object(StatusReport.self),
         "doctor": rows(DiagnosticCheck.self),
+        "setup": object(SetupReport.self),
         "job_list": rows(Job.self),
         "job_run": object(Job.self),
         "job_wait": object(Job.self),

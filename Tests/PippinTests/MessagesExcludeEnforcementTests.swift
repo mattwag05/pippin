@@ -166,7 +166,7 @@ final class MessagesExcludeEnforcementTests: XCTestCase {
 
     func testPercentAndUnderscoreInAnIdAreLiteral() throws {
         let db = try MessagesDatabase(dbQueue: MessagesFixture.standard())
-        assertLookupFails(db, "%group*", code: "conversation_not_found")
+        assertLookupFails(db, "iMessage;-;%group*", code: "conversation_not_found")
         assertLookupFails(db, "iMessage;-;group_*", code: "conversation_not_found")
         // The same shapes with only `*` do resolve, so the lookups above failed on the metacharacter.
         let (conversation, _, _) = try db.showConversation(conversationId: "iMessage;-;group*")

@@ -103,6 +103,27 @@ final class UndoTests: XCTestCase {
         return nil
     }
 
+    /// The person turned Reminders off in the agent app's settings after the change was made.
+    func testAnAppThatIsOffIsNotTouchedByUndo() async throws {
+        let item = FakeItem(["id": .string("REMINDER-FULL-ID"), "title": .string("Call"), "isCompleted": .bool(false)], flags: Self.reminderFlags)
+        let entry = try await act("reminders_complete", .object(["id": .string("R")]), runner: item.runner)
+        setenv(AgentScope.environmentKey, AgentScope(apps: ["calendar"]).environmentValue, 1)
+        defer { unsetenv(AgentScope.environmentKey) }
+        let ran = FakeRunner { _ in
+            XCTFail("Reminders was read")
+            return ("{}", false)
+        }
+        do {
+            _ = try await Undo.perform(id: entry.id, stateDir: sandbox.stateDir, policyPath: sandbox.policyPath, caller: "local", run: ran.run)
+            XCTFail("undone")
+        } catch { XCTAssertEqual(agentErrorCode(for: error), "outside_agent_limits") }
+        // Nor read to show it on a form.
+        var local = CallerIdentity.local
+        local.scope = AgentScope(apps: ["calendar"])
+        let asked = await sandbox.gate(owner: FakeOwner(.approved)).attempt("undo", .object(["id": .string(entry.id)]), caller: local, runner: ran)
+        XCTAssertEqual(asked.code, "outside_agent_limits")
+    }
+
     // MARK: - Reminders
 
     func testUndoRemindersCompleteUncompletes() async throws {
