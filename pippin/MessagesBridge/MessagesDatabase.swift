@@ -14,6 +14,8 @@ public enum MessagesError: LocalizedError, Sendable {
     case nameNotFound(String, contactsOff: Bool)
     case partOfName(String, String)
     case numberNotFound(String)
+    /// An entry on the exclude list that fits no conversation and nobody in Contacts.
+    case hiddenEntryUnclear(String)
     case databaseError(String)
 
     public var errorDescription: String? {
@@ -37,6 +39,8 @@ public enum MessagesError: LocalizedError, Sendable {
             return "\"\(name)\" is part of a name. To let an agent read this conversation, give the whole name: \"\(whole)\"."
         case let .numberNotFound(number):
             return "No conversation with \(number) was found among those this call may use. For a number with no conversation yet, start with + and the country code and leave out spaces, like +15551234567."
+        case let .hiddenEntryUnclear(typed):
+            return "\"\(typed)\" is on the list of hidden conversations, and Pippin cannot tell which one it means. Until this is settled, agents read only conversations you named for them. If it is a person's name, letting Pippin read Contacts may be enough. If not, run `pippin messages exclude remove` with exactly these words, then hide the right conversation by name or number."
         case let .databaseError(detail):
             return "Messages database error: \(detail)"
         }
@@ -50,6 +54,7 @@ extension MessagesError: RemediableError {
         case .accessDenied: return "access_denied"
         case .conversationNotFound, .nameNotFound, .numberNotFound: return "conversation_not_found"
         case .conversationExcluded: return "conversation_excluded"
+        case .hiddenEntryUnclear: return "hidden_entry_unclear"
         case .ambiguousConversation, .ambiguousName, .partOfName: return "ambiguous_conversation"
         case .databaseError: return "database_error"
         }
@@ -64,6 +69,8 @@ extension MessagesError: RemediableError {
         case .conversationNotFound, .ambiguousConversation, .ambiguousName, .nameNotFound, .partOfName, .numberNotFound:
             return .call(tool: "messages_list", argv: ["messages", "list"])
         case .conversationExcluded: return .none
+        case .hiddenEntryUnclear:
+            return .human("Ask the user which conversation they meant to hide. They can take the old entry off with `pippin messages exclude remove`, then hide the right one by name or number.")
         case .databaseError: return .call(tool: "doctor", argv: ["doctor"])
         }
     }

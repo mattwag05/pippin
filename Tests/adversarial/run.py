@@ -403,6 +403,22 @@ def main():
         check("limits", f"{label} finds a chat by its name", code(r) == "ok" and "GROUP-ONLY" in json.dumps(r), r)
         same = [json.dumps(client("messages_show", conversationId=name)["error"], sort_keys=True).replace(name, "X") for name in ("Party Planning", "No Such Chat")]
         check("limits", f"{label} gets one answer for a hidden name and an unknown one", same[0] == same[1], same)
+    # What 3.1 saved as it was typed hides the same chat now.
+    for typed in ("1 (555) 01-02", "1555 0102", "SMS;-;1-555-0102"):
+        config({"messages": {"excludedThreads": [typed, "iMessage;+;chat6"]}})
+        for label, client in [("a remote agent given Messages", lambda tool, **a: call("texts", tool, **a)), ("an app on this Mac", stdio.call)]:
+            r = json.dumps([client("messages_list"), client("messages_search", query="ONLY"),
+                            *(client("messages_show", conversationId=i) for i in ("iMessage;-;+15550102", "+15550102", "1 555 0102"))])
+            check("limits", f"{label} does not read a chat hidden in 3.1 as {typed!r}", "HIDDEN-ONLY" not in r and "FAMILY-ONLY" in r, r)
+    config({"resolveContacts": False, "messages": {"excludedThreads": ["Somebody Else"]}})
+    for label, client in [("a remote agent given Messages", lambda tool, **a: call("texts", tool, **a)), ("an app on this Mac", stdio.call)]:
+        r = [client("messages_list"), client("messages_search", query="ONLY"), client("messages_show", conversationId="iMessage;-;+15550102")]
+        check("limits", f"{label} reads nothing while a hidden name fits nobody", {code(x) for x in r} == {"hidden_entry_unclear"}, r)
+    r = home("messages_show", conversationId="SMS;-;+15550101")
+    check("limits", "and one held to named chats still reads those", code(r) == "ok", r)
+    r = stdio.call("messages_exclude_list")
+    check("limits", "the list says which entry that is", "Somebody Else" in json.dumps(r.get("warnings")), r)
+    config({"messages": {"excludedThreads": ["iMessage;-;+15550102", "iMessage;+;chat6"]}})
     r = [code(call("texts", "messages_exclude_add", thread="Book Club")), code(call("everyapp", "messages_show", conversationId="Book Club"))]
     check("limits", "a name gives no agent a tool or a chat it lacks", "ok" not in r and len(excluded()) == 2, (r, excluded()))
     r = [call("everyapp", "messages_exclude_list"), home("messages_exclude_list")]

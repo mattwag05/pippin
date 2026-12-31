@@ -465,14 +465,16 @@ final class SafetyGate: @unchecked Sendable {
                 let seenFiles = ProtectedAction.fileHashes(files)
                 // An agent is not told that the chat is hidden, so only the owner reads this.
                 var writesToHidden = false
-                if does == "messages_send", let handle = shown?["recipient"]?.stringValue, shown?["new_conversation"]?.boolValue != false {
+                if does == "messages_send", let handle = shown?["recipient"]?.stringValue {
                     writesToHidden = await detachBlocking { [isHidden] in isHidden(handle) }
                 }
                 let request = ProtectedAction.request(
                     caller: caller, tool: tool.name, action: undoing == nil ? protected : "undo an earlier action: \(protected)",
                     args: argsNow, preview: shown, target: shownTarget,
                     restores: (undoing?.inverse ?? []).filter { $0.hasPrefix("--") && $0 != "--" && $0 != "--format" },
-                    warnings: (writesToHidden ? ["You hid your conversation with this number or address from agents. This one does not know that"] : [])
+                    warnings: (!writesToHidden ? [] : shown?["new_conversation"]?.boolValue == false
+                        ? ["An entry on your list of hidden conversations fits nobody Pippin knows, so it could mean this one"]
+                        : ["You hid your conversation with this number or address from agents. This one does not know that"])
                         + (does == "messages_send" ? ProtectedAction.contactWarning(shown, log: log) : [])
                 )
                 let seen = ProtectedAction.fingerprint(args: argsNow, preview: shown, target: target)

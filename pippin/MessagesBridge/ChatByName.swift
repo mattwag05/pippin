@@ -16,7 +16,7 @@ public struct NamedChat: Sendable, Equatable {
 
     /// Two chats with one person (iMessage and SMS, a number and an email
     /// address) are one conversation to whoever asks for it by name.
-    fileprivate var who: String { isGroup ? id : ChatName.folded(name) + "|" + (handle ?? "") }
+    var who: String { isGroup ? id : ChatName.folded(name) + "|" + (handle ?? "") }
 
     var described: String {
         isGroup ? "the group \(name)" : handle.map { "\(name) (\($0))" } ?? name
@@ -41,7 +41,7 @@ enum ChatName {
             .split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 
-    private static func words(_ name: String) -> [String] {
+    static func words(_ name: String) -> [String] {
         folded(name).split { !$0.isLetter && !$0.isNumber }.map(String.init)
     }
 
@@ -111,11 +111,15 @@ extension MessagesDatabase {
 
     /// Whether `id` is a chat's own id, of a form `ChatName.isId` does not know.
     func hasChat(_ id: String, excluded: Set<String>, onlyExcluded: Bool, visible: Set<String>?) throws -> Bool {
+        try !chats(withId: id, excluded: excluded, onlyExcluded: onlyExcluded, visible: visible).isEmpty
+    }
+
+    func chats(withId id: String, excluded: Set<String>, onlyExcluded: Bool, visible: Set<String>?) throws -> [String] {
         try readWrapping { db in
-            try Row.fetchAll(db, sql: "SELECT guid, chat_identifier FROM chat WHERE guid = ? OR chat_identifier = ?", arguments: [id, id]).contains { row in
+            try Row.fetchAll(db, sql: "SELECT guid, chat_identifier FROM chat WHERE guid = ? OR chat_identifier = ?", arguments: [id, id]).filter { row in
                 Self.isExcluded(guid: row["guid"] ?? "", identifier: row["chat_identifier"], by: excluded) == onlyExcluded
                     && (visible.map { Self.isExcluded(guid: row["guid"] ?? "", identifier: row["chat_identifier"], by: $0) } ?? true)
-            }
+            }.compactMap { $0["guid"] }
         }
     }
 
@@ -186,12 +190,23 @@ extension MessagesCommand {
         let unknown = "Pippin knows no name for it. Check the id before you allow this."
         guard let config = try? AIProviderFactory.loadConfigOrThrow(), let db = try? MessagesDatabase(dbPath: MessagesDatabase.defaultDBPath())
         else { return unknown }
-        let (excluded, contacts) = (Set(config.messages?.excludedThreads ?? []), contactIndex(config: config))
-        guard let chats = try? db.namedChats(excluded: excluded, onlyExcluded: true, visible: nil, contactIndex: contacts),
-              let chosen = try? choose(typed, among: true, excluded: excluded, visible: nil, byAgent: true, open: { db }, contacts: { contacts })
+        guard let hidden = try? hidden(config, in: db) else { return unknown }
+        let (list, contacts) = (config.messages?.excludedThreads ?? [], contactIndex(config: config))
+        guard let chosen = try? choose(typed, among: true, excluded: hidden.all, visible: nil, byAgent: true, open: { db }, contacts: { contacts }),
+              let left = try? hidden.removing(chosen, from: list, typed: typed), let after = try? Self.hidden(left, config, in: db)
         else { return unknown }
+        // Everything this would show, which can be more than one person for an entry as it was typed before 3.2.
+        let opened = Set(hidden.entries.flatMap(\.chats)).subtracting(after.entries.flatMap(\.chats))
+        let chats = (try? db.namedChats(excluded: hidden.all, onlyExcluded: true, visible: nil, contactIndex: contacts)) ?? []
         var names: [String] = []
-        for chat in chats where MessagesVisibility.overlaps(chat.id, Set(chosen.entries)) && !names.contains(chat.name) { names.append(chat.name) }
+        for id in hidden.entries.flatMap(\.chats) where opened.contains(id) {
+            let chat = chats.first { $0.id == id }
+            let name = chat.map { $0.isGroup ? $0.name : $0.described } ?? id.components(separatedBy: ";").last ?? id
+            if !names.contains(name) { names.append(name) }
+        }
+        if after.unclear.count < hidden.unclear.count {
+            names.append("Pippin cannot tell whom \"\(ApprovalCard.oneLine(typed, limit: 80))\" means. Without it, agents can read every conversation you did not hide another way")
+        }
         return names.isEmpty ? unknown : names.joined(separator: ", ")
     }
 
@@ -202,13 +217,26 @@ extension MessagesCommand {
         // The exclude list holds on top of what an agent is allowed, so a hidden chat is
         // found there like any other. Left out, its name would allow nothing without a word.
         let onlyShown = purpose == .hide || purpose == .unhide
+        let listed = onlyShown ? config?.messages?.excludedThreads ?? [] : []
+        // An id goes on the list without Messages being open, and nothing on it needs reading then.
+        let excluded = listed.isEmpty || listed.contains(typed) || isPlainId(typed) ? Set(listed)
+            : try {
+                let hidden = try hidden(config, in: MessagesDatabase(dbPath: MessagesDatabase.defaultDBPath()))
+                // An agent is not told that a chat is hidden already.
+                return purpose == .hide && CallerIdentity.currentId() == nil ? hidden.sure : hidden.all
+            }()
         return try choose(
             typed, among: purpose == .unhide, whole: purpose == .allow,
-            excluded: onlyShown ? Set(config?.messages?.excludedThreads ?? []) : [], visible: MessagesVisibility.visible(config: config),
+            excluded: excluded, visible: MessagesVisibility.visible(config: config),
             byAgent: CallerIdentity.currentId() != nil,
             open: { try MessagesDatabase(dbPath: MessagesDatabase.defaultDBPath()) },
             contacts: { contactIndex(config: config) }
         )
+    }
+
+    /// Whether `choose` passes `typed` on as it stands.
+    private static func isPlainId(_ typed: String) -> Bool {
+        ChatName.isId(typed) && (!ChatName.isPhone(typed) || typed.wholeMatch(of: /\+\d+/) != nil)
     }
 
     /// What the call does with the chat, which decides where a name is looked up.
@@ -227,7 +255,7 @@ extension MessagesCommand {
         if hidden, excluded.contains(typed) { return ChosenChats(entries: [typed]) }
         if ChatName.isId(typed) {
             // A number typed the way people write it must not end up as an entry that hides nothing.
-            guard ChatName.isPhone(typed), typed.wholeMatch(of: /\+\d+/) == nil, !excluded.contains(typed) else { return ChosenChats(entries: [typed]) }
+            guard !isPlainId(typed), !excluded.contains(typed) else { return ChosenChats(entries: [typed]) }
             let db = try open()
             let found = try db.chats(withNumber: typed, excluded: excluded, onlyExcluded: hidden, visible: visible)
             guard found.isEmpty else { return ChosenChats(entries: found) }
@@ -238,7 +266,9 @@ extension MessagesCommand {
             throw MessagesError.numberNotFound(typed)
         }
         let db = try open()
-        guard try !db.hasChat(typed, excluded: excluded, onlyExcluded: hidden, visible: visible) else { return ChosenChats(entries: [typed]) }
+        // By its full id, which still says what it is when the chat is gone.
+        let known = try db.chats(withId: typed, excluded: excluded, onlyExcluded: hidden, visible: visible)
+        guard known.isEmpty else { return ChosenChats(entries: known) }
         let contacts = contacts()
         let chats = try db.namedChats(excluded: excluded, onlyExcluded: hidden, visible: visible, contactIndex: contacts)
         // The owner's yes covers what the approval form shows, so an agent must give the whole name there.

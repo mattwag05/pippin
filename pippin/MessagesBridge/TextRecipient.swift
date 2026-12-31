@@ -185,8 +185,9 @@ extension MessagesCommand {
     /// Whom a text would go to, for whoever is asking.
     static func recipient(_ typed: String) throws -> TextRecipient {
         let config = try AIProviderFactory.loadConfigOrThrow()
-        return try MessagesDatabase(dbPath: MessagesDatabase.defaultDBPath()).recipient(
-            typed, excluded: Set(config?.messages?.excludedThreads ?? []), visible: MessagesVisibility.visible(config: config),
+        let db = try MessagesDatabase(dbPath: MessagesDatabase.defaultDBPath())
+        return try db.recipient(
+            typed, excluded: hidden(config, in: db).all, visible: MessagesVisibility.visible(config: config),
             contacts: {
                 // A large address book takes several turns, each going on where the last one stopped.
                 var index = contactIndex(config: config)
@@ -196,12 +197,15 @@ extension MessagesCommand {
         )
     }
 
-    /// For the approval: whether the owner hid the chat with this number from
-    /// agents. True when Pippin cannot tell, so the owner is asked.
+    /// For the approval: whether the owner hid the chat with this number, address or id
+    /// from agents, or an entry nobody can match may stand for it. True when Pippin cannot tell, so the owner is asked.
     static func isHidden(_ handle: String) -> Bool {
         do {
-            let excluded = try Set(AIProviderFactory.loadConfigOrThrow()?.messages?.excludedThreads ?? [])
-            return try MessagesDatabase(dbPath: MessagesDatabase.defaultDBPath()).hides(handle, excluded: excluded)
+            let config = try AIProviderFactory.loadConfigOrThrow()
+            guard config?.messages?.excludedThreads?.isEmpty == false else { return false }
+            let db = try MessagesDatabase(dbPath: MessagesDatabase.defaultDBPath())
+            let hidden = try hidden(config, in: db)
+            return try hidden.mayHide(handle.components(separatedBy: ";").last ?? handle) || db.hides(handle, excluded: hidden.all)
         } catch {
             return true
         }

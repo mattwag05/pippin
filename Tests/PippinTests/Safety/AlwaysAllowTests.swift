@@ -440,6 +440,17 @@ final class AlwaysAllowTests: XCTestCase {
         XCTAssertEqual(window.questions.count, 1)
     }
 
+    /// An entry on the exclude list that nobody can match could mean any conversation.
+    func testATextToAChatThatMayBeHiddenAsksWhateverSwitchIsOn() async throws {
+        let (window, runner) = (FakeWindow(.denied), texts())
+        let gate = gate(window, hidden: true)
+        try gate.always.set(.sendTexts, on: true, for: claude)
+        let result = await gate.attempt("messages_send", .object(["to": .string("Sam Rivera"), "body": .string("hi")]), caller: claude, runner: runner)
+        XCTAssertEqual(result.code, "approval_denied")
+        XCTAssertTrue(try XCTUnwrap(window.questions.first).text.contains("could mean this one"))
+        XCTAssertEqual(runner.actingCalls, [])
+    }
+
     /// Agents may write in Contacts, so a name there is not proof.
     func testTheOwnerIsToldWhenAnAgentWroteTheContact() async throws {
         let (window, runner) = (FakeWindow(.denied), texts("Mom (+15550100001)"))

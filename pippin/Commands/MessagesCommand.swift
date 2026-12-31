@@ -64,9 +64,9 @@ public struct MessagesCommand: AsyncParsableCommand {
             let messagesConfig = config?.messages
             let windowHours = sinceHours ?? messagesConfig?.defaultWindowHours ?? 48
             let since = Date().addingTimeInterval(-Double(windowHours) * 3600)
-            let excluded = Set(messagesConfig?.excludedThreads ?? [])
             let visible = MessagesVisibility.visible(config: config)
             let db = try MessagesDatabase(dbPath: MessagesDatabase.defaultDBPath())
+            let excluded = try MessagesCommand.excluded(config, visible: visible, in: db)
             let (convs, excludedCount) = try db.listConversations(
                 since: since,
                 limit: limit,
@@ -118,9 +118,9 @@ public struct MessagesCommand: AsyncParsableCommand {
             let since = Date().addingTimeInterval(-Double(sinceHours) * 3600)
             // Throws on an unparseable config: an unreadable exclude list must not read as empty.
             let config = try AIProviderFactory.loadConfigOrThrow()
-            let excluded = Set(config?.messages?.excludedThreads ?? [])
             let visible = MessagesVisibility.visible(config: config)
             let db = try MessagesDatabase(dbPath: MessagesDatabase.defaultDBPath())
+            let excluded = try MessagesCommand.excluded(config, visible: visible, in: db)
             let (matches, excludedCount, scanTruncated) = try db.searchMessages(
                 query: query,
                 since: since,
@@ -172,9 +172,9 @@ public struct MessagesCommand: AsyncParsableCommand {
         public mutating func execute() async throws -> AgentResult {
             // Throws on an unparseable config: an unreadable exclude list must not read as empty.
             let config = try AIProviderFactory.loadConfigOrThrow()
-            let excluded = Set(config?.messages?.excludedThreads ?? [])
             let visible = MessagesVisibility.visible(config: config)
             let db = try MessagesDatabase(dbPath: MessagesDatabase.defaultDBPath())
+            let excluded = try MessagesCommand.excluded(config, visible: visible, in: db)
             let (conv, messages, truncated) = try db.showConversation(
                 conversationId: conversationId,
                 limit: limit,
@@ -386,12 +386,17 @@ public struct MessagesCommand: AsyncParsableCommand {
         public mutating func execute() async throws -> AgentResult {
             let config = try AIProviderFactory.loadConfigOrThrow()
             let threads = config?.messages?.excludedThreads ?? []
-            // Names are for the owner. An agent is not told who a hidden chat is with.
-            let names: [MessagesNamedConversation]? = threads.isEmpty || CallerIdentity.currentId() != nil ? nil
-                : try? MessagesDatabase(dbPath: MessagesDatabase.defaultDBPath())
-                .namedChats(excluded: Set(threads), onlyExcluded: true, visible: nil, contactIndex: MessagesCommand.contactIndex(config: config))
+            guard !threads.isEmpty, let db = try? MessagesDatabase(dbPath: MessagesDatabase.defaultDBPath()), let hidden = try? MessagesCommand.hidden(config, in: db)
+            else { return try emitExclude(action: "list", threads: threads) }
+            // Names are for the owner. An agent is not told who a hidden chat is with, only that an entry hides nothing.
+            guard CallerIdentity.currentId() == nil else {
+                let unclear = MessagesVisibility.visible(config: config) == nil ? hidden.unclear : []
+                return try emitExclude(action: "list", threads: threads, hidden: hidden, warnings: unclear.map { MessagesError.hiddenEntryUnclear($0).localizedDescription })
+            }
+            let names = try? db.namedChats(excluded: hidden.all, onlyExcluded: true, visible: nil, contactIndex: MessagesCommand.contactIndex(config: config))
                 .map { MessagesNamedConversation(id: $0.id, name: $0.name) }
-            return try emitExclude(action: "list", threads: threads, conversations: names?.isEmpty == false ? names : nil)
+            let byId = Dictionary((names ?? []).map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+            return try emitExclude(action: "list", threads: threads, conversations: names?.isEmpty == false ? names : nil, warnings: hidden.notes(names: byId))
         }
     }
 
@@ -435,15 +440,28 @@ public struct MessagesCommand: AsyncParsableCommand {
                !chosen.entries.contains(where: { MessagesVisibility.overlaps($0, visible) }) {
                 throw MessagesError.nameNotFound(thread, contactsOff: false)
             }
+            // An id comes off without Messages being open.
+            let config = try AIProviderFactory.loadConfigOrThrow()
+            let hidden = (try? MessagesCommand.hidden(config, in: MessagesDatabase(dbPath: MessagesDatabase.defaultDBPath()))) ?? HiddenChats(entries: [])
             var changed = false
             let threads = try MessagesCommand.mutateExclude { current in
-                let kept = chosen.removed(from: current, typed: thread)
-                changed = kept.count < current.count
-                return kept
+                do {
+                    let kept = try hidden.removing(chosen, from: current, typed: thread)
+                    changed = kept != current
+                    return kept
+                } catch where try MessagesVisibility.visible(config: config) != nil {
+                    // Its entry names others, of whom this agent is not told.
+                    throw MessagesError.nameNotFound(thread, contactsOff: false)
+                }
             }
-            return try emitExclude(
-                action: "remove", threads: threads, conversations: chosen.conversations, warnings: changed ? [] : ["Nothing changed: it was not on the exclude list."]
-            )
+            var warnings = changed ? [] : ["Nothing changed: it was not on the exclude list."]
+            // What the entry hid can still be hidden by another one, which only the owner is told.
+            if changed, CallerIdentity.currentId() == nil, let old = hidden.entries.first(where: { $0.typed == thread }),
+               let left = try? MessagesCommand.hidden(threads, config, in: MessagesDatabase(dbPath: MessagesDatabase.defaultDBPath())) {
+                let still = left.entries.filter { !Set($0.chats).isDisjoint(with: old.chats) }.map { "\"\($0.typed)\"" }
+                if !still.isEmpty { warnings.append("Some of it is still hidden, by \(still.prefix(5).joined(separator: ", ")).") }
+            }
+            return try emitExclude(action: "remove", threads: threads, conversations: chosen.conversations, warnings: warnings)
         }
     }
 
@@ -585,10 +603,10 @@ public struct MessagesCommand: AsyncParsableCommand {
         )
     }
 
-    static func mutateExclude(_ mutate: ([String]) -> [String]) throws -> [String] {
+    static func mutateExclude(_ mutate: ([String]) throws -> [String]) throws -> [String] {
         try AIProviderFactory.updateConfig { config in
             var messages = config.messages ?? PippinConfig.MessagesConfig()
-            messages.excludedThreads = mutate(messages.excludedThreads ?? [])
+            messages.excludedThreads = try mutate(messages.excludedThreads ?? [])
             config.messages = messages
             return messages.excludedThreads ?? []
         }
@@ -597,10 +615,16 @@ public struct MessagesCommand: AsyncParsableCommand {
 
 private func emitExclude(
     action: String, threads: [String], conversations: [MessagesNamedConversation]? = nil, notCovered: [MessagesNamedConversation]? = nil,
-    warnings: [String] = []
+    hidden: HiddenChats = HiddenChats(entries: []), warnings: [String] = []
 ) throws -> AgentResult {
     // An agent held to some chats is not told of others the owner hid.
     let visible = try MessagesVisibility.visible(config: AIProviderFactory.loadConfigOrThrow())
-    let threads = visible.map { visible in threads.filter { MessagesVisibility.overlaps($0, visible) } } ?? threads
+    // Nor whom an old entry means: it gets the id of its own chat, not the name or number that was typed.
+    let threads = visible.map { visible in
+        threads.flatMap { thread in
+            MessagesVisibility.overlaps(thread, visible) ? [thread]
+                : hidden.entries.filter { $0.typed == thread }.flatMap(\.chats).filter { MessagesVisibility.overlaps($0, visible) }
+        }
+    } ?? threads
     return .emit(MessagesExcludeResult(action: action, threads: threads, conversations: conversations, notCovered: notCovered), timedOutHint: "", extraWarnings: warnings)
 }

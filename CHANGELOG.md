@@ -37,7 +37,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- [fix] `pippin messages exclude add "(555) 123-4567"` hides that person's chats. Before, a number typed with spaces, dashes or brackets was saved but hid nothing. `exclude remove` takes off every entry for the same person or group, however it is written. A number with no conversation is now refused unless it is typed like `+15551234567`.
+- [fix] `pippin messages exclude add "(555) 123-4567"` hides that person's chats. Before, a number typed with spaces, dashes or brackets was saved but hid nothing. `exclude remove` takes off every entry for the same person or group, however it is written, and says so if another one still hides it. A number with no conversation is now refused unless it is typed like `+15551234567`.
+- [fix] What you hid before this version stays hidden after the update, however you typed it: a number with spaces, dashes or brackets or without its country code, an email address, or a name. An entry that could mean several conversations, or that is only part of a name, hides all it fits, and `pippin messages exclude list` and `pippin doctor` say so. If an entry fits nobody, agents read only the conversations you named for them until you settle it (`hidden_entry_unclear`), and a text asks you first whatever switch is on.
 - [fix] An agent's `messages_search` no longer counts matches in conversations on the exclude list. `excluded_count` is 0 for agents, and `messages_list` no longer tells them that a hidden conversation was left out. Your own commands in Terminal still count them.
 - [fix] A read works as soon as you allow the app in macOS. Before, a server that was already running could keep answering `access_denied`.
 

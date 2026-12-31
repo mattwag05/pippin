@@ -363,11 +363,33 @@ func messagesReach(config load: () throws -> PippinConfig? = { try AIProviderFac
     }
 }
 
+/// What the exclude list hides is part of it: an entry nobody can match keeps agents out.
+func messagesCheck(_ hidden: HiddenChats?, reach: String = messagesReach()) -> DiagnosticCheck {
+    let detail = "database readable; " + reach
+    guard let hidden, !hidden.unclear.isEmpty else {
+        let guesses = hidden?.entries.count(where: \.isGuess) ?? 0
+        let but = guesses == 0 ? "" : "; \(guesses) of those you hid could mean someone else too (see `pippin messages exclude list`)"
+        return DiagnosticCheck(name: "Messages access", status: .ok, detail: detail + but)
+    }
+    let count = hidden.unclear.count
+    return DiagnosticCheck(
+        name: "Messages access",
+        status: .fail,
+        detail: "database readable, but Pippin cannot tell which conversation \(count) of those you hid \(count == 1 ? "is" : "are"), so agents read only conversations you named for them",
+        remediation: Remediation(
+            humanHint: "Run `pippin messages exclude list` to see which. Take the old entry off with `pippin messages exclude remove`, then hide the right conversation by name or number.",
+            doctorCheck: "Messages access",
+            shellCommand: "pippin messages exclude list"
+        )
+    )
+}
+
 func checkMessagesAccess() -> DiagnosticCheck {
     let dbPath = MessagesDatabase.defaultDBPath()
     do {
-        _ = try MessagesDatabase(dbPath: dbPath)
-        return DiagnosticCheck(name: "Messages access", status: .ok, detail: "database readable; " + messagesReach())
+        let db = try MessagesDatabase(dbPath: dbPath)
+        let config = try? AIProviderFactory.loadConfigOrThrow()
+        return messagesCheck(try? MessagesCommand.hidden(config, in: db))
     } catch let error as MessagesError {
         switch error {
         case .databaseNotFound:
