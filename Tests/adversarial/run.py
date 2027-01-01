@@ -510,11 +510,19 @@ def main():
     t = time.time()
     good = post("full", "ping")[0]
     check("load", "while a good one is answered at once", good == 200 and time.time() - t < 0.5, round(time.time() - t, 2))
-    codes = []
     config({"messages": {"excludedThreads": []}})
-    threads = [threading.Thread(target=lambda: codes.append(code(call("other", "mail_search", query="x", account="Personal")))) for _ in range(60)]
-    [x.start() for x in threads]
-    [x.join() for x in threads]
+    # Every request is there but for its last byte, and then all of them end within a moment. Sixty threads
+    # with a call each could start so slowly that earlier calls were done, and the limit was never reached.
+    body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "mail_search", "arguments": {"query": "x", "account": "Personal"}}})
+    waiting = [http.client.HTTPConnection("127.0.0.1", port, timeout=70) for _ in range(60)]
+    for c in waiting:
+        c.putrequest("POST", "/mcp")
+        for name, value in {"Content-Type": "application/json", "Authorization": "Bearer " + tokens["other"], "Content-Length": str(len(body))}.items():
+            c.putheader(name, value)
+        c.endheaders(body[:-1].encode())
+    [c.send(body[-1:].encode()) for c in waiting]
+    codes = [code(envelope(json.loads(c.getresponse().read()))) for c in waiting]
+    [c.close() for c in waiting]
     check("load", "one agent cannot start 60 calls at once", "rate_limited" in codes, {c: codes.count(c) for c in set(codes)})
 
     # A job that does not end keeps a call waiting.
