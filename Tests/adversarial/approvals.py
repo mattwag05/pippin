@@ -673,6 +673,9 @@ def texts():
     check("texts", "and is not sent where nobody can be asked", got.code in ("approval_busy", "approval_unavailable") and audit("attempt") == 0, got.code)
     got = app.answer(first, "messages_send", text("(555) 018-0001"), "deny")
     check("texts", "Deny sends nothing", got.code == "approval_denied" and audit("attempt") == 0, got.code)
+    got = app.call("messages_send", text("(555) 018-0001"))
+    check("texts", "the same text right after is not asked about, and the answer says why and for how long", got.card is None and got.code == "approval_denied"
+          and "did not ask" in got.message and "no setting needs changing" in got.message and audit("attempt") == 0, (got.code, got.message))
     first = app.call("messages_send", text("+15550180001", "two"))
     got = app.answer(first, "messages_send", text("+15550180001", "two"), "allow_always")
     check("texts", "an allowed one is tried once", got.code not in ("ok", "approval_denied") and audit("attempt") == 1 and audit("failed") == 1, (got.code, audit("attempt")))

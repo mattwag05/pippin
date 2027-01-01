@@ -169,7 +169,8 @@ enum SafetyError: LocalizedError, RemediableError {
     case confirmTokenMismatch
     case batchRefused([JSONValue])
     case approvalStateInvalid, approvalNotConfirmed, duplicateBatch
-    case approvalDenied(tool: String)
+    /// `repeatIn`: the same request was refused a moment ago, so nobody was asked this time.
+    case approvalDenied(tool: String, repeatIn: Int? = nil)
     case approvalTimedOut(tool: String)
     case approvalUnavailable(tool: String, reason: String)
     case approvalBusy(retryAfter: Int)
@@ -278,8 +279,10 @@ enum SafetyError: LocalizedError, RemediableError {
         case .duplicateBatch: return "This batch answer was already consumed. Check the action log for completed writes."
         case .approvalStateInvalid: return "This approval expired, was used or belongs to another request."
         case .approvalNotConfirmed: return "The answer did not confirm an offered choice."
-        case let .approvalDenied(tool):
-            return "The user did not allow \(tool). Nothing was done. Do not ask again unless they tell you to."
+        case let .approvalDenied(tool, repeatIn?):
+            return "Pippin did not ask the user about \(tool) this time, because they answered no to this same request a moment ago. Nothing was done. Their answer is the only reason, so no setting needs changing. If the user does want it, make the same call in \(repeatIn)s and Pippin asks them again."
+        case let .approvalDenied(tool, nil):
+            return "Pippin asked the user about \(tool) and they answered no. Nothing was done. Their answer is the only reason, so no setting needs changing. Make the same call again only if they tell you to."
         case let .approvalTimedOut(tool):
             return "Nobody answered the approval request for \(tool), so nothing was done."
         case let .approvalUnavailable(tool, reason):
@@ -287,7 +290,7 @@ enum SafetyError: LocalizedError, RemediableError {
         case let .approvalBusy(retryAfter):
             return "Another request is waiting. Combine related calls in a batch. Nothing was done. Retry in \(retryAfter)s."
         case let .approvalPaused(retryAfter):
-            return "Several of your requests went unapproved, so Pippin will not show another for \(retryAfter)s. Nothing was done."
+            return "The user answered no to several of your requests, or left them unanswered, so Pippin will not show another for \(retryAfter)s. Nothing was done. That is the only reason, so no setting needs changing."
         case let .approvalTargetChanged(tool):
             return "What \(tool) would act on changed after the user allowed it, so nothing was done. Repeat the call to ask them again."
         case .accessRevoked:

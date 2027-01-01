@@ -592,7 +592,7 @@ final class SafetyGate: @unchecked Sendable {
             finish(outcome, code: code, undo: undo)
             return result
         } catch {
-            if case SafetyError.approvalDenied = error { line.approval = "denied" }
+            if case let SafetyError.approvalDenied(_, repeatIn) = error { line.approval = repeatIn == nil ? "denied" : "not_asked" }
             if case SafetyError.approvalTimedOut = error { line.approval = "timed_out" }
             if case SafetyError.approvalUnavailable = error { line.approval = "unavailable" }
             // A child that timed out, crashed or never answered may have acted.

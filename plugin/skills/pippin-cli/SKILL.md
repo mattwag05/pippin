@@ -71,7 +71,7 @@ Pippin asks the user before a send or a delete: in the client's form, or in a wi
 | `error.code` | Do this |
 |---|---|
 | `approval_state_invalid`, `approval_not_confirmed` | Stop and check with the user. |
-| `approval_denied`, `approval_paused` | Stop. The user said no. |
+| `approval_denied`, `approval_paused` | Stop. The user said no, and no setting is in the way. If they then ask for it again, make the same call. Never offer `approvals_change` because of this. |
 | `approval_timed_out`, `approval_unavailable` | Tell the user. Someone has to be at the Mac to answer. |
 | `waiting_for_user` | macOS is asking on the Mac's screen. Tell the user to click Allow, then make the same call. |
 | `send_outcome_unknown`, `not_delivered` | Tell the user. Look at the conversation before you send again. |

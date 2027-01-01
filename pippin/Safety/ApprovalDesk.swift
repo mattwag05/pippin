@@ -85,6 +85,11 @@ actor FormPipe {
 }
 
 actor ApprovalDesk {
+    /// How long a no stands for the same request before Pippin asks about it again.
+    /// Long enough to stop an agent that repeats itself at once, short enough for a
+    /// person who changed their mind. Three in ten minutes pause the caller anyway.
+    static let denialLasts: TimeInterval = 15
+
     struct Answer: Sendable {
         let fingerprint: String
         let always: Bool
@@ -186,11 +191,13 @@ actor ApprovalDesk {
             throw SafetyError.approvalUnavailable(tool: tool, reason: "Use a client that supports approval forms.")
         }
         let date = now()
-        denied = denied.filter { date.timeIntervalSince($0.value) < 60 }
-        if denied[caller + context.key] != nil { throw SafetyError.approvalDenied(tool: tool) }
         let recent = (refusals[caller] ?? []).filter { date.timeIntervalSince($0) < 600 }
         refusals[caller] = recent
         if recent.count >= 3 { throw SafetyError.approvalPaused(retryAfter: max(1, Int(600 - date.timeIntervalSince(recent[0])))) }
+        denied = denied.filter { date.timeIntervalSince($0.value) < Self.denialLasts }
+        if let at = denied[caller + context.key] {
+            throw SafetyError.approvalDenied(tool: tool, repeatIn: max(1, Int((Self.denialLasts - date.timeIntervalSince(at)).rounded(.up))))
+        }
         for (id, card) in cards {
             if date.timeIntervalSince(card.issued) >= 300 { expire(id) }
             else if card.caller == caller {

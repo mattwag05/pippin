@@ -112,7 +112,7 @@ A form trusts the app that shows it. Pippin refuses an answer with no choice, on
 
 - MCP 2026-07-28 returns `input_required`. Earlier stdio clients receive `elicitation/create` and have 170 seconds. Older HTTP clients cannot answer. See `Tests/adversarial/approvals.py` (apps).
 - The server stores a random state for five minutes. The first answer from the caller spends it. The same tool, arguments and target must still match. A restart forgets the state. `ApprovalTests.testCardBinding`
-- A denial lasts 60 seconds. Three denials in ten minutes pause new requests for that caller. Another caller can ask independently. `ApprovalTests.testCardsStopAfterThreeRefusals`, `ApprovalTests.testIndependentCards`
+- A denial holds for the same request for 15 seconds. Repeated sooner, the call is refused unasked, and the answer says so and when Pippin asks again. Pippin cannot tell a person who changed their mind from an agent that insists, so three denials in ten minutes pause new requests for that caller, whatever they ask for. Another caller can ask independently. `ApprovalTests.testANoStandsForAMomentAndSaysSo`, `ApprovalTests.testCardsStopAfterThreeRefusals`, `ApprovalTests.testIndependentCards`
 - Full local reviews use private files under the state directory. A remote review must fit in 20,000 characters. `ApprovalTests.testCardTextCannotBeForgedOrHidden`, `Tests/adversarial/approvals.py` (batch)
 - A reviewed batch has 1 to 100 ordered calls. One review covers nonrepeating reminder deletes and single, nonrecurring On My Mac events without guests or a span. Pippin cannot detect shared reminder lists, so this includes nonrepeating reminders in shared lists. Check the list name before approving. Repeating or uncertain items, iCloud and Google events, and subscribed calendars require individual review. Sensitive items and sends require separate decisions. Each write runs through the gate. A time-limited partial result can resume within ten minutes. After cancellation or a changed target, check completed rows and request fresh approval for unfinished items. `BatchApprovalTests.testPartialProgress`, `BatchApprovalTests.testConcurrentLostReply`
 
@@ -213,7 +213,7 @@ Separately, a remote caller may have at most 16 calls running at once and by def
 ## 5. Action log
 
 `~/.local/share/pippin/actions.jsonl` (`PIPPIN_STATE_DIR` moves the directory). One JSON object per line, mode 0600, opened with `O_APPEND`. Each mutating tool call writes an `intent` line before anything runs and an `outcome` line after. Reads are not logged.
-The log records time, id, phase, tool, redacted intent, rule, outcome, error code, undo, idempotency key and caller. Writes in a reviewed list share a `batch` id. Approval sources include `approved`, `allowed_always` and `allowed_ahead`.
+The log records time, id, phase, tool, redacted intent, rule, outcome, error code, undo, idempotency key and caller. Writes in a reviewed list share a `batch` id. Approval sources include `approved`, `allowed_always` and `allowed_ahead`. `not_asked` is a repeat of a request the owner had just denied.
 Outcomes: `success`, `failed`, `outcome_unknown`, `refused`, `dry_run`, `denied`, `confirmation_required`, `input_required`, `rate_limited`, `cancelled`, `replayed`.
 
 - The intent line is on disk while the action runs, the outcome follows, and every outcome carries `undo`. `SafetyGateTests.testIntentIsWrittenBeforeTheActionAndOutcomeAfter`

@@ -83,6 +83,7 @@ struct ActionLogLine: Codable, Equatable {
     /// `CallerIdentity.id` of whoever made the call.
     var caller: String?
     /// How the owner answered: `approved`, `denied`, `timed_out`, `unavailable` or `pending`.
+    /// `not_asked` is a repeat of a request they had just denied.
     var approval: String?
     var batch: String?
 

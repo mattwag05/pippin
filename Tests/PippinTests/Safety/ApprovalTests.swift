@@ -379,6 +379,52 @@ final class ApprovalTests: XCTestCase {
         XCTAssertEqual(owner.requests.count, 5)
     }
 
+    /// A person who pressed Deny and then wants it after all must get the question again, and until then
+    /// the agent must hear why nobody was asked. It once guessed, and offered to stop all questions.
+    func testANoStandsForAMomentAndSaysSo() async throws {
+        let owner = FakeOwner(.denied)
+        let gate = sandbox.gate(owner: owner)
+        let runner = FakeRunner()
+        let first = await gate.attempt("mail_send", send, runner: runner)
+        let said = try XCTUnwrap(first.safetyError?.errorDescription)
+        XCTAssertTrue(said.contains("they answered no") && said.contains("no setting needs changing"), said)
+        XCTAssertEqual(sandbox.logLines().last?.approval, "denied")
+
+        owner.nowAnswers(.approved)
+        sandbox.clock.advance(5)
+        let soon = await gate.attempt("mail_send", send, runner: runner)
+        XCTAssertEqual(soon.code, "approval_denied")
+        let why = try XCTUnwrap(soon.safetyError?.errorDescription)
+        XCTAssertTrue(why.contains("did not ask") && why.contains("in 10s") && why.contains("no setting needs changing"), why)
+        XCTAssertEqual(sandbox.logLines().last?.approval, "not_asked", "the log must not count a no nobody gave")
+        XCTAssertEqual(owner.requests.count, 1)
+        XCTAssertEqual(acted(runner), [])
+
+        sandbox.clock.advance(10)
+        let later = await gate.attempt("mail_send", send, runner: runner)
+        XCTAssertNil(later.code)
+        XCTAssertEqual(owner.requests.count, 2)
+        XCTAssertEqual(acted(runner).count, 1)
+    }
+
+    // Rejects a shorter wait that lets an agent wear the owner down with the same request.
+    func testAnAgentThatRepeatsItselfIsAskedAboutThreeTimesAtMost() async {
+        let owner = FakeOwner(.denied)
+        let gate = sandbox.gate(owner: owner)
+        for _ in 0 ..< 120 {
+            _ = await gate.attempt("mail_send", send, caller: agentA, runner: FakeRunner())
+            sandbox.clock.advance(4)
+        }
+        XCTAssertEqual(owner.requests.count, 3, "in eight minutes of asking every four seconds")
+        // Once paused, the answer is the pause, not a promise to ask again in a few seconds.
+        let fresh = sandbox.gate(owner: owner)
+        for index in 0 ..< 3 {
+            _ = await fresh.attempt("mail_send", merging(send, ["subject": .string("try \(index)")]), caller: agentA, runner: FakeRunner())
+        }
+        let paused = await fresh.attempt("mail_send", merging(send, ["subject": .string("try 2")]), caller: agentA, runner: FakeRunner())
+        XCTAssertEqual(paused.code, "approval_paused")
+    }
+
     // Rejects a global lock that prevents another agent from asking.
     func testIndependentCards() async {
         let gate = SafetyGate(policyPath: sandbox.policyPath, stateDir: sandbox.stateDir, whoIsHidden: { _ in "Sam Rivera" })
