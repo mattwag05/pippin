@@ -58,7 +58,7 @@ Then ask your agent "what's on my calendar tomorrow?".
 ## What's new in 3.2
 
 - **Set up from chat.** Say "set up Pippin", and macOS asks you on screen, one app at a time.
-- **It asks you first.** Before a send or a delete, Pippin asks in your agent's app, or in a window on your Mac when the app cannot. Choose Deny, Allow once or Always allow. To see or change what it no longer asks about, say "show Pippin's switches". See [asking the owner](docs/safety-model.md#2-asking-the-owner).
+- **It asks you first.** Before a send or a delete, Pippin asks in your agent's app, or in a window on your Mac when the app cannot. Choose Deny, Allow once or Always allow. Always allow covers one action for one app: in Terminal, that is every agent you start there. To see or change what it no longer asks about, say "show Pippin's switches". See [asking the owner](docs/safety-model.md#2-asking-the-owner).
 - **Texts and people by name.** Your agent can read your Messages without extra steps, except the conversations you hide, and send texts when you allow it.
 
 ## Install

@@ -398,13 +398,10 @@ final class ToolRegistryTests: XCTestCase {
         XCTAssertEqual(Array(argv.prefix(3)), ["memos", "capture", "--to-reminders"])
     }
 
-    func testMemosExportRequiresOutput() throws {
+    func testMemosExportNeedsNoFolder() throws {
         let tool = try XCTUnwrap(MCPToolRegistry.tool(named: "memos_export"))
-        XCTAssertThrowsError(try tool.buildArgs(.object(["id": .string("x")]))) { error in
-            guard case MCPToolArgError.missingRequired("output") = error else {
-                return XCTFail("Expected missingRequired(\"output\"), got \(error)")
-            }
-        }
+        let argv = try tool.buildArgs(.object(["id": .string("x")]))
+        XCTAssertFalse(argv.contains { $0.hasPrefix("--output") }, "\(argv)")
     }
 
     func testMemosTranscribeAcceptsEitherIdOrAll() throws {

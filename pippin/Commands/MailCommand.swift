@@ -1084,7 +1084,7 @@ public struct MailCommand: AsyncParsableCommand {
             if saveDir != nil, saveToCache {
                 throw ValidationError("--save-dir and --save-to-cache are mutually exclusive.")
             }
-            if let dir = saveDir {
+            if let dir = saveDir.map({ ($0 as NSString).expandingTildeInPath }) {
                 var isDir: ObjCBool = false
                 guard FileManager.default.fileExists(atPath: dir, isDirectory: &isDir), isDir.boolValue else {
                     throw ValidationError("--save-dir does not exist or is not a directory: \(dir)")
@@ -1098,7 +1098,7 @@ public struct MailCommand: AsyncParsableCommand {
         public mutating func execute() async throws -> AgentResult {
             // Resolve here, not in validate(): ArgumentParser may invoke validate() more
             // than once, and mutating saveDir there makes the mutual-exclusion check false-fire.
-            if let saveDir { try AgentFileAccess.checkSave(saveDir) }
+            let saveDir = try self.saveDir.map { try AgentFileAccess.saveFolder($0) }
             let effectiveSaveDir = try saveToCache
                 ? Attachments.resolveCacheDir(for: messageId)
                 : saveDir

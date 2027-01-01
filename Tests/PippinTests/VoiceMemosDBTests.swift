@@ -79,6 +79,43 @@ final class VoiceMemosDBTests: XCTestCase {
         XCTAssertEqual(page2.map(\.id), ["m", "z"])
     }
 
+    // MARK: - Files written
+
+    /// Downloads holds the user's other files, so a copy and its transcript take free names.
+    func testACopyAndItsTranscriptReplaceNothing() throws {
+        let root = NSTemporaryDirectory() + "pippin-copies-\(UUID().uuidString)"
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        try FileManager.default.createDirectory(atPath: root + "/out", withIntermediateDirectories: true)
+        let audio = root + "/recording.m4a"
+        try Data("made-up audio".utf8).write(to: URL(fileURLWithPath: audio))
+        let queue = try makeTestDB()
+        try insertMemo(db: queue, title: "Pippin Memo Test", path: "recording.m4a")
+        let db = try VoiceMemosDB(dbQueue: queue, recordingsDir: root)
+        let memo = try XCTUnwrap(db.getMemo(id: "test-uuid"))
+        let name = "\(VoiceMemosDB.exportDatePrefix(memo.createdAt))_\(VoiceMemosDB.sanitizeFilename(memo.title))"
+        let mine = root + "/out/\(name).txt"
+        try "mine".write(toFile: mine, atomically: true, encoding: .utf8)
+
+        let copy = try db.exportMemo(id: memo.id, outputDir: root + "/out", transcriber: MockTranscriber(text: "made-up words"))
+        let text = try db.transcribeMemo(id: memo.id, transcriber: MockTranscriber(text: "made-up words"), outputDir: root + "/out")
+
+        XCTAssertEqual(try String(contentsOfFile: mine, encoding: .utf8), "mine")
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: copy.exportedTo)), Data("made-up audio".utf8))
+        let files = try [XCTUnwrap(copy.transcriptionFile), XCTUnwrap(text.outputFile)]
+        XCTAssertEqual(Set(files + [mine]).count, 3)
+        for file in files {
+            XCTAssertEqual(try String(contentsOfFile: file, encoding: .utf8), "made-up words")
+        }
+        // Nor does it write through a link that waits for a file elsewhere.
+        try FileManager.default.createDirectory(atPath: root + "/links", withIntermediateDirectories: true)
+        for ext in ["m4a", "txt"] {
+            try FileManager.default.createSymbolicLink(atPath: root + "/links/\(name).\(ext)", withDestinationPath: root + "/elsewhere.\(ext)")
+        }
+        _ = try db.exportMemo(id: memo.id, outputDir: root + "/links", transcriber: MockTranscriber(text: "made-up words"))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root + "/links").count, 4)
+        XCTAssertFalse(try FileManager.default.contentsOfDirectory(atPath: root).contains { $0.hasPrefix("elsewhere") })
+    }
+
     // MARK: - Schema version guard
 
     func testKnownSchemaVersionPasses() throws {

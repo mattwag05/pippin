@@ -366,7 +366,8 @@ public final class VoiceMemosDB: Sendable {
             transcriptionText = text
 
             // Write sidecar next to the exported audio in the requested format
-            let sidecarPath = (destPath as NSString).deletingPathExtension + ".\(sidecarFormat.fileExtension)"
+            let sidecarName = ((destPath as NSString).lastPathComponent as NSString).deletingPathExtension
+            let sidecarPath = Self.resolveCollision(dir: outputDir, baseName: sidecarName, ext: sidecarFormat.fileExtension)
             try Self.writeSidecar(
                 text: text,
                 format: sidecarFormat,
@@ -523,10 +524,11 @@ public final class VoiceMemosDB: Sendable {
     /// Find a non-colliding filename in the directory.
     /// If `baseName.ext` exists, tries `baseName-2.ext`, `baseName-3.ext`, etc.
     static func resolveCollision(dir: String, baseName: String, ext: String) -> String {
-        let fm = FileManager.default
+        // A link that leads nowhere takes a name too: writing to it would write where it points.
+        func taken(_ path: String) -> Bool { (try? FileManager.default.attributesOfItem(atPath: path)) != nil }
         let extSuffix = ext.isEmpty ? "" : ".\(ext)"
         let first = (dir as NSString).appendingPathComponent("\(baseName)\(extSuffix)")
-        if !fm.fileExists(atPath: first) {
+        if !taken(first) {
             return first
         }
         var counter = 2
@@ -534,7 +536,7 @@ public final class VoiceMemosDB: Sendable {
             let candidate = (dir as NSString).appendingPathComponent(
                 "\(baseName)-\(counter)\(extSuffix)"
             )
-            if !fm.fileExists(atPath: candidate) {
+            if !taken(candidate) {
                 return candidate
             }
             counter += 1

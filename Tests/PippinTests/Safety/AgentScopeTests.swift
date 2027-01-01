@@ -142,7 +142,7 @@ final class AgentScopeTests: XCTestCase {
                 XCTAssertTrue(scope.allowsMessage("Work||INBOX||12"))
             }
             if name == "mail_attachments" {
-                XCTAssertThrowsError(try AgentFileAccess.checkSave("/tmp/fictional", caller: caller.id, config: .init()))
+                XCTAssertThrowsError(try AgentFileAccess.saveFolder("/tmp/fictional", caller: caller.id, config: .init()))
             }
         }
     }

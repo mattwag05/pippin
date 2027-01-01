@@ -79,7 +79,8 @@ Pippin asks the user before a send or a delete: in the client's form, or in a wi
 | `confirmation_required` | The user's own rules ask for a second call: make the same one with `error.details.confirmToken`. |
 | `outcome_unknown` | It may have happened. Make the call in `next_step.next_call` and look. Do not repeat the change. |
 | `access_denied` | Run `doctor`, tell the user what `next_step.human_action` says, and stop. |
-| `policy_denied`, `outside_agent_limits`, `conversation_not_visible`, `conversation_excluded` | The user has not allowed this. Say so and stop. |
+| `policy_denied`, `outside_agent_limits`, `conversation_excluded` | The user has not allowed this. Say so and stop. |
+| `conversation_not_visible` | The user has not allowed this. Say so and stop. If they want it, give them the command in the answer that allows that one conversation, with the name they used. |
 | `invalid_config`, `invalid_policy` | Pippin's settings file on the Mac is damaged. Tell the user and stop. |
 | `invalid_cursor`, `action_not_found` | Ask for the list again and use what it returns now. |
 | `rate_limited` | Wait `next_step.retry_after_seconds`. |

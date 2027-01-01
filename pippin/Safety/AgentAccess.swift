@@ -7,7 +7,7 @@ import Foundation
 /// `batch` entry and a background job all meet them. A command typed in a
 /// terminal is not limited.
 enum AgentAccessError: LocalizedError, RemediableError, Equatable {
-    case saveFolderNotAllowed(String)
+    case saveFolderNotAllowed(String, downloads: Bool)
     case attachNotAllowed(path: String, reason: String)
     case providerLocked(flag: String)
     case providerNotLocal(name: String, host: String)
@@ -23,8 +23,8 @@ enum AgentAccessError: LocalizedError, RemediableError, Equatable {
 
     var errorDescription: String? {
         switch self {
-        case let .saveFolderNotAllowed(path):
-            "Agents may not save to \(path). Leave the folder out to use Pippin's own, or ask the user to list a folder under files.agentSaveFolders."
+        case let .saveFolderNotAllowed(path, downloads):
+            "Agents may not save to \(path). Leave the folder out to use the default one\(downloads ? ", or name Downloads itself, not a folder in it" : ""). The user can list other folders under files.agentSaveFolders."
         case let .attachNotAllowed(path, reason):
             "\(path) cannot be attached: \(reason)."
         case let .providerLocked(flag):
@@ -48,7 +48,7 @@ enum AgentAccessError: LocalizedError, RemediableError, Equatable {
 // MARK: - Files
 
 enum AgentFileAccess {
-    /// Pippin's own folder for saved attachments.
+    /// Pippin's own folder for files it saves.
     static var ownFolder: String {
         (FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?.path ?? NSHomeDirectory() + "/Library/Caches")
             + "/pippin/attachments"
@@ -72,11 +72,25 @@ enum AgentFileAccess {
         return path == root || path.hasPrefix(root.hasSuffix("/") ? root : root + "/")
     }
 
-    /// Throws unless an agent may write files into `folder`.
-    static func checkSave(
-        _ folder: String, caller: String? = CallerIdentity.currentId(), config: PippinConfig.FilesConfig? = nil
-    ) throws {
-        guard caller != nil else { return }
+    /// Where copies go when nobody names a folder: where the user looks for them,
+    /// or Pippin's own folder for an agent that may not save there.
+    static func defaultSaveFolder(
+        caller: String? = CallerIdentity.currentId(), config: PippinConfig.FilesConfig? = nil, home: String = NSHomeDirectory()
+    ) throws -> String {
+        let files = try config ?? AIProviderFactory.loadConfigOrThrow()?.files
+        guard let caller else { return home + "/Downloads" }
+        if let listed = files?.agentSaveFolders { return listed.first ?? ownFolder }
+        return caller == CallerIdentity.local.id ? home + "/Downloads" : ownFolder
+    }
+
+    /// The real path of `folder`, to write to. Throws unless an agent may save there.
+    /// Without a list from the user, an agent on this Mac may also save to Downloads, as a
+    /// browser does: to that folder itself, not to the folders in it, which may hold work.
+    static func saveFolder(
+        _ folder: String, caller: String? = CallerIdentity.currentId(), config: PippinConfig.FilesConfig? = nil,
+        home: String = NSHomeDirectory()
+    ) throws -> String {
+        guard let caller else { return (folder as NSString).expandingTildeInPath }
         let files = try config ?? AIProviderFactory.loadConfigOrThrow()?.files
         // The nearest part that exists decides, so a folder still to be created cannot hide a link.
         var existing = (folder as NSString).expandingTildeInPath
@@ -86,9 +100,11 @@ enum AgentFileAccess {
             existing = (existing as NSString).deletingLastPathComponent
         }
         let target = missing.reduce(real(existing)) { ($0 as NSString).appendingPathComponent($1) }
-        guard !missing.contains(".."), ([ownFolder] + (files?.agentSaveFolders ?? [])).contains(where: { isInside(target, $0) }) else {
-            throw AgentAccessError.saveFolderNotAllowed(folder)
+        let downloads = files?.agentSaveFolders == nil && caller == CallerIdentity.local.id
+        guard !missing.contains(".."), downloads && target == real(home + "/Downloads") || ([ownFolder] + (files?.agentSaveFolders ?? [])).contains(where: { isInside(target, $0) }) else {
+            throw AgentAccessError.saveFolderNotAllowed(folder, downloads: downloads)
         }
+        return target
     }
 
     /// Throws unless an agent may attach the file at `path` to a mail.

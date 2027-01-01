@@ -719,7 +719,7 @@ enum MCPToolRegistry {
         MCPToolSpec("memos_export", .mutating(verifyWith: nil), "Copy voice memos to a folder, with transcripts if asked.", properties: [
             .idOrAll("Memo UUID (omit with all=true)."),
             .arg("all", "--all"),
-            .arg("output", "--output"),
+            .arg("output", "--output", "Folder (default: Downloads)."),
             .arg("transcribe", "--transcribe", "Transcribe audio and write sidecar."),
             .arg("sidecarFormat", "--sidecar-format", "Transcript format."),
             .arg("forceTranscribe", "--force-transcribe", "Bypass transcript cache."),

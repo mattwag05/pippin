@@ -140,7 +140,7 @@ Other write errors: `policy_denied` (not retryable; the user's policy forbids it
 
 Use `confirm: false` to preview mail or a text. Approval is separate from tool flags. `messages_send` really sends: to a whole name, a number, an address or a conversation id. A name that fits two people is refused, so ask which one.
 
-An agent can attach only files from the folders the owner allows (Documents, Downloads and Desktop unless the config says otherwise), and save only to Pippin's own folder or one the owner listed. Anything else fails as `attachment_not_allowed` or `save_folder_not_allowed` ([safety-model.md section 8](safety-model.md#outside-apples-apps)).
+An agent can attach only files from the folders the owner allows (Documents, Downloads and Desktop unless the config says otherwise), and save only to Pippin's own folder and, from an app on this Mac, to Downloads itself. Folders the owner lists take the place of Downloads. Anything else fails as `attachment_not_allowed` or `save_folder_not_allowed` ([safety-model.md section 8](safety-model.md#outside-apples-apps)).
 
 ## Untrusted content
 

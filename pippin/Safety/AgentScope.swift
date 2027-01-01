@@ -164,7 +164,7 @@ enum AgentScopeError: LocalizedError, RemediableError, Equatable {
             "Name one mailbox for this call. Mailboxes this agent may use: \(Self.names(allowed))."
         case let .chat(anyVisible):
             anyVisible
-                ? "That conversation is not one the user lets this agent read."
+                ? "That conversation is not one the user lets this agent read. \(MessagesVisibility.howToAllow())"
                 : "The user has not let this agent read Messages conversations."
         case .eventStoreItem:
             "That calendar or list is outside this agent's limits."
@@ -181,7 +181,7 @@ enum AgentScopeError: LocalizedError, RemediableError, Equatable {
         case let .chat(anyVisible):
             anyVisible
                 ? .call(tool: "messages_list", argv: ["messages", "list"])
-                : .human("To allow it, run `\(MessagesVisibility.opensEveryChat())` in Terminal.")
+                : .human(MessagesVisibility.howToAllow())
         case .eventStoreItem, .appOff, .jobOfAppOff: .none
         }
     }
@@ -317,10 +317,16 @@ enum MessagesVisibility {
         return named.contains(everyChat) ? nil : Set(named)
     }
 
-    /// The command with which the owner opens every chat to this caller.
-    static func opensEveryChat(to caller: String? = CallerIdentity.currentId()) -> String {
-        if caller?.hasPrefix("agent:") == true { return "pippin remote agent limit <name> --chat all" }
-        return caller == nil || caller == CallerIdentity.local.id ? "pippin messages visible all" : "pippin messages visible all --remote"
+    /// How the owner lets this caller read a chat: the one asked for first, since an agent passes this on.
+    static func howToAllow(to caller: String? = CallerIdentity.currentId()) -> String {
+        let (one, all, note) = if caller?.hasPrefix("agent:") == true {
+            ("pippin remote agent limit <agent> --chat \"<person or group>\"", "--chat all", ", with a --chat for each one it may read")
+        } else if caller == nil || caller == CallerIdentity.local.id {
+            ("pippin messages visible add \"<person or group>\"", "pippin messages visible all", "")
+        } else {
+            ("pippin messages visible add \"<person or group>\"", "pippin messages visible all --remote", ", which holds the apps on the Mac to the named ones too")
+        }
+        return "To allow one conversation, the user runs `\(one)` in Terminal\(note). `\(all)` opens every conversation, so name it only if they want that."
     }
 
     /// Whether an entry stands for a chat that one of `others` stands for too, however each is written.

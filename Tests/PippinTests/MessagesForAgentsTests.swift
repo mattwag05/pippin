@@ -108,11 +108,28 @@ final class MessagesForAgentsTests: XCTestCase {
         XCTAssertEqual(owner.excludedCount, 1)
     }
 
+    /// An agent passes the command on, so the one chat comes before every chat, which says what it does.
+    func testTheWayToAllowAChatStartsWithThatOneChat() throws {
+        for (caller, one, all) in [
+            ("local", "pippin messages visible add \"", "`pippin messages visible all`"),
+            ("agent:a", "pippin remote agent limit <agent> --chat \"", "`--chat all`"),
+            ("client:c", "pippin messages visible add \"", "`pippin messages visible all --remote`"),
+        ] {
+            let text = MessagesVisibility.howToAllow(to: caller)
+            let first = try XCTUnwrap(text.range(of: one), caller), last = try XCTUnwrap(text.range(of: all + " opens every conversation"), caller)
+            XCTAssertLessThan(first.lowerBound, last.lowerBound, caller)
+        }
+        act(as: .local)
+        let refusal = AgentScopeError.chat(anyVisible: true)
+        XCTAssertTrue(refusal.localizedDescription.contains("pippin messages visible add"))
+        XCTAssertEqual(AgentScopeError.chat(anyVisible: false).nextStep, .human(MessagesVisibility.howToAllow()))
+    }
+
     func testNamedConversationsFromAnOlderVersionStayTheLimit() async throws {
         try sandbox.writeConfig(#"{"messages":{"visibleToAgents":["+15551234567"]}}"#)
         let named = try await list()
         XCTAssertEqual(named.rows.map(\.id), [Self.dm])
-        XCTAssertTrue(named.warnings.contains { $0.contains("pippin messages visible all") })
+        XCTAssertTrue(named.warnings.contains { $0.contains("pippin messages visible add") })
         await assertRefused(Self.group, "conversation_not_visible")
         // The last one was taken off: none, not every one.
         try sandbox.writeConfig(#"{"messages":{"visibleToAgents":[]}}"#)

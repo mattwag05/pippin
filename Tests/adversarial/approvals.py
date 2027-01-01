@@ -789,6 +789,14 @@ def once_blocked():
     os.makedirs(HOME + "/Library/LaunchAgents")
     got = app.call("mail_attachments", {"messageId": "Personal||INBOX||1", "saveDir": HOME + "/Library/LaunchAgents"})
     check("tools", "mail_attachments: saves only where the owner allows", got.code == "save_folder_not_allowed" and not os.listdir(HOME + "/Library/LaunchAgents"), got.code)
+    os.makedirs(HOME + "/Downloads/project")
+    os.symlink(HOME + "/Library/LaunchAgents", HOME + "/Downloads/link")
+    codes = [app.call(tool, {**args, name: HOME + "/Downloads" + sub}).code for sub in ("/project", "/link", "/project/../link")
+             for tool, name, args in (("mail_attachments", "saveDir", {"messageId": "Personal||INBOX||1"}), ("memos_export", "output", {"id": "M1"}),
+                                      ("memos_transcribe", "output", {"id": "M1"}), ("memos_summarize", "output", {"id": "M1"}))]
+    check("tools", "Downloads is open to saves, the folders and links in it are not", set(codes) == {"save_folder_not_allowed"}, codes)
+    got = [app.call("memos_export", {"id": "M1", **args}).code for args in ({}, {"output": HOME + "/Downloads"})]
+    check("tools", "memos_export: Downloads needs no setting and no folder needs naming", not {"save_folder_not_allowed", "usage", "invalid_arguments"} & set(got), got)
     app.close()
 
 

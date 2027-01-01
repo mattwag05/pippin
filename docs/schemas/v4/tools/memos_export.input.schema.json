@@ -33,7 +33,7 @@
       "type" : "integer"
     },
     "output" : {
-      "description" : "Destination directory (created if absent).",
+      "description" : "Folder (default: Downloads).",
       "type" : "string"
     },
     "sidecarFormat" : {
@@ -45,9 +45,6 @@
       "type" : "boolean"
     }
   },
-  "required" : [
-    "output"
-  ],
   "title" : "memos_export: arguments",
   "type" : "object"
 }

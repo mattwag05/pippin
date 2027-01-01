@@ -85,7 +85,7 @@ public struct PippinConfig: Codable, Sendable {
 
     /// Where agents may read and write files (`AgentFileAccess`).
     public struct FilesConfig: Codable, Sendable {
-        /// Folders agents may save to, besides Pippin's own.
+        /// Folders agents may save to, besides Pippin's own. Absent = Downloads itself, for agents on this Mac.
         public var agentSaveFolders: [String]?
         /// Folders agents may attach files from. Absent = Documents, Downloads and Desktop.
         public var agentAttachFolders: [String]?

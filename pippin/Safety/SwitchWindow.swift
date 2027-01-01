@@ -117,7 +117,7 @@ enum SwitchWindow {
     static func run(_ sheet: SwitchSheet) {
         let alert = PippinAlert.make(
             title: "What Pippin does without asking you",
-            note: "A tick means Pippin does it when that agent asks for it, with no question. Anything without a tick asks you each time. Everything is written to Pippin's log."
+            note: "A tick means Pippin does it when that app or agent asks for it, with no question. An app stands for every agent in it. Anything without a tick asks you each time. Everything is written to Pippin's log."
         )
         let stack = NSStackView()
         stack.orientation = .vertical

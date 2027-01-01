@@ -110,8 +110,8 @@ public struct MemosCommand: AsyncParsableCommand {
         @Flag(name: .long, help: "Export every recording.")
         public var all: Bool = false
 
-        @Option(name: .customLong("output"), help: ArgumentHelp("Destination directory (created if absent).", valueName: "output"))
-        public var outputDir: String
+        @Option(name: .customLong("output"), help: ArgumentHelp("Destination directory, created if absent (default: Downloads).", valueName: "output"))
+        public var outputDir: String?
 
         @Flag(name: .long, help: "Transcribe audio and write transcript sidecar.")
         public var transcribe: Bool = false
@@ -143,7 +143,7 @@ public struct MemosCommand: AsyncParsableCommand {
         }
 
         public mutating func execute() async throws -> AgentResult {
-            try AgentFileAccess.checkSave(outputDir)
+            let outputDir = try AgentFileAccess.saveFolder(self.outputDir ?? AgentFileAccess.defaultSaveFolder())
             let db = try VoiceMemosDB(dbPath: VoiceMemosDB.defaultDBPath())
             let sidecarFmt = ExportSidecarFormat(rawValue: sidecarFormat) ?? .txt
             let transcriber: (any Transcriber)? = transcribe ? try AIProviderFactory.makeTranscriber() : nil
@@ -165,7 +165,6 @@ public struct MemosCommand: AsyncParsableCommand {
                         batchTimedOut = true
                         break
                     }
-                    let outputDir = self.outputDir
                     let sidecarFmtCapture = sidecarFmt
                     let forceT = forceTranscribe
                     let chunkResults: [(Int, Result<ExportResult, Error>)] = await withTaskGroup(
@@ -307,7 +306,7 @@ public struct MemosCommand: AsyncParsableCommand {
         }
 
         public mutating func execute() async throws -> AgentResult {
-            if let outputDir { try AgentFileAccess.checkSave(outputDir) }
+            let outputDir = try self.outputDir.map { try AgentFileAccess.saveFolder($0) }
             let db = try VoiceMemosDB(dbPath: VoiceMemosDB.defaultDBPath())
             let transcriber = try AIProviderFactory.makeTranscriber()
             let cache = try TranscriptCache()
@@ -333,7 +332,6 @@ public struct MemosCommand: AsyncParsableCommand {
                         batchTimedOut = true
                         break
                     }
-                    let outputDir = self.outputDir
                     let forceFlag = force
                     let chunkResults: [(Int, Result<TranscribeResult, Error>)] = await withTaskGroup(
                         of: (Int, Result<TranscribeResult, Error>).self

@@ -86,7 +86,7 @@ extension MessagesSendError: RemediableError {
         case .partOfName: return .call(tool: "messages_list", argv: ["messages", "list"])
         case .contactsUnread: return .retry(after: 2)
         case .outsideLimits:
-            return .human("If the user wants this, they name the conversation for this caller on the Mac: `\(MessagesVisibility.opensEveryChat())` opens every one.")
+            return .human(MessagesVisibility.howToAllow())
         case let .auditLogUnavailable(path, _):
             return .human("Make \(path) and its folder writable by the user running pippin, then send again. pippin does not send a message it cannot log.")
         }

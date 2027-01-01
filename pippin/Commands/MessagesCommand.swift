@@ -14,8 +14,8 @@ public struct MessagesCommand: AsyncParsableCommand {
     static func visibilityWarning(_ visible: Set<String>?) -> String? {
         guard let visible else { return nil }
         return visible.isEmpty
-            ? "The user has not let this agent read Messages conversations. To allow it, the user runs `\(MessagesVisibility.opensEveryChat())` in Terminal."
-            : "Only the conversations the user named for this agent are included. To include every one, the user runs `\(MessagesVisibility.opensEveryChat())` in Terminal."
+            ? "The user has not let this agent read Messages conversations. \(MessagesVisibility.howToAllow())"
+            : "Only the conversations the user named for this agent are included. \(MessagesVisibility.howToAllow())"
     }
 
     /// Build the Contacts reverse index for sender/participant name resolution,

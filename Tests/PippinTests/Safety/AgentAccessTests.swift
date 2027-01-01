@@ -62,20 +62,69 @@ final class AgentAccessTests: XCTestCase {
     // MARK: - Saving
 
     func testAgentsSaveOnlyToPippinsFolderOrAListedOne() throws {
-        XCTAssertNoThrow(try AgentFileAccess.checkSave(AgentFileAccess.ownFolder + "/msg-1", caller: agent, config: .init()))
-        XCTAssertNoThrow(try AgentFileAccess.checkSave(root + "/Documents/new/deeper", caller: agent, config: files))
+        XCTAssertNoThrow(try AgentFileAccess.saveFolder(AgentFileAccess.ownFolder + "/msg-1", caller: agent, config: .init()))
+        XCTAssertNoThrow(try AgentFileAccess.saveFolder(root + "/Documents/new/deeper", caller: agent, config: files))
         let link = root + "/Documents/link"
         try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: root + "/Outside")
         for folder in [
             root + "/Outside", root, "/", "/tmp", "~/Library/LaunchAgents", NSHomeDirectory() + "/.zshrc.d", link, link + "/new",
             root + "/Documents/../Outside", root + "/Documents/missing/../../Outside", root + "/DocumentsEvil", AgentFileAccess.ownFolder + "/../../..",
         ] {
-            XCTAssertThrowsError(try AgentFileAccess.checkSave(folder, caller: agent, config: files), folder) {
+            XCTAssertThrowsError(try AgentFileAccess.saveFolder(folder, caller: agent, config: files), folder) {
                 XCTAssertEqual(agentErrorCode(for: $0), "save_folder_not_allowed", folder)
             }
         }
-        XCTAssertThrowsError(try AgentFileAccess.checkSave(root + "/Documents", caller: agent, config: .init()), "nothing listed, only Pippin's own")
-        XCTAssertNoThrow(try AgentFileAccess.checkSave("/tmp", caller: nil, config: files))
+        XCTAssertThrowsError(try AgentFileAccess.saveFolder(root + "/Documents", caller: agent, config: .init()), "nothing listed, only Pippin's own")
+        XCTAssertNoThrow(try AgentFileAccess.saveFolder("/tmp", caller: nil, config: files))
+    }
+
+    /// As a browser does: into Downloads itself, for the apps on this Mac.
+    func testAnAgentOnThisMacMaySaveToDownloadsItself() throws {
+        let downloads = root + "/Downloads"
+        try FileManager.default.createDirectory(atPath: downloads + "/project", withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(atPath: downloads + "/link", withDestinationPath: root + "/Outside")
+        func save(_ folder: String, _ caller: String, _ config: PippinConfig.FilesConfig = .init()) throws -> String {
+            try AgentFileAccess.saveFolder(folder, caller: caller, config: config, home: root)
+        }
+        let here = CallerIdentity.local.id
+        for folder in [downloads, downloads + "/", downloads + "/project/.."] {
+            XCTAssertEqual(try save(folder, here), downloads, folder)
+        }
+        for folder in [
+            downloads + "/project", downloads + "/new", downloads + "/link", downloads + "/.hidden", downloads + "/new/..", downloads + "Evil",
+            root + "/Documents", root + "/Desktop", root,
+        ] {
+            XCTAssertThrowsError(try save(folder, here), folder) {
+                XCTAssertEqual(agentErrorCode(for: $0), "save_folder_not_allowed", folder)
+                XCTAssertTrue($0.localizedDescription.contains("name Downloads itself"), folder)
+            }
+        }
+        XCTAssertThrowsError(try save(downloads, agent), "an agent on another computer") {
+            XCTAssertFalse($0.localizedDescription.contains("name Downloads itself"))
+        }
+        // The owner's list takes its place, also an empty one.
+        XCTAssertThrowsError(try save(downloads, here, files))
+        XCTAssertThrowsError(try save(downloads, here, .init(agentSaveFolders: [])))
+        XCTAssertEqual(try save(downloads + "/new", here, .init(agentSaveFolders: [downloads])), downloads + "/new")
+    }
+
+    /// The folder used when nobody names one is always one that caller may save to.
+    func testWithoutAFolderCopiesGoWhereTheCallerMaySave() throws {
+        try FileManager.default.createDirectory(atPath: root + "/Downloads", withIntermediateDirectories: true)
+        for (caller, config, expected) in [
+            (CallerIdentity.local.id, PippinConfig.FilesConfig(), root + "/Downloads"), (nil, files, root + "/Downloads"),
+            (CallerIdentity.local.id, files, root + "/Documents"), (agent, files, root + "/Documents"),
+            (agent, .init(), AgentFileAccess.ownFolder), (CallerIdentity.local.id, .init(agentSaveFolders: []), AgentFileAccess.ownFolder),
+        ] as [(String?, PippinConfig.FilesConfig, String)] {
+            let folder = try AgentFileAccess.defaultSaveFolder(caller: caller, config: config, home: root)
+            XCTAssertEqual(folder, expected, caller ?? "terminal")
+            XCTAssertNoThrow(try AgentFileAccess.saveFolder(folder, caller: caller, config: config, home: root))
+        }
+        XCTAssertNil(try MemosCommand.Export.parse(["memo-1"]).outputDir, "a folder is not required")
+    }
+
+    func testAFolderWithATildeIsTheUsersOwn() throws {
+        XCTAssertEqual(try AgentFileAccess.saveFolder("~/Music/x", caller: nil, config: .init()), NSHomeDirectory() + "/Music/x")
     }
 
     // MARK: - Saved attachments
